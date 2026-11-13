@@ -5,20 +5,23 @@ namespace App\Domain\DefenseRequests;
 use App\Models\User;
 
 /**
- * Os 4 formulários de solicitação de banca do PGCOMP (Google Forms linkados em
- * pgcomp.ufba.br/apoio), com os mesmos campos e a mesma obrigatoriedade.
+ * Os 4 formulários de solicitação de banca do PGCOMP, conforme a Resolução nº 05/2026-PGCOMP
+ * (formação e composição de bancas). Partiu dos Google Forms de pgcomp.ufba.br/apoio; onde
+ * eles divergem da resolução, vale a resolução.
  *
  * É a única fonte da estrutura: a API devolve este schema, o front monta o wizard
  * (uma etapa por seção) e as respostas são validadas e gravadas a partir dele.
  *
  * Tipos de campo: text, textarea, date (Y-m-d), time (H:i), confirm (caixa "Sim")
- * e member (membro de banca: {user_id?, name, affiliation, lattes}).
+ * e member (indicado para a banca: {user_id?, name, affiliation, lattes}).
  *
- * Diferenças deliberadas do original:
- * - Cada membro de banca é um campo só, com nome, afiliação e Lattes separados
- *   (no Google Form eram "Nome (com afiliação)" + "Link para o Lattes").
- * - Cada vaga diz se pede membro externo, interno ou qualquer um (`kind`), tirado
- *   do rótulo original, para o front sugerir os nomes certos.
+ * Banca (Art. 2º e 5º a 8º): o orientador preside e não é "indicado". A lista de indicados
+ * é ordenada (o Colegiado respeita a ordem): titulares primeiro, depois suplentes. Os mínimos
+ * de cada tipo estão em COMPOSITION e são conferidos por DefenseRequestRules::composition.
+ *
+ * Diferenças deliberadas do Google Form:
+ * - Cada indicado é um campo só, com nome, afiliação e Lattes (ou ORCID/perfil) separados.
+ * - Vagas não têm tipo fixo (externo/interno): a resolução fixa mínimos por banca.
  * - "Impactos" fica junto do trabalho, e orientação junto do discente.
  */
 class DefenseRequestForms
@@ -27,7 +30,34 @@ class DefenseRequestForms
      * Versão do schema abaixo, gravada em cada solicitação (`schema_version`).
      * Suba ao mudar campos: as respostas antigas continuam ligadas à versão em que foram feitas.
      */
-    public const VERSION = 1;
+    public const VERSION = 2;
+
+    /** Art. 2º: pelo menos 5 indicados (doutores), dos quais ao menos 2 suplentes. */
+    public const MIN_NOMINEES = 5;
+
+    public const MIN_SUBSTITUTES = 2;
+
+    /**
+     * Arts. 5º a 8º. "titulares" = titulares indicados além do orientador (presidente);
+     * "externos" = quantos desses titulares precisam ser externos ao PGCOMP. "Ao menos 1
+     * docente do PGCOMP com voto" é cumprido pelo orientador (docente do portal).
+     */
+    public const COMPOSITION = [
+        'masters_qualification' => ['article' => 'Art. 5º', 'titulares' => 2, 'externos' => 0],
+        'masters_defense' => ['article' => 'Art. 6º', 'titulares' => 2, 'externos' => 1],
+        'doctoral_qualification' => ['article' => 'Art. 7º', 'titulares' => 2, 'externos' => 1],
+        'doctoral_defense' => ['article' => 'Art. 8º', 'titulares' => 3, 'externos' => 2],
+    ];
+
+    /** Vagas oferecidas (as primeiras são obrigatórias, conforme COMPOSITION/MIN_SUBSTITUTES). */
+    private const TITULAR_SLOTS = 5;
+
+    private const SUBSTITUTE_SLOTS = 4;
+
+    /** Art. 3º: a sessão só ocorre 30 dias após a homologação; a data informada é prevista. */
+    public const MIN_DAYS_AHEAD = 30;
+
+    public const RESOLUTION = 'Resolução nº 05/2026-PGCOMP';
 
     public const STUDENT = 'Discente e orientação';
 
@@ -49,86 +79,70 @@ class DefenseRequestForms
 
     public static function all(): array
     {
-        $aware = fn (string $what, string $rule) => "Estou ciente de que as informações colocadas por mim neste formulário serão usadas para análise e decisão sobre a composição da banca de {$what}, conforme {$rule}";
-        $english = 'Confirmo que o discente enviou para a secretaria (ceapg-ic@ufba.br) a declaração de aprovação no exame de proficiência em língua inglesa.';
-        $noPending = 'Confirmo que o discente não possui qualquer pendência curricular para a defesa, e possui anuência da secretaria (ceapg-ic@ufba.br).';
-        $alumni = 'Confirmo que solicitei ao aluno(a) o preenchimento do Formulário do Egresso PGCOMP (https://pgcomp.ufba.br/egressos).';
-        $affiliations = 'Confirmo que informei a afiliação de todos os membros da banca.';
-
-        return [
-            'masters_qualification' => [
-                'label' => 'Qualificação de Mestrado',
-                'title' => 'Composição de banca de qualificação de mestrado',
-                'fields' => [
-                    ...self::header(),
-                    ...self::work(withImpacts: false),
-                    self::member('member_1', 'Membro Titular 1', 'any', true, true),
-                    self::member('member_2', 'Membro Titular 2', 'any', true, true),
-                    self::member('substitute_1', 'Suplente 1', 'any', false, false),
-                    self::member('substitute_2', 'Suplente 2', 'any', false, false),
-                    ...self::schedule('Data do exame', 'Horário do exame'),
-                    self::confirm('confirm_affiliations', $affiliations, true),
-                    self::confirm('confirm_aware', $aware('qualificação de mestrado', 'Artigo 29, Parágrafo 3 do regimento do programa'), true),
-                ],
-            ],
-            'masters_defense' => [
-                'label' => 'Defesa de Mestrado',
-                'title' => 'Composição de banca de mestrado',
-                'fields' => [
-                    ...self::header(),
-                    ...self::work(withImpacts: true),
-                    self::member('member_1', 'Membro Titular Externo', 'external', true, true),
-                    self::member('member_2', 'Membro Titular Interno ou Titular Externo 2', 'any', true, true),
-                    self::member('member_3', 'Membro Titular Interno ou Titular Externo 3', 'any', false, false),
-                    self::member('member_4', 'Membro Titular Interno ou Titular Externo 4', 'any', false, false),
-                    self::member('substitute_1', 'Membro Suplente Externo', 'external', true, true),
-                    self::member('substitute_2', 'Membro Suplente Interno ou Suplente Externo 2', 'any', true, true),
-                    ...self::schedule('Data da defesa', 'Horário da defesa'),
-                    self::confirm('confirm_english', $english, true),
-                    self::confirm('confirm_no_pending', $noPending, true),
-                    self::confirm('confirm_affiliations', $affiliations, false),
-                    self::confirm('confirm_alumni_form', $alumni, true),
-                    self::confirm('confirm_aware', $aware('mestrado', 'Resolução nº 02/2015-PGCOMP. http://bit.ly/2fZkEC0'), false),
-                ],
-            ],
-            'doctoral_qualification' => [
-                'label' => 'Qualificação de Doutorado',
-                'title' => 'Composição de banca de qualificação de doutorado',
-                'fields' => [
-                    ...self::header(),
-                    ...self::work(withImpacts: false),
-                    self::member('member_1', 'Membro externo 1', 'external', true, true),
-                    self::member('member_2', 'Membro interno 1', 'internal', true, true),
-                    self::member('substitute_1', 'Suplente do membro externo', 'external', true, true),
-                    self::member('substitute_2', 'Suplente do membro interno', 'internal', true, true),
-                    ...self::schedule('Data do exame', 'Horário do exame'),
-                    self::confirm('confirm_affiliations', $affiliations, true),
-                    self::confirm('confirm_aware', $aware('qualificação de doutorado', 'Artigo 28, Parágrafo 3 do regimento do programa'), true),
-                ],
-            ],
-            'doctoral_defense' => [
-                'label' => 'Defesa de Doutorado',
-                'title' => 'Composição de Banca de Doutorado',
-                'fields' => [
-                    ...self::header(),
-                    ...self::work(withImpacts: true),
-                    self::member('member_1', 'Membro Titular Externo 1', 'external', true, true),
-                    self::member('member_2', 'Membro Titular Externo 2', 'external', true, true),
-                    self::member('member_3', 'Membro Titular Interno 1 ou Titular Externo 3', 'any', true, true),
-                    self::member('member_4', 'Membro Titular Interno 2 ou Titular Externo 4', 'any', true, false),
-                    self::member('substitute_1', 'Membro Suplente Externo 1', 'external', true, true),
-                    self::member('substitute_2', 'Membro Suplente Externo 2', 'external', true, true),
-                    self::member('substitute_3', 'Membro Suplente Interno 1 ou Suplente Externo 3', 'any', true, true),
-                    self::member('substitute_4', 'Membro Suplente Interno 2 ou Suplente Externo 4', 'any', true, true),
-                    ...self::schedule('Data da defesa', 'Horário da defesa'),
-                    self::confirm('confirm_english', $english, true),
-                    self::confirm('confirm_no_pending', $noPending, true),
-                    self::confirm('confirm_affiliations', $affiliations, true),
-                    self::confirm('confirm_alumni_form', $alumni, true),
-                    self::confirm('confirm_aware', $aware('doutorado', 'Resolução nº 02/2015-PGCOMP. http://bit.ly/2fZkEC0'), true),
-                ],
-            ],
+        $res = self::RESOLUTION;
+        $forms = [
+            'masters_qualification' => ['Qualificação de Mestrado', 'Composição de banca de qualificação de mestrado', 'qualificação de mestrado', false],
+            'masters_defense' => ['Defesa de Mestrado', 'Composição de banca de defesa de mestrado', 'defesa de mestrado', true],
+            'doctoral_qualification' => ['Qualificação de Doutorado', 'Composição de banca de qualificação de doutorado', 'qualificação de doutorado', false],
+            'doctoral_defense' => ['Defesa de Doutorado', 'Composição de banca de defesa de doutorado', 'defesa de doutorado', true],
         ];
+
+        $all = [];
+        foreach ($forms as $type => [$label, $title, $what, $isDefense]) {
+            $composition = self::COMPOSITION[$type];
+            $all[$type] = [
+                'label' => $label,
+                'title' => $title,
+                'composition' => $composition + [
+                    'min_nominees' => self::MIN_NOMINEES,
+                    'min_substitutes' => self::MIN_SUBSTITUTES,
+                    'resolution' => $res,
+                ],
+                'fields' => [
+                    ...self::header(),
+                    ...self::work(withImpacts: $isDefense),
+                    ...self::committee($composition['titulares']),
+                    ...self::schedule($isDefense ? 'Data prevista da defesa' : 'Data prevista do exame', $isDefense ? 'Horário previsto da defesa' : 'Horário previsto do exame'),
+                    ...self::confirmations($what, $isDefense),
+                ],
+            ];
+        }
+
+        return $all;
+    }
+
+    /** Indicados em ordem: titulares (os primeiros obrigatórios) e depois suplentes. */
+    private static function committee(int $requiredTitulares): array
+    {
+        $fields = [];
+        for ($i = 1; $i <= self::TITULAR_SLOTS; $i++) {
+            $fields[] = self::member("member_{$i}", "Titular indicado {$i}", $i <= $requiredTitulares);
+        }
+        for ($i = 1; $i <= self::SUBSTITUTE_SLOTS; $i++) {
+            $fields[] = self::member("substitute_{$i}", "Suplente indicado {$i}", $i <= self::MIN_SUBSTITUTES);
+        }
+
+        return $fields;
+    }
+
+    private static function confirmations(string $what, bool $isDefense): array
+    {
+        $res = self::RESOLUTION;
+        $fields = [
+            self::confirm('confirm_doctors', "Confirmo que todos os indicados são portadores do título de doutor (Art. 2º da {$res}).", true),
+            self::confirm('confirm_affiliations', "Confirmo que informei a afiliação institucional e o Lattes de todos os indicados (ou ORCID/perfil institucional, para estrangeiros ou sem Lattes) (Art. 1º).", true),
+            self::confirm('confirm_no_conflict', 'Confirmo que nenhum indicado é cônjuge, companheiro(a) ou parente até o 3º grau do discente, do orientador ou do coorientador, nem tem outro conflito de interesse com eles (Art. 10º).', true),
+            self::confirm('confirm_full_text', 'Estou ciente de que devo enviar a versão integral do trabalho a todos os titulares e suplentes logo após a homologação pelo Colegiado (Art. 4º).', true),
+        ];
+        if ($isDefense) {
+            $fields[] = self::confirm('confirm_english', 'Confirmo que o discente enviou para a secretaria (ceapg-ic@ufba.br) a declaração de aprovação no exame de proficiência em língua inglesa.', true);
+            $fields[] = self::confirm('confirm_no_pending', 'Confirmo que o discente não possui qualquer pendência curricular para a defesa, e possui anuência da secretaria (ceapg-ic@ufba.br).', true);
+            $fields[] = self::confirm('confirm_alumni_form', 'Confirmo que solicitei ao aluno(a) o preenchimento do Formulário do Egresso PGCOMP (https://pgcomp.ufba.br/egressos).', true);
+        }
+        $fields[] = self::confirm('confirm_co_advisor_joins', 'O coorientador participará da banca e da mesa de trabalhos, sem voto adicional enquanto o orientador votar (Art. 9º). Deixe desmarcado se não houver coorientador.', false);
+        $fields[] = self::confirm('confirm_aware', "Estou ciente de que estas informações serão usadas pelo Colegiado para homologar a banca de {$what}, conforme a {$res}, e de que, se indeferida, devo enviar nova solicitação ajustada (Art. 2º, § 3º).", true);
+
+        return $fields;
     }
 
     private static function field(string $key, string $label, string $type, bool $required, string $section, array $extra = []): array
@@ -150,6 +164,7 @@ class DefenseRequestForms
         $fields = [
             self::field('title', 'Título do trabalho', 'text', true, self::WORK),
             self::field('abstract', 'Resumo do trabalho', 'textarea', true, self::WORK),
+            self::field('keywords', 'Palavras-chave', 'text', true, self::WORK, ['hint' => 'Separe com ponto e vírgula (Art. 1º, § 1º, II).']),
         ];
         if ($withImpacts) {
             $fields[] = self::field('impacts', 'Quais os principais impactos deste trabalho (social, tecnológico, científico, ambiental)?', 'textarea', true, self::WORK);
@@ -158,12 +173,11 @@ class DefenseRequestForms
         return $fields;
     }
 
-    /** @param 'external'|'internal'|'any' $kind */
-    private static function member(string $key, string $label, string $kind, bool $required, bool $lattesRequired): array
+    private static function member(string $key, string $label, bool $required): array
     {
         return self::field($key, $label, 'member', $required, self::COMMITTEE, [
-            'kind' => $kind,
-            'lattes_required' => $lattesRequired,
+            // Art. 1º: afiliação e Lattes de todo indicado (ORCID/perfil vale para estrangeiros).
+            'lattes_required' => true,
             'substitute' => str_starts_with($key, 'substitute_'),
         ]);
     }
@@ -171,7 +185,9 @@ class DefenseRequestForms
     private static function schedule(string $dateLabel, string $timeLabel): array
     {
         return [
-            self::field('date', $dateLabel, 'date', true, self::SCHEDULE),
+            self::field('date', $dateLabel, 'date', true, self::SCHEDULE, [
+                'hint' => 'Data prevista. A sessão só pode ocorrer ao menos '.self::MIN_DAYS_AHEAD.' dias depois da homologação pelo Colegiado (Art. 3º).',
+            ]),
             self::field('time', $timeLabel, 'time', true, self::SCHEDULE),
         ];
     }
@@ -240,11 +256,17 @@ class DefenseRequestForms
             if ($field['type'] === 'member') {
                 $names["data.{$field['key']}.name"] = "{$field['label']} (nome)";
                 $names["data.{$field['key']}.affiliation"] = "{$field['label']} (afiliação)";
-                $names["data.{$field['key']}.lattes"] = "{$field['label']} (Lattes)";
+                $names["data.{$field['key']}.lattes"] = "{$field['label']} (Lattes/ORCID)";
             }
         }
 
         return $names;
+    }
+
+    /** Externo ao PGCOMP: não é docente do portal e a afiliação não é o PGCOMP. */
+    public static function isExternal(array $member): bool
+    {
+        return empty($member['user_id']) && ! preg_match('/pgcomp/i', (string) ($member['affiliation'] ?? ''));
     }
 
     /** Nível do discente pelo nome do curso ("Mestrado"/"Doutorado"); null se não der para saber. */

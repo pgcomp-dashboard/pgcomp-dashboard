@@ -14,9 +14,11 @@ import {
   DefenseLevel,
   DefenseRequest,
   DefenseStage,
+  isExternalMember,
   isMember,
   LEVEL_LABEL,
   MemberValue,
+  MIN_DAYS_AHEAD,
   PersonRef,
   STAGE_LABEL,
   STATUS_LABEL,
@@ -141,11 +143,15 @@ export function DefenseRequestWizard({
   const set = (key: string, value: DefenseAnswers[string]) => {
     dirty.current = true;
     setAnswers((prev) => ({ ...prev, [key]: value }));
+    // Mexer numa vaga muda a contagem da banca: o erro de composição deixa de valer.
+    const isMemberField = form?.fields.some((f) => f.key === key && f.type === "member");
     setErrors((prev) => {
       const { [key]: _drop, ...rest } = prev;
+      if (isMemberField) delete rest.committee;
       return rest;
     });
     dropServerError(key);
+    if (isMemberField) dropServerError("committee");
   };
 
   useEffect(() => {
@@ -208,7 +214,14 @@ export function DefenseRequestWizard({
         const message = fieldError(field, answers[field.key], openOptional.includes(field.key));
         if (message) next[field.key] = message;
       }
-      if (stepDef.id === "committee") Object.assign(next, committeeConflicts(fieldsOf(SECTION.committee), answers, next));
+      if (stepDef.id === "committee") {
+        Object.assign(next, committeeConflicts(fieldsOf(SECTION.committee), answers, next));
+        const problems = form ? compositionProblems(form, answers) : [];
+        if (problems.length) next.committee = problems.join(" ");
+      }
+      if (stepDef.id === "schedule" && !next.date && typeof answers.date === "string" && daysFromToday(answers.date) < MIN_DAYS_AHEAD) {
+        next.date = `A data prevista precisa estar a pelo menos ${MIN_DAYS_AHEAD} dias de hoje: a sessão só ocorre ${MIN_DAYS_AHEAD} dias depois da homologação (Art. 3º).`;
+      }
     }
 
     setErrors(next);
@@ -258,12 +271,14 @@ export function DefenseRequestWizard({
   /** Campo da API → campo do wizard ("data.member_1.lattes" → "member_1"; "type" → etapa). */
   const fieldKey = (apiField: string): string | undefined => {
     if (apiField === "type") return "stage";
+    if (apiField === "data.committee") return "committee";
     if (apiField === "student_user_id") return persona === "advisor" && !reviewing ? "student" : "advisor";
     const [root, key] = apiField.split(".");
     return root === "data" && key && form?.fields.some((f) => f.key === key) ? key : undefined;
   };
   const stepOf = (key: string): number => {
     if (["student", "advisor", "level", "stage"].includes(key)) return 0;
+    if (key === "committee") return STEPS.findIndex((s) => s.id === "committee");
     const section = form?.fields.find((f) => f.key === key)?.section;
     const index = STEPS.findIndex((s) => s.section === section);
     return index >= 0 ? index : STEPS.length - 1;
@@ -431,7 +446,9 @@ export function DefenseRequestWizard({
                         <p className="font-semibold">{STAGE_LABEL[v]}</p>
                         <p className="text-sm text-muted-foreground">{target?.label}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {target ? `${target.fields.filter((f) => f.type === "member" && f.required).length} membros obrigatórios` : ""}
+                          {target
+                            ? `${target.composition.min_nominees}+ indicados · ${target.composition.titulares + 1}+ titulares com o orientador${target.composition.externos ? ` · ${target.composition.externos}+ externo${target.composition.externos > 1 ? "s" : ""}` : ""}`
+                            : ""}
                         </p>
                       </button>
                     );
@@ -464,6 +481,7 @@ export function DefenseRequestWizard({
 
         {current.id === "committee" && (
           <CommitteeStep
+            form={form}
             fields={fieldsOf(SECTION.committee)}
             answers={answers}
             errors={errors}
@@ -564,8 +582,8 @@ function fieldError(field: DefenseFormField, value: DefenseAnswers[string] | und
     const member = isMember(value) && value.name.trim() ? (value as MemberValue) : null;
     if (!member) return field.required ? "Escolha um membro." : optionalOpen ? "Escolha um membro ou remova a vaga." : null;
     if (!member.affiliation.trim()) return "Informe a afiliação.";
-    if (field.lattes_required && !member.lattes) return "Informe o link do Lattes.";
-    if (member.lattes && !LATTES.test(member.lattes)) return "O Lattes deve ser um link (http://…).";
+    if (field.lattes_required && !member.lattes) return "Informe o link do Lattes (ou ORCID/perfil institucional, para estrangeiros).";
+    if (member.lattes && !LATTES.test(member.lattes)) return "O Lattes/ORCID deve ser um link (http://…).";
     return null;
   }
   const text = typeof value === "string" ? value.trim() : "";
@@ -667,12 +685,74 @@ function TextField({ field, value, onChange, error }: { field: DefenseFormField;
       ) : (
         <Input id={id} name={field.key} value={value} onChange={(e) => onChange(e.target.value)} />
       )}
+      {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
     </div>
   );
 }
 
+/** Contagem da banca indicada (titulares, suplentes, externos), para comparar com a resolução. */
+function compositionCount(form: DefenseForm, answers: DefenseAnswers) {
+  const filled = form.fields.filter((f) => f.type === "member" && isMember(answers[f.key]) && (answers[f.key] as MemberValue).name.trim());
+  const titulares = filled.filter((f) => !f.substitute).map((f) => answers[f.key] as MemberValue);
+  return {
+    total: filled.length,
+    titulares: titulares.length,
+    substitutes: filled.length - titulares.length,
+    externos: titulares.filter(isExternalMember).length,
+  };
+}
+
+/** Mesmas regras de DefenseRequestRules::composition (a API confere de novo). */
+function compositionProblems(form: DefenseForm, answers: DefenseAnswers): string[] {
+  const c = form.composition;
+  const n = compositionCount(form, answers);
+  const problems: string[] = [];
+  if (n.total < c.min_nominees) problems.push(`Indique pelo menos ${c.min_nominees} pessoas (titulares + suplentes); falta(m) ${c.min_nominees - n.total}.`);
+  if (n.substitutes < c.min_substitutes) problems.push(`Indique pelo menos ${c.min_substitutes} suplentes.`);
+  if (n.externos < c.externos) problems.push(`Esta banca precisa de pelo menos ${c.externos} titular(es) externo(s) ao PGCOMP; há ${n.externos}.`);
+  return problems;
+}
+
+function CompositionPanel({ form, answers, error }: { form: DefenseForm; answers: DefenseAnswers; error?: string }) {
+  const c = form.composition;
+  const n = compositionCount(form, answers);
+  const items: [string, number, number][] = [
+    ["Indicados (titulares + suplentes)", n.total, c.min_nominees],
+    ["Suplentes", n.substitutes, c.min_substitutes],
+    ["Titulares além do orientador", n.titulares, c.titulares],
+    ...(c.externos > 0 ? [["Titulares externos ao PGCOMP", n.externos, c.externos] as [string, number, number]] : []),
+  ];
+  return (
+    <section aria-label="Composição mínima" className={cn("space-y-2 rounded-lg border bg-muted/30 p-4 text-sm", error && "border-destructive/60")}>
+      <p className="font-medium">
+        Composição mínima · {c.resolution} (Art. 2º e {c.article})
+      </p>
+      <p className="text-muted-foreground">
+        O orientador preside e é o docente do PGCOMP com voto. O Colegiado respeita a ordem de indicação; quem não for alocado como titular vira suplente.
+      </p>
+      <ul className="grid gap-1 sm:grid-cols-2">
+        {items.map(([label, have, need]) => (
+          <li key={label} className={cn("flex items-center gap-2", have >= need ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400")}>
+            {have >= need ? <Check className="h-3.5 w-3.5" /> : <Info className="h-3.5 w-3.5" />}
+            {label}: {have} de {need}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+    </section>
+  );
+}
+
+const daysFromToday = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86_400_000);
+};
+
 function CommitteeStep({
+  form,
   fields,
   answers,
   errors,
@@ -680,6 +760,7 @@ function CommitteeStep({
   setOpenOptional,
   onChange,
 }: {
+  form?: DefenseForm;
   fields: DefenseFormField[];
   answers: DefenseAnswers;
   errors: Record<string, string>;
@@ -741,7 +822,8 @@ function CommitteeStep({
         Busque pelo nome: docentes do PGCOMP vêm com afiliação e Lattes do cadastro, e externos de bancas anteriores vêm com os dados já
         informados.
       </p>
-      {renderGroup("Titulares", fields.filter((f) => !f.substitute))}
+      {form && <CompositionPanel form={form} answers={answers} error={errors.committee} />}
+      {renderGroup("Titulares (em ordem de preferência)", fields.filter((f) => !f.substitute))}
       {renderGroup("Suplentes", fields.filter((f) => f.substitute))}
     </div>
   );
@@ -768,7 +850,7 @@ function ScheduleStep({
     const diff = Math.round((day.getTime() - today.getTime()) / 86_400_000);
     const weekday = day.toLocaleDateString("pt-BR", { weekday: "long" });
     if (diff < 0) return { text: `${weekday} · esta data já passou`, warn: true };
-    if (diff === 0) return { text: `${weekday} · hoje`, warn: true };
+    if (diff < MIN_DAYS_AHEAD) return { text: `${weekday} · daqui a ${diff} dia${diff === 1 ? "" : "s"}; precisa ser a partir de ${MIN_DAYS_AHEAD}`, warn: true };
     return { text: `${weekday} · daqui a ${diff} dia${diff > 1 ? "s" : ""}`, warn: false };
   })();
 
@@ -788,6 +870,7 @@ function ScheduleStep({
             onChange={(e) => onChange(field.key, e.target.value)}
           />
           {field.type === "date" && hint && <p className={cn("text-xs", hint.warn ? "text-amber-600" : "text-muted-foreground")}>{hint.text}</p>}
+          {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
           {errors[field.key] && <p className="text-xs font-medium text-destructive">{errors[field.key]}</p>}
         </div>
       ))}

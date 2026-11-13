@@ -190,7 +190,7 @@ class DefenseRequestWorkflow
             $label = DefenseRequestForms::get($type)['label'];
             $message = $restoring
                 ? "Já existe outra solicitação de {$label} em andamento para este discente. Arquive aquela antes de restaurar esta."
-                : "Já existe uma solicitação de {$label} em andamento para este discente.";
+                : "Já existe uma solicitação de {$label} em andamento para este discente. Se o Colegiado a indeferiu, arquive-a e envie uma nova, ajustada (Art. 2º, § 3º da ".DefenseRequestForms::RESOLUTION.').';
 
             throw ValidationException::withMessages(['type' => $message]);
         }

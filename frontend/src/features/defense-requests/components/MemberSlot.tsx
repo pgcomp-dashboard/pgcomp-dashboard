@@ -6,9 +6,9 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMemberLookup } from "@/features/defense-requests/hooks/useDefenseRequests";
 import { LookupFailed } from "@/features/defense-requests/components/StudentPicker";
-import { DefenseFormField, KIND_LABEL, MemberOption, MemberValue } from "@/features/defense-requests/types";
+import { DefenseFormField, isExternalMember, MemberOption, MemberValue } from "@/features/defense-requests/types";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, ExternalLink, History, Pencil, Search, UserPlus, X } from "lucide-react";
+import { ExternalLink, History, Pencil, Search, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 
 interface MemberSlotProps {
@@ -40,11 +40,10 @@ export function MemberSlot({ field, value, onChange, error, takenNames, onRemove
   const options = (lookup.data ?? []).filter((o) => !taken.has(o.name.toLowerCase()));
   const pgcomp = options.filter((o) => o.source === "pgcomp");
   const previous = options.filter((o) => o.source === "previous");
-  // Vaga de externo: sugere primeiro quem já veio de fora.
-  const groups: [string, MemberOption[]][] =
-    field.kind === "external"
-      ? [["Externos de bancas anteriores", previous], ["Docentes do PGCOMP", pgcomp]]
-      : [["Docentes do PGCOMP", pgcomp], ["Externos de bancas anteriores", previous]];
+  const groups: [string, MemberOption[]][] = [
+    ["Docentes do PGCOMP", pgcomp],
+    ["Externos de bancas anteriores", previous],
+  ];
 
   const pick = (option: MemberOption) => {
     onChange({ user_id: option.user_id, name: option.name, affiliation: option.affiliation, lattes: option.lattes });
@@ -62,12 +61,6 @@ export function MemberSlot({ field, value, onChange, error, takenNames, onRemove
   const set = (patch: Partial<MemberValue>) =>
     onChange({ user_id: null, name: "", affiliation: "", lattes: null, ...value, ...patch });
 
-  const kindWarning =
-    value?.name && field.kind === "external" && value.user_id
-      ? "Esta vaga pede membro externo, e esta pessoa é docente do PGCOMP."
-      : value?.name && field.kind === "internal" && !value.user_id
-        ? "Esta vaga pede membro interno (docente do PGCOMP)."
-        : null;
 
   return (
     <div
@@ -83,7 +76,8 @@ export function MemberSlot({ field, value, onChange, error, takenNames, onRemove
         </Label>
         <div className="flex items-center gap-1">
           <Badge variant="outline" className="text-[11px] font-normal">
-            {KIND_LABEL[field.kind ?? "any"]}
+            {/* Conta para o mínimo de externos da resolução (Arts. 6º a 8º). */}
+            {value?.name ? (isExternalMember(value) ? "Externo ao PGCOMP" : "PGCOMP") : field.substitute ? "Suplente" : "Titular"}
           </Badge>
           {onRemove && (
             <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label={`Remover ${field.label}`} onClick={onRemove}>
@@ -135,7 +129,7 @@ export function MemberSlot({ field, value, onChange, error, takenNames, onRemove
           <Input aria-label={`${field.label}: afiliação`} placeholder="Afiliação (ex.: UFPE)" value={value?.affiliation ?? ""} onChange={(e) => set({ affiliation: e.target.value })} />
           <Input
             aria-label={`${field.label}: Lattes`}
-            placeholder={`Link do Lattes${field.lattes_required ? "" : " (opcional)"}`}
+            placeholder={`Lattes, ORCID ou perfil institucional${field.lattes_required ? "" : " (opcional)"}`}
             value={value?.lattes ?? ""}
             onChange={(e) => set({ lattes: e.target.value || null })}
           />
@@ -196,11 +190,6 @@ export function MemberSlot({ field, value, onChange, error, takenNames, onRemove
         </Popover>
       )}
 
-      {kindWarning && (
-        <p className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-          <AlertTriangle className="h-3.5 w-3.5" /> {kindWarning}
-        </p>
-      )}
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
     </div>
   );

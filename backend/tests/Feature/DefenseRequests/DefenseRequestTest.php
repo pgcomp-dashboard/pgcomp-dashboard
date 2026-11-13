@@ -38,7 +38,7 @@ class DefenseRequestTest extends TestCase
             $data[$field['key']] = match ($field['type']) {
                 'text' => "Valor de {$field['key']}",
                 'textarea' => "Texto longo de {$field['key']}.",
-                'date' => '2026-12-10',
+                'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '14:30',
                 'confirm' => true,
                 'member' => ['name' => "Pessoa {$field['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1234567890123456'],
@@ -57,8 +57,13 @@ class DefenseRequestTest extends TestCase
             ['masters_qualification', 'masters_defense', 'doctoral_qualification', 'doctoral_defense'],
             $types->pluck('type')->all(),
         );
-        // Membro de banca virou um campo só (nome + afiliação + Lattes): 17/25/17/29 campos viraram 13/19/13/21.
-        $this->assertSame([13, 19, 13, 21], $types->map(fn ($t) => count($t['fields']))->all());
+        // Resolução nº 05/2026: 5 titulares + 4 suplentes, palavras-chave e as declarações novas.
+        $this->assertSame([23, 27, 23, 27], $types->map(fn ($t) => count($t['fields']))->all());
+        $this->assertContains('keywords', collect($types->firstWhere('type', 'masters_qualification')['fields'])->pluck('key'));
+        $this->assertSame(
+            ['article' => 'Art. 8º', 'titulares' => 3, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
+            collect($types->firstWhere('type', 'doctoral_defense')['composition'])->except('resolution')->all(),
+        );
         $this->assertSame(['level' => 'doutorado', 'stage' => 'defense'], collect($types->firstWhere('type', 'doctoral_defense'))->only(['level', 'stage'])->all());
         $this->assertSame('Defesa de Doutorado', $types->firstWhere('type', 'doctoral_defense')['label']);
         // Campo que só existe nas defesas.

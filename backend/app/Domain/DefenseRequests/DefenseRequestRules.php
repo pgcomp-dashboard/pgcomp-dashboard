@@ -92,16 +92,69 @@ class DefenseRequestRules
         return $errors;
     }
 
+    /**
+     * Composição mínima da Resolução nº 05/2026 (Art. 2º e 5º a 8º): pelo menos 5 indicados,
+     * 2 deles suplentes, e o mínimo de titulares externos ao PGCOMP de cada banca.
+     * O "ao menos 1 docente do PGCOMP com voto" é o próprio orientador.
+     */
+    public static function composition(string $type, array $data): array
+    {
+        $rule = DefenseRequestForms::COMPOSITION[$type];
+        $res = DefenseRequestForms::RESOLUTION;
+        $filled = collect(DefenseRequestForms::get($type)['fields'])
+            ->where('type', 'member')
+            ->filter(fn ($f) => is_array($data[$f['key']] ?? null) && trim((string) ($data[$f['key']]['name'] ?? '')) !== '');
+        $titulares = $filled->where('substitute', false)->map(fn ($f) => $data[$f['key']]);
+        $substitutes = $filled->where('substitute', true)->count();
+        $externos = $titulares->filter(fn ($m) => DefenseRequestForms::isExternal($m))->count();
+
+        $errors = [];
+        if ($filled->count() < DefenseRequestForms::MIN_NOMINEES) {
+            $missing = DefenseRequestForms::MIN_NOMINEES - $filled->count();
+            $errors[] = ['data.committee', "Indique pelo menos ".DefenseRequestForms::MIN_NOMINEES." pessoas (titulares + suplentes); falta(m) {$missing}. Art. 2º da {$res}."];
+        }
+        if ($substitutes < DefenseRequestForms::MIN_SUBSTITUTES) {
+            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_SUBSTITUTES." suplentes (Art. 2º da {$res})."];
+        }
+        if ($externos < $rule['externos']) {
+            $errors[] = ['data.committee', "Esta banca precisa de pelo menos {$rule['externos']} titular(es) externo(s) ao PGCOMP; há {$externos}. {$rule['article']} da {$res}."];
+        }
+
+        return $errors;
+    }
+
+    /** Art. 3º: a data prevista fica a pelo menos 30 dias (a sessão só ocorre 30 dias após a homologação). */
+    public static function schedule(array $data): array
+    {
+        $date = $data['date'] ?? null;
+        $min = now()->startOfDay()->addDays(DefenseRequestForms::MIN_DAYS_AHEAD);
+        if (is_string($date) && strtotime($date) !== false && strtotime($date) < $min->getTimestamp()) {
+            return [['data.date', 'A data prevista precisa ser a partir de '.$min->format('d/m/Y').': a sessão só pode ocorrer '.DefenseRequestForms::MIN_DAYS_AHEAD.' dias depois da homologação pelo Colegiado (Art. 3º da '.DefenseRequestForms::RESOLUTION.').']];
+        }
+
+        return [];
+    }
+
     /** Abertura: acesso primeiro (se falhar, o resto não importa), depois nível e banca. */
     public static function forOpen(User $actor, User $student, string $type, array $data): array
     {
-        return self::opening($actor, $student) ?: [...self::level($student, $type), ...self::committee($student, $type, $data)];
+        return self::opening($actor, $student) ?: self::content($student, $type, $data);
     }
 
     /** Revisão pelo orientador: nível e banca (o acesso é da policy). */
     public static function forReview(User $student, string $type, array $data): array
     {
-        return [...self::level($student, $type), ...self::committee($student, $type, $data)];
+        return self::content($student, $type, $data);
+    }
+
+    private static function content(User $student, string $type, array $data): array
+    {
+        return [
+            ...self::level($student, $type),
+            ...self::committee($student, $type, $data),
+            ...self::composition($type, $data),
+            ...self::schedule($data),
+        ];
     }
 
     public static function assert(array $errors): void

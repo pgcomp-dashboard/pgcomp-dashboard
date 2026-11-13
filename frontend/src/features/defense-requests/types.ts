@@ -10,17 +10,15 @@ export type DefenseStage = "qualification" | "defense";
 
 export type DefenseFieldType = "text" | "textarea" | "date" | "time" | "confirm" | "member";
 
-/** Vaga de banca: pede membro externo, interno (PGCOMP) ou qualquer um. */
-export type MemberKind = "external" | "internal" | "any";
-
 export interface DefenseFormField {
   key: string;
   label: string;
   type: DefenseFieldType;
   required: boolean;
   section: string;
-  kind?: MemberKind;
   lattes_required?: boolean;
+  /** Orientação curta sob o campo (ex.: regra da resolução). */
+  hint?: string;
   substitute?: boolean;
 }
 
@@ -30,8 +28,24 @@ export interface DefenseForm {
   stage: DefenseStage;
   label: string;
   title: string;
+  /** Mínimos da Resolução nº 05/2026 para este tipo (conferidos também na API). */
+  composition: DefenseComposition;
   fields: DefenseFormField[];
 }
+
+export interface DefenseComposition {
+  article: string;
+  /** Titulares indicados além do orientador (presidente). */
+  titulares: number;
+  /** Desses titulares, quantos externos ao PGCOMP. */
+  externos: number;
+  min_nominees: number;
+  min_substitutes: number;
+  resolution: string;
+}
+
+/** Art. 3º: a data prevista fica a pelo menos 30 dias (a sessão só ocorre 30 dias após a homologação). */
+export const MIN_DAYS_AHEAD = 30;
 
 export interface MemberValue {
   user_id: number | null;
@@ -119,11 +133,8 @@ export const defenseRole = (userType: string | undefined): DefenseRole =>
 export const LEVEL_LABEL: Record<DefenseLevel, string> = { mestrado: "Mestrado", doutorado: "Doutorado" };
 export const STAGE_LABEL: Record<DefenseStage, string> = { qualification: "Qualificação", defense: "Defesa" };
 
-export const KIND_LABEL: Record<MemberKind, string> = {
-  external: "Externo",
-  internal: "Interno (PGCOMP)",
-  any: "Interno ou externo",
-};
+/** Externo ao PGCOMP: não é docente do portal e a afiliação não é o PGCOMP (igual à API). */
+export const isExternalMember = (member: MemberValue) => !member.user_id && !/pgcomp/i.test(member.affiliation ?? "");
 
 export const isMember = (value: DefenseAnswerValue | undefined): value is MemberValue =>
   !!value && typeof value === "object" && "name" in value;

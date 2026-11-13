@@ -76,7 +76,7 @@ class DefenseRequestPersonaTest extends TestCase
             $data[$f['key']] = match ($f['type']) {
                 'text' => "Valor {$f['key']}",
                 'textarea' => "Texto {$f['key']}.",
-                'date' => now()->addMonth()->format('Y-m-d'),
+                'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '14:30',
                 'confirm' => true,
                 'member' => $this->member("Pessoa {$type} {$f['key']}"),
@@ -145,15 +145,17 @@ class DefenseRequestPersonaTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_flow_only_optional_fields_can_be_left_out(): void
+    /** Só as vagas obrigatórias: 4 indicados não bastam (Art. 2º pede 5); a defesa de doutorado já tem 5. */
+    public function test_flow_required_slots_alone_follow_the_five_nominee_minimum(): void
     {
         $advisor = $this->professor();
         foreach (DefenseRequestForms::types() as $type) {
             $level = DefenseRequestForms::TYPE_MATRIX[$type]['level'];
             $student = $this->student($advisor, $level === 'doutorado' ? $this->doutorado : $this->mestrado);
-            $this->actingAs($advisor)->postJson(self::URL, [
+            $response = $this->actingAs($advisor)->postJson(self::URL, [
                 'type' => $type, 'student_user_id' => $student->id, 'data' => $this->answers($type, optional: false),
-            ])->assertCreated();
+            ]);
+            $type === 'doctoral_defense' ? $response->assertCreated() : $response->assertStatus(422);
         }
     }
 
@@ -184,14 +186,18 @@ class DefenseRequestPersonaTest extends TestCase
         }
     }
 
-    public function test_flow_member_slot_counts_match_the_original_forms(): void
+    public function test_flow_member_slots_follow_resolution_05_2026(): void
     {
-        $count = fn (string $type, bool $required) => collect(DefenseRequestForms::get($type)['fields'])
-            ->where('type', 'member')->where('required', $required)->count();
+        $count = fn (string $type, bool $substitute) => collect(DefenseRequestForms::get($type)['fields'])
+            ->where('type', 'member')->where('required', true)->where('substitute', $substitute)->count();
 
-        // Titulares + suplentes obrigatórios / opcionais, como nos Google Forms.
-        $this->assertSame([2, 4, 4, 8], array_map(fn ($t) => $count($t, true), DefenseRequestForms::types()));
-        $this->assertSame([2, 2, 0, 0], array_map(fn ($t) => $count($t, false), DefenseRequestForms::types()));
+        // Titulares obrigatórios além do orientador (Arts. 5º a 8º) e 2 suplentes (Art. 2º).
+        $this->assertSame([2, 2, 2, 3], array_map(fn ($t) => $count($t, false), DefenseRequestForms::types()));
+        $this->assertSame([2, 2, 2, 2], array_map(fn ($t) => $count($t, true), DefenseRequestForms::types()));
+        // Lattes (ou ORCID/perfil) obrigatório em toda vaga (Art. 1º).
+        foreach (DefenseRequestForms::all() as $form) {
+            $this->assertTrue(collect($form['fields'])->where('type', 'member')->every(fn ($f) => $f['lattes_required']));
+        }
     }
 
     public function test_flow_visibility_is_scoped_by_persona(): void

@@ -91,7 +91,8 @@ class DefenseRequestDemoSeeder extends Seeder
                 'user_id' => $carlos->id,
                 'advisor_user_id' => $carlos->id,
                 'type' => 'masters_defense',
-                'schema_version' => DefenseRequestForms::VERSION,
+                // Anterior à Resolução nº 05/2026: respostas do formulário v1 (Google Forms).
+                'schema_version' => 1,
                 'status' => DefenseRequestStatus::SUBMITTED,
                 'submitted_at' => now()->subMonths(3),
                 'data' => [

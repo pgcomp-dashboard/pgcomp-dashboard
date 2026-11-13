@@ -12,8 +12,11 @@ use App\Enums\Traits\EnumHelper;
  *
  * Arquivar é ortogonal ao status (soft delete, deleted_at): qualquer estado pode ser
  * arquivado e restaurado; arquivada não conta para a regra de duplicata. Apagar de vez
- * remove o registro. Não há "indeferida": quem abre sabe o que está fazendo, e um pedido
- * aberto por engano é arquivado.
+ * remove o registro.
+ *
+ * Homologação e indeferimento pelo Colegiado ficam fora do portal (registrados em ata).
+ * "submitted" é o fim do fluxo aqui. Indeferida (Art. 2º, § 3º da Resolução nº 05/2026):
+ * arquive a solicitação e envie uma nova, ajustada, para a reunião seguinte.
  *
  * Transições e avisos (DefenseRequestWorkflow + DefenseRequestNotifier):
  *

@@ -46,7 +46,7 @@ class DefenseRequestLifecycleTest extends TestCase
             }
             $data[$f['key']] = match ($f['type']) {
                 'text', 'textarea' => "Valor {$f['key']}",
-                'date' => now()->addMonth()->format('Y-m-d'),
+                'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '10:00',
                 'confirm' => true,
                 'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key'])],
