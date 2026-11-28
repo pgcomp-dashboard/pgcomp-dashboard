@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   Bar,
   BarChart,
@@ -11,7 +12,9 @@ import {
 } from "recharts";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import useAuth from "@/hooks/auth";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { dashboardService } from "@/services/modules/dashboard.service";
 
 const QUALIS_ORDER = ["A1", "A2", "A3", "A4"] as const;
 const QUALIS_COLORS: Record<(typeof QUALIS_ORDER)[number], string> = {
@@ -37,18 +40,9 @@ const CONCEPT_SEVEN_PROGRAMS: ComparativeProgram[] = [
   { university: "USP-SC", A1: 300, A2: 120, A3: 59, A4: 54 },
 ];
 
-const UFBA_IMAGE_DATA: ComparativeProgram = {
-  university: "UFBA-A6-CC",
-  A1: 72,
-  A2: 47,
-  A3: 24,
-  A4: 19,
-};
-
 const CONCEPT_SIX_PROGRAMS: ComparativeProgram[] = [
   { university: "UFPEL-A6-C", A1: 25, A2: 28, A3: 16, A4: 42 },
   { university: "UFAM-A6-I", A1: 50, A2: 34, A3: 28, A4: 18 },
-  { university: "UFBA-A6-CC", A1: 72, A2: 47, A3: 24, A4: 19 },
   { university: "UFSC-A6-CC", A1: 43, A2: 58, A3: 26, A4: 29 },
   { university: "UNB-A6-I", A1: 79, A2: 54, A3: 28, A4: 26 },
   { university: "UFPR-A6-I", A1: 86, A2: 49, A3: 19, A4: 42 },
@@ -183,20 +177,66 @@ function ProgramQualisChart({
 }
 
 export default function QualisUniversityComparisons() {
+  const auth = useAuth();
+  const {
+    data: localJournalQualis,
+    isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ["dashboard-comparative-journal-qualis-ufba-2025-2026"],
+    queryFn: () => dashboardService.productionPerQualis("journal"),
+    enabled: !!auth?.isAdmin,
+  });
+
+  if (isLoading) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Carregando publicações da UFBA para 2025–2026...
+      </p>
+    );
+  }
+
+  if (isError || !localJournalQualis) {
+    return (
+      <p className="text-sm text-destructive">
+        Não foi possível carregar as publicações da UFBA para 2025–2026.
+      </p>
+    );
+  }
+
+  const ufbaProgram: ComparativeProgram = {
+    university: "PGCOMP/UFBA (2025–2026)",
+    A1: 0,
+    A2: 0,
+    A3: 0,
+    A4: 0,
+  };
+
+  for (const qualis of QUALIS_ORDER) {
+    const series = localJournalQualis.data.find(
+      (entry) => entry.label === qualis,
+    );
+    ufbaProgram[qualis] =
+      series?.data.reduce((sum, value, index) => {
+        const year = localJournalQualis.years[index];
+        return year === 2025 || year === 2026 ? sum + value : sum;
+      }, 0) ?? 0;
+  }
+
   return (
     <div className="space-y-6">
       <ProgramQualisChart
         title="Periódicos por Qualis — UFBA vs. programas conceito 7"
-        description="Dados obtidos na plataforma APOEMA-PG/USP."
+        description="Dados dos programas conceito 7 obtidos na plataforma APOEMA-PG/USP; dados da UFBA/PGCOMP obtidos no sistema em 2025–2026."
         programs={sortByKnownSubtotal([
           ...CONCEPT_SEVEN_PROGRAMS,
-          UFBA_IMAGE_DATA,
+          ufbaProgram,
         ])}
       />
       <ProgramQualisChart
         title="Periódicos por Qualis — programas conceito 6"
-        description="Dados obtidos na plataforma APOEMA-PG/USP."
-        programs={CONCEPT_SIX_PROGRAMS}
+        description="Dados dos programas conceito 6 obtidos na plataforma APOEMA-PG/USP; dados da UFBA/PGCOMP obtidos no sistema em 2025–2026."
+        programs={sortByKnownSubtotal([...CONCEPT_SIX_PROGRAMS, ufbaProgram])}
       />
       <p className="text-xs text-muted-foreground">
         Fonte dos dados externos: análise do{" "}
