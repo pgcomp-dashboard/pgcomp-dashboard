@@ -186,8 +186,8 @@ export default function QualisUniversityComparisons() {
   return (
     <div className="space-y-6">
       <ProgramQualisChart
-        title="Periódicos por Qualis — UFBA (imagem) vs. programas conceito 7"
-        description="Comparação com os valores A1–A4 da UFBA transcritos da imagem enviada (UFBA-A6-CC) e os dados de referência dos programas conceito 7. Esta série da UFBA não vem do banco do sistema."
+        title="Periódicos por Qualis — UFBA vs. programas conceito 7"
+        description="Dados obtidos na plataforma APOEMA-PG/USP."
         programs={sortByKnownSubtotal([
           ...CONCEPT_SEVEN_PROGRAMS,
           UFBA_IMAGE_DATA,
@@ -195,7 +195,7 @@ export default function QualisUniversityComparisons() {
       />
       <ProgramQualisChart
         title="Periódicos por Qualis — programas conceito 6"
-        description="Valores extraídos da imagem enviada para os programas conceito 6. Os números apresentados correspondem aos estratos A1–A4."
+        description="Dados obtidos na plataforma APOEMA-PG/USP."
         programs={CONCEPT_SIX_PROGRAMS}
       />
       <p className="text-xs text-muted-foreground">
@@ -208,7 +208,7 @@ export default function QualisUniversityComparisons() {
         >
           APOEMA-PG/USP
         </a>
-        . Os valores da UFBA-A6-CC foram transcritos da imagem enviada.
+        .
       </p>
     </div>
   );
