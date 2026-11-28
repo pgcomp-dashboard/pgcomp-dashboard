@@ -21,6 +21,7 @@ import EnrollmentsPerYearChart from '@/features/dashboard/components/charts/Enro
 import ProductionsPerYearChart from '@/features/dashboard/components/charts/ProductionsPerYear';
 import ProfessorProductionPerYear from '@/features/dashboard/components/charts/ProfessorProductionPerYear';
 import StudentCountCard from '@/features/dashboard/components/StudentCountCard';
+import QualisUniversityComparisons from '@/features/dashboard/components/QualisUniversityComparisons';
 //import { scrapingService } from '@/services/modules/scraping.service';
 //import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -340,6 +341,10 @@ export default function Dashboard() {
               />
             </CardContent>
           </Card>
+        </section>
+
+        <section id="qualis-university-comparison" className="space-y-4 sm:space-y-6">
+          <QualisUniversityComparisons />
         </section>
 
         <section id="professorProduction" className="space-y-4 sm:space-y-6 min-h-100 sm:min-h-125">
