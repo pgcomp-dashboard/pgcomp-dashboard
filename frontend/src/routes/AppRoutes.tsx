@@ -48,6 +48,9 @@ import { EnsureIsApproved } from "./guards/EnsureIsApproved";
 import { EnsureManager } from "./guards/EnsureManager";
 
 const DashboardPage = lazy(() => import("@/pages/admin/dashboard"));
+const ComparativeAnalysisPage = lazy(
+  () => import("@/pages/admin/comparative-analysis"),
+);
 
 export function AppRoutes() {
   return (
@@ -67,6 +70,14 @@ export function AppRoutes() {
       <Route path="waiting-approval" element={<WaitingApprovalPage />} />
       {/* Rotas Protegidas (Geral) */}
       <Route element={<EnsureAuthenticated />}>
+        <Route
+          path="portal/internationalization"
+          element={
+            <AdminLayout>
+              <MyInternationalizationPage />
+            </AdminLayout>
+          }
+        />
         <Route element={<EnsureIsApproved />}>
           <Route
             element={
@@ -88,10 +99,6 @@ export function AppRoutes() {
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="awards" element={<MyAwardsPage />} />
               <Route path="defense-requests" element={<DefenseRequestsPage />} />
-              <Route
-                path="internationalization"
-                element={<MyInternationalizationPage />}
-              />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
             {/* Rotas restritas apenas para ADMIN */}
@@ -141,6 +148,14 @@ export function AppRoutes() {
                 element={
                   <Suspense fallback={<LoadingSpinner />}>
                     <DashboardPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="comparative-analysis"
+                element={
+                  <Suspense fallback={<LoadingSpinner />}>
+                    <ComparativeAnalysisPage />
                   </Suspense>
                 }
               />
