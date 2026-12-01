@@ -43,6 +43,8 @@ interface DefenseRequestWizardProps {
   self?: StudentOption | null;
   /** Revisão pelo orientador de uma solicitação aberta pelo orientando. */
   reviewing?: DefenseRequest | null;
+  /** Tipo escolhido no card da página: o wizard abre com nível e etapa já marcados. */
+  initial?: { level: DefenseLevel; stage: DefenseStage } | null;
   isSubmitting: boolean;
   onSubmit: (input: DefenseRequestInput) => Promise<unknown>;
   onCancel: () => void;
@@ -90,6 +92,7 @@ export function DefenseRequestWizard({
   me,
   self,
   reviewing,
+  initial,
   isSubmitting,
   onSubmit,
   onCancel,
@@ -118,8 +121,8 @@ export function DefenseRequestWizard({
     }
     return persona === "student" ? (self ?? null) : null;
   });
-  const [level, setLevel] = useState<DefenseLevel | null>(restored ? restored.level : (reviewForm?.level ?? self?.level ?? null));
-  const [stage, setStage] = useState<DefenseStage | null>(restored ? restored.stage : (reviewForm?.stage ?? null));
+  const [level, setLevel] = useState<DefenseLevel | null>(restored ? restored.level : (reviewForm?.level ?? self?.level ?? initial?.level ?? null));
+  const [stage, setStage] = useState<DefenseStage | null>(restored ? restored.stage : (reviewForm?.stage ?? initial?.stage ?? null));
   const [answers, setAnswers] = useState<DefenseAnswers>(() =>
     restored ? restored.answers : reviewing ? { ...reviewing.answers } : initialAnswers(persona, me, self),
   );

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice";
+import { DefenseTypeCards } from "@/features/defense-requests/components/DefenseTypeCards";
 import { DefenseRequestDetailsDialog } from "@/features/defense-requests/components/DefenseRequestDetailsDialog";
 import { DefensePersona, DefenseRequestWizard } from "@/features/defense-requests/components/DefenseRequestWizard";
 import { DefenseRequestsTable } from "@/features/defense-requests/components/DefenseRequestsTable";
@@ -11,9 +12,9 @@ import {
   useStudentLookup,
 } from "@/features/defense-requests/hooks/useDefenseRequests";
 import { clearDraft, draftTime, loadDraft } from "@/features/defense-requests/draft";
-import { DefenseRequest, defenseRole } from "@/features/defense-requests/types";
+import { DefenseForm, DefenseRequest, defenseRole } from "@/features/defense-requests/types";
 import useAuth from "@/hooks/auth";
-import { ClipboardCheck, Plus } from "lucide-react";
+import { ClipboardCheck, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -37,12 +38,22 @@ export default function DefenseRequestsPage() {
   const self = useStudentLookup("", persona === "student");
 
   // nonce: "Descartar e recomeçar" remonta o wizard limpo.
-  const [wizard, setWizard] = useState<{ reviewing: DefenseRequest | null; nonce: number } | null>(null);
+  const [wizard, setWizard] = useState<{
+    reviewing: DefenseRequest | null;
+    nonce: number;
+    initial: Pick<DefenseForm, "level" | "stage"> | null;
+  } | null>(null);
   const [viewing, setViewing] = useState<DefenseRequest | null>(null);
   const [tab, setTab] = useState<"active" | "archived">("active");
   const archived = useArchivedDefenseRequests("portal", tab === "archived");
   const [, setDraftTick] = useState(0);
-  const openWizard = (reviewing: DefenseRequest | null) => setWizard({ reviewing, nonce: 0 });
+  // Os 4 tipos só aparecem quando a pessoa pede uma nova solicitação.
+  const [choosing, setChoosing] = useState(false);
+  const openWizard = (reviewing: DefenseRequest | null, initial: Pick<DefenseForm, "level" | "stage"> | null = null) =>
+  {
+    setChoosing(false);
+    setWizard({ reviewing, nonce: 0, initial });
+  };
 
   const pending = requests.filter((r) => r.can_review);
   const selfMissing = persona === "student" && self.isSuccess && (self.data?.length ?? 0) === 0;
@@ -53,7 +64,7 @@ export default function DefenseRequestsPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Solicitação de Banca</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Bancas</h1>
         <p className="text-muted-foreground">
           {persona === "student"
             ? "Abra a solicitação da sua qualificação ou defesa. Seu orientador revisa, confirma e envia à coordenação."
@@ -102,6 +113,7 @@ export default function DefenseRequestsPage() {
               me={me}
               self={self.data?.[0] ?? null}
               reviewing={wizard.reviewing}
+              initial={wizard.initial}
               isSubmitting={create.isPending || review.isPending}
               onCancel={() => setWizard(null)}
               existing={requests}
@@ -147,16 +159,51 @@ export default function DefenseRequestsPage() {
               }
             />
           ) : (
-            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="font-semibold">Nova solicitação</h2>
-                <p className="text-sm text-muted-foreground">
-                  Cinco etapas curtas. Discente, orientação, nível e membros do PGCOMP já vêm do cadastro.
-                </p>
+            <div className="space-y-4">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="font-semibold">Nova solicitação</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {choosing
+                      ? "Escolha o tipo de banca."
+                      : "Cinco etapas curtas. Discente, orientação e membros do PGCOMP já vêm do cadastro."}
+                  </p>
+                </div>
+                <Button
+                  variant={choosing ? "outline" : "default"}
+                  aria-expanded={choosing}
+                  aria-controls="defense-type-cards"
+                  onClick={() => setChoosing((open) => !open)}
+                  disabled={!ready}
+                >
+                  {choosing ? (
+                    <>
+                      <X className="h-4 w-4" /> Fechar
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4" /> Nova solicitação de banca
+                    </>
+                  )}
+                </Button>
               </div>
-              <Button onClick={() => openWizard(null)} disabled={!ready}>
-                <Plus className="h-4 w-4" /> Nova solicitação de banca
-              </Button>
+              {choosing && forms.data && (
+                <DefenseTypeCards
+                  forms={forms.data}
+                  studentLevel={persona === "student" ? self.data?.[0]?.level : null}
+                  inProgress={
+                    persona === "student" && self.data?.[0]
+                      ? (form) => requests.find((r) => r.type === form.type && r.student_user_id === self.data![0].id)
+                      : undefined
+                  }
+                  disabled={!ready}
+                  onOpen={(form) => openWizard(null, { level: form.level, stage: form.stage })}
+                  onView={(request) => {
+                    setChoosing(false);
+                    setViewing(request);
+                  }}
+                />
+              )}
             </div>
           )}
           {(forms.isError || (persona === "student" && self.isError)) && (

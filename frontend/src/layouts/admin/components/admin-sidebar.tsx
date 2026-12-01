@@ -479,7 +479,7 @@ export function AdminSidebar() {
               >
                 <Link to="/portal/defense-requests">
                   <CalendarCheck className="h-4 w-4" />
-                  <span>Solicitação de Banca</span>
+                  <span>Bancas</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
