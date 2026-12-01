@@ -3,9 +3,13 @@
 namespace App\Console\Commands\Scraping;
 
 use App\Models\Area;
+use Exception;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use App\Services\ScrapingExecutionService;
 
 class AreaScrapingCommand extends Command
 {
@@ -15,10 +19,18 @@ class AreaScrapingCommand extends Command
 
     public function handle()
     {
+        (new ScrapingExecutionService())->register('scraping:area-scraping');
 
         // Access https://pgcomp.ufba.br/area-de-concentracao, get the areas and access its link to get the subareas
         $client = new Client;
-        $response = $client->request('GET', 'https://pgcomp.ufba.br/area-de-concentracao');
+        try {
+            $response = $client->get( 'https://pgcomp.ufba.br/area-de-concentracao', ['verify' => false]);
+        } catch (GuzzleException $e) {
+            Log::error('Erro ao buscar dados.', func_get_args());
+            Log::error($e);
+            throw new Exception('Não foi possível buscar os dados');
+        }
+        //$response = $client->get( 'https://pgcomp.ufba.br/area-de-concentracao');
         $html = $response->getBody()->getContents();
         $dom = html5qp($html);
 

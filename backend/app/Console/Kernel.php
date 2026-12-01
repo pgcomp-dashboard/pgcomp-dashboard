@@ -4,9 +4,12 @@ namespace App\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Redis;
+use InvalidArgumentException;
 
 class Kernel extends ConsoleKernel
 {
+
     /**
      * Define the application's command schedule.
      *
@@ -15,7 +18,12 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
         // $schedule->command('inspire')->hourly();
-        $schedule->command('telescope:prune --hours=48')->daily();
+        // $day = Redis::get('scraping:run');
+        // $schedule->command('telescope:prune --hours=48')->daily();
+        // $schedule->command('scraping:run')->cron("0 0 */$day * *");
+        $schedule->command('mail:send-accreditation-warning')->yearlyOn(7, 1, '08:00');
+        $schedule->command('mail:send-lattes-reminder')->cron('0 8 1 4,10 *');
+
     }
 
     /**
@@ -29,4 +37,5 @@ class Kernel extends ConsoleKernel
 
         require base_path('routes/console.php');
     }
+
 }
