@@ -521,8 +521,11 @@ export function DefenseRequestWizard({
                       aria-label={field.label}
                     />
                     <Label htmlFor={`confirm-${field.key}`} className="font-normal leading-snug">
-                      <LinkedText text={field.label} />
-                      {field.required && " *"}
+                      {/* Um item só: o Label é flex e separaria o asterisco. */}
+                      <span>
+                        <LinkedText text={field.label} />
+                        {field.required && " *"}
+                      </span>
                     </Label>
                   </div>
                 ))}
@@ -776,7 +779,7 @@ function ShortNoticeWarning({ date }: { date: string | null | undefined }) {
 /** Texto com as URLs clicáveis (nova aba). Dentro de um <label>, o clique no link não marca a caixa. */
 function LinkedText({ text }: { text: string }) {
   return (
-    <span>
+    <>
       {text.split(/(https?:\/\/[^\s()]+)/).map((part, i) =>
         i % 2 ? (
           <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
@@ -786,7 +789,7 @@ function LinkedText({ text }: { text: string }) {
           part
         ),
       )}
-    </span>
+    </>
   );
 }
 
