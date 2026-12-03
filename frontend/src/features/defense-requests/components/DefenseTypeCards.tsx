@@ -1,4 +1,5 @@
 import {
+  compositionSummary,
   DefenseForm,
   DefenseLevel,
   DefenseRequest,
@@ -24,13 +25,28 @@ interface DefenseTypeCardsProps {
   studentLevel?: DefenseLevel | null;
   /** Discente: solicitação deste tipo que já está em andamento (a API recusa a segunda). */
   inProgress?: (form: DefenseForm) => DefenseRequest | undefined;
+  /** Texto do card bloqueado, antes do nível (o padrão fala com o discente). */
+  lockedLabel?: string;
+  /** "Trocar tipo": o tipo atual fica marcado e os cards trocam em vez de abrir. */
+  current?: DefenseForm | null;
+  changing?: boolean;
   disabled?: boolean;
   onOpen: (form: DefenseForm) => void;
   onView: (request: DefenseRequest) => void;
 }
 
 /** Os 4 formulários de banca como cards: cada um abre o wizard já no tipo escolhido. */
-export function DefenseTypeCards({ forms, studentLevel, inProgress, disabled, onOpen, onView }: DefenseTypeCardsProps) {
+export function DefenseTypeCards({
+  forms,
+  studentLevel,
+  inProgress,
+  lockedLabel = "Seu cadastro é de",
+  current,
+  changing = false,
+  disabled,
+  onOpen,
+  onView,
+}: DefenseTypeCardsProps) {
   return (
     <ul id="defense-type-cards" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Tipos de banca">
       {ORDER.map(({ stage, level }) => {
@@ -40,7 +56,7 @@ export function DefenseTypeCards({ forms, studentLevel, inProgress, disabled, on
         const wrongLevel = !!studentLevel && studentLevel !== level;
         const existing = wrongLevel ? undefined : inProgress?.(form);
         const Icon = stage === "qualification" ? ScrollText : GraduationCap;
-        const { composition: c } = form;
+        const isCurrent = current?.type === form.type;
 
         return (
           <li key={form.type}>
@@ -48,11 +64,13 @@ export function DefenseTypeCards({ forms, studentLevel, inProgress, disabled, on
               type="button"
               data-defense-type={form.type}
               disabled={disabled || wrongLevel}
+              aria-current={isCurrent ? "true" : undefined}
               onClick={() => (existing ? onView(existing) : onOpen(form))}
               className={cn(
                 "flex h-full w-full flex-col gap-3 rounded-lg border p-4 text-left transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 wrongLevel ? "cursor-not-allowed bg-muted/40 text-muted-foreground" : "hover:border-primary hover:bg-primary/5",
+                isCurrent && "border-primary bg-primary/5 ring-1 ring-primary",
                 disabled && !wrongLevel && "cursor-wait opacity-60",
               )}
             >
@@ -69,14 +87,13 @@ export function DefenseTypeCards({ forms, studentLevel, inProgress, disabled, on
               <span className="space-y-1">
                 <span className="block font-semibold leading-tight">{title}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {c.min_nominees}+ indicados · {c.titulares + 1}+ titulares com o orientador
-                  {c.externos ? ` · ${c.externos}+ externo${c.externos > 1 ? "s" : ""}` : ""}
+                  {compositionSummary(form)}
                 </span>
               </span>
               <span className={cn("mt-auto flex items-center gap-1.5 text-sm font-medium", !wrongLevel && "text-primary")}>
                 {wrongLevel ? (
                   <>
-                    <Lock className="h-4 w-4 shrink-0" aria-hidden /> Seu cadastro é de {LEVEL_LABEL[studentLevel!].toLowerCase()}
+                    <Lock className="h-4 w-4 shrink-0" aria-hidden /> {lockedLabel} {LEVEL_LABEL[studentLevel!].toLowerCase()}
                   </>
                 ) : existing ? (
                   <>
@@ -84,7 +101,7 @@ export function DefenseTypeCards({ forms, studentLevel, inProgress, disabled, on
                   </>
                 ) : (
                   <>
-                    Abrir solicitação <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+                    {isCurrent ? "Continuar neste tipo" : changing ? "Usar este tipo" : "Abrir solicitação"} <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
                   </>
                 )}
               </span>

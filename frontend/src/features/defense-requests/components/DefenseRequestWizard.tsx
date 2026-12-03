@@ -5,9 +5,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AnswersSummary } from "@/features/defense-requests/components/AnswersSummary";
 import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice";
+import { DefenseTypeCards } from "@/features/defense-requests/components/DefenseTypeCards";
 import { MemberSlot } from "@/features/defense-requests/components/MemberSlot";
 import { StudentPicker } from "@/features/defense-requests/components/StudentPicker";
 import {
+  compositionSummary,
   DefenseAnswers,
   DefenseForm,
   DefenseFormField,
@@ -20,7 +22,6 @@ import {
   MemberValue,
   MIN_DAYS_AHEAD,
   PersonRef,
-  STAGE_LABEL,
   STATUS_LABEL,
   StudentOption,
 } from "@/features/defense-requests/types";
@@ -138,6 +139,9 @@ export function DefenseRequestWizard({
   const dirty = useRef(!!restored);
   const [editCoAdvisor, setEditCoAdvisor] = useState(false);
 
+  // "Trocar tipo" volta aos cards com o wizard montado (nada se perde). Rascunho sem tipo começa por eles.
+  const [choosingType, setChoosingType] = useState(!level || !stage);
+
   const form = useMemo(() => forms.find((f) => f.level === level && f.stage === stage), [forms, level, stage]);
   const fieldsOf = (section: string) => form?.fields.filter((f) => f.section === section) ?? [];
   const dropServerError = (...keys: string[]) =>
@@ -170,6 +174,10 @@ export function DefenseRequestWizard({
     [existing, form, student, reviewing?.id],
   );
 
+  // O nível vem do curso e a API confere: card de um nível com discente de outro precisa de correção.
+  const levelMismatch = !!student?.level && !!level && student.level !== level;
+  const matchingForm = levelMismatch ? forms.find((f) => f.level === student.level && f.stage === stage) : undefined;
+
   /*
    * Trocar nível/etapa troca o formulário: as etapas seguintes passam a ser outras, então o
    * que já tinha sido "alcançado" e as vagas opcionais abertas deixam de valer. As respostas
@@ -190,7 +198,6 @@ export function DefenseRequestWizard({
     dirty.current = true;
     setServerErrors({});
     setStudent(s);
-    if (s.level) changeForm(s.level, stage);
     setAnswers((prev) => ({
       ...prev,
       student_name: s.name,
@@ -207,8 +214,8 @@ export function DefenseRequestWizard({
 
     if (stepDef.id === "student") {
       if (!student) next.student = persona === "advisor" ? "Escolha o orientando." : "Seu cadastro não foi encontrado.";
-      if (!level) next.level = "Escolha o nível.";
-      if (!stage) next.stage = "Escolha entre qualificação e defesa.";
+      if (!form) next.stage = "Escolha o tipo de banca.";
+      if (levelMismatch) next.level = "O tipo escolhido não é do curso deste discente.";
       if (student && !answers.advisor) next.advisor = "Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular.";
       if (duplicate) next.stage = "Já existe uma solicitação deste tipo em andamento.";
     } else {
@@ -323,6 +330,36 @@ export function DefenseRequestWizard({
   const current = STEPS[step];
   const isLast = step === STEPS.length - 1;
 
+  if (choosingType) {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Trocar tipo de banca</h2>
+            <p className="text-sm text-muted-foreground">O que você já preencheu continua; só muda o que o novo tipo pede.</p>
+          </div>
+          <Button type="button" variant="outline" onClick={form ? () => setChoosingType(false) : onCancel}>
+            <ChevronLeft className="h-4 w-4" /> {form ? "Voltar sem trocar" : "Fechar"}
+          </Button>
+        </div>
+        <DefenseTypeCards
+          forms={forms}
+          // Discente e revisão: a pessoa é fixa, o nível também. O orientador ainda pode trocar o discente.
+          studentLevel={persona === "student" || reviewing ? student?.level : null}
+          lockedLabel={persona === "student" ? undefined : "O discente é de"}
+          inProgress={student ? (f) => existing.find((r) => r.type === f.type && r.student_user_id === student.id && r.id !== reviewing?.id) : undefined}
+          current={form}
+          changing
+          onOpen={(f) => {
+            changeForm(f.level, f.stage);
+            setChoosingType(false);
+          }}
+          onView={onViewExisting}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <Stepper step={step} reached={reached} onGo={goTo} />
@@ -374,6 +411,18 @@ export function DefenseRequestWizard({
 
         {current.id === "student" && (
           <div className="space-y-6">
+            {form && (
+              <section aria-label="Tipo de banca" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+                <div className="min-w-0">
+                  <p className="font-semibold">{form.label}</p>
+                  <p className="text-xs text-muted-foreground">{compositionSummary(form)}</p>
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => setChoosingType(true)}>
+                  Trocar tipo
+                </Button>
+              </section>
+            )}
+
             {persona === "advisor" && !reviewing && (
               <div className="space-y-2">
                 <Label htmlFor="defense-student">Discente *</Label>
@@ -407,72 +456,42 @@ export function DefenseRequestWizard({
               </div>
             )}
 
-            {student && (
-              <div className="space-y-2">
-                <Label>Nível *</Label>
-                {student.level && level ? (
-                  // O nível vem do curso e a API confere: não dá para trocar aqui.
-                  <p className="text-sm">
-                    <span className="font-medium">{LEVEL_LABEL[level]}</span>
-                    <span className="text-muted-foreground"> (pelo curso do discente)</span>
-                  </p>
-                ) : (
-                  <ChoiceRow
-                    name="Nível"
-                    options={(["mestrado", "doutorado"] as const).map((v) => ({ value: v, label: LEVEL_LABEL[v] }))}
-                    value={level}
-                    onChange={(v) => changeForm(v, stage)}
-                  />
-                )}
-                {errors.level && <p className="text-xs font-medium text-destructive">{errors.level}</p>}
-              </div>
+            {levelMismatch && form ? (
+              <ErrorNotice
+                tone={errors.level ? "error" : "warning"}
+                title={`${student.name} é discente de ${LEVEL_LABEL[student.level!].toLowerCase()}, e o tipo escolhido é ${form.label}.`}
+                actions={
+                  matchingForm && (
+                    <Button type="button" size="sm" onClick={() => changeForm(matchingForm.level, matchingForm.stage)}>
+                      Usar {matchingForm.label}
+                    </Button>
+                  )
+                }
+              >
+                <p className="text-muted-foreground">
+                  {persona === "advisor" && !reviewing
+                    ? `Use o tipo do curso do discente ou escolha acima um orientando de ${LEVEL_LABEL[form.level].toLowerCase()}.`
+                    : "Use o tipo do curso do discente."}
+                </p>
+              </ErrorNotice>
+            ) : (
+              errors.level && <p className="text-xs font-medium text-destructive">{errors.level}</p>
             )}
 
-            {student && level && (
-              <div className="space-y-2">
-                <Label>O que vai acontecer? *</Label>
-                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Etapa">
-                  {(["qualification", "defense"] as const).map((v) => {
-                    const target = forms.find((f) => f.level === level && f.stage === v);
-                    return (
-                      <button
-                        key={v}
-                        type="button"
-                        role="radio"
-                        aria-checked={stage === v}
-                        onClick={() => changeForm(level, v)}
-                        className={cn(
-                          "rounded-lg border p-4 text-left transition-colors hover:bg-muted/50",
-                          stage === v && "border-primary bg-primary/5 ring-1 ring-primary",
-                        )}
-                      >
-                        <p className="font-semibold">{STAGE_LABEL[v]}</p>
-                        <p className="text-sm text-muted-foreground">{target?.label}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {target
-                            ? `${target.composition.min_nominees}+ indicados · ${target.composition.titulares + 1}+ titulares com o orientador${target.composition.externos ? ` · ${target.composition.externos}+ externo${target.composition.externos > 1 ? "s" : ""}` : ""}`
-                            : ""}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-                {duplicate ? (
-                  <ErrorNotice
-                    tone={errors.stage ? "error" : "warning"}
-                    title={`Já existe uma ${form?.label ?? "solicitação deste tipo"} ${persona === "student" ? "sua" : "para este discente"} (${STATUS_LABEL[duplicate.status]}).`}
-                    actions={
-                      <Button type="button" size="sm" variant="outline" onClick={() => onViewExisting(duplicate)}>
-                        Ver solicitação existente
-                      </Button>
-                    }
-                  >
-                    <p className="text-muted-foreground">Só pode haver uma de cada tipo em andamento. Acompanhe a existente ou escolha a outra etapa.</p>
-                  </ErrorNotice>
-                ) : (
-                  errors.stage && <p className="text-xs font-medium text-destructive">{errors.stage}</p>
-                )}
-              </div>
+            {duplicate ? (
+              <ErrorNotice
+                tone={errors.stage ? "error" : "warning"}
+                title={`Já existe uma ${form?.label ?? "solicitação deste tipo"} ${persona === "student" ? "sua" : "para este discente"} (${STATUS_LABEL[duplicate.status]}).`}
+                actions={
+                  <Button type="button" size="sm" variant="outline" onClick={() => onViewExisting(duplicate)}>
+                    Ver solicitação existente
+                  </Button>
+                }
+              >
+                <p className="text-muted-foreground">Só pode haver uma de cada tipo em andamento. Acompanhe a existente ou troque o tipo.</p>
+              </ErrorNotice>
+            ) : (
+              errors.stage && <p className="text-xs font-medium text-destructive">{errors.stage}</p>
             )}
           </div>
         )}
@@ -656,18 +675,6 @@ function Fact({ label, value, hint, error }: { label: string; value: string; hin
       </p>
       <p className="font-medium">{value}</p>
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
-    </div>
-  );
-}
-
-function ChoiceRow<T extends string>({ name, options, value, onChange }: { name: string; options: { value: T; label: string }[]; value: T | null; onChange: (v: T) => void }) {
-  return (
-    <div className="flex gap-2" role="radiogroup" aria-label={name}>
-      {options.map((o) => (
-        <Button key={o.value} type="button" role="radio" aria-checked={value === o.value} variant={value === o.value ? "default" : "outline"} size="sm" onClick={() => onChange(o.value)}>
-          {o.label}
-        </Button>
-      ))}
     </div>
   );
 }
