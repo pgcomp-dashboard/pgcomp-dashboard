@@ -3,7 +3,6 @@ import { Heading } from "@/components/pdf/heading/heading";
 import { KeyValue } from "@/components/pdf/key-value/key-value";
 import { PageNumber } from "@/components/pdf/page-number/page-number";
 import { Section } from "@/components/pdf/section/section";
-import { Text } from "@/components/pdf/text/text";
 import { PdfcnThemeProvider } from "@/components/pdf/theme-provider";
 import {
   DefenseAnswers,
@@ -15,6 +14,7 @@ import {
   isMember,
   STATUS_LABEL,
 } from "@/features/defense-requests/types";
+import { PdfHeader } from "@/features/defense-requests/pdf/PdfHeader";
 import { pgcompPdfTheme } from "@/features/defense-requests/pdf/theme";
 import { Document, Page } from "@formepdf/react";
 
@@ -59,10 +59,11 @@ export function DefenseRequestPdf({
         lang="pt-BR"
       >
         <Page size="A4" margin={48}>
-          <Text variant="xs" color="#6b7280" noMargin>
-            PGCOMP · UFBA · Solicitação de banca
-          </Text>
-          <Heading level={1}>{request.type_label}</Heading>
+          <PdfHeader
+            level={1}
+            title={request.type_label}
+            context="Solicitação de banca"
+          />
           <KeyValue
             divided
             size="sm"
@@ -103,7 +104,14 @@ export function DefenseRequestPdf({
                     size="sm"
                     noWrap
                     items={[
-                      { key: f.label, value: answerText(f, answers[f.key]) },
+                      {
+                        key: f.label,
+                        value: answerText(f, answers[f.key]),
+                        valueStyle:
+                          f.type === "textarea"
+                            ? { textAlign: "justify" }
+                            : undefined,
+                      },
                     ]}
                   />
                 ))}
