@@ -167,7 +167,8 @@ export default function DefenseRequestsPage() {
                   forms={forms.data}
                   persona={persona}
                   me={me}
-                  self={self.data?.[0] ?? null}
+                  // A consulta divide o cache com o seletor do orientador: para ele, self.data são os orientandos.
+                  self={persona === "student" ? (self.data?.[0] ?? null) : null}
                   reviewing={wizard.reviewing}
                   initial={wizard.initial}
                   isSubmitting={create.isPending || review.isPending}
