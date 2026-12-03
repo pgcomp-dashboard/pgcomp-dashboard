@@ -87,5 +87,30 @@ export function DefenseRequestsTable({ requests, isLoading, onView, showSubmitte
       </ErrorNotice>
     );
   }
-  return <DataTable columns={columns} data={requests} isLoading={isLoading} emptyMessage={emptyMessage} />;
+  return (
+    <DataTable
+      columns={columns}
+      data={requests}
+      isLoading={isLoading}
+      emptyMessage={emptyMessage}
+      // No celular o DataTable não mostra a tabela: sem isto, o cartão sai vazio.
+      renderMobileCard={({ original: r }) => (
+        <button type="button" className="flex w-full flex-col items-start gap-1 text-left text-sm" aria-label={`Ver solicitação: ${r.type_label}`} onClick={() => onView(r)}>
+          <span className="font-medium">{r.type_label}</span>
+          <span>{(r.answers.student_name as string) ?? "—"}</span>
+          <span className="text-muted-foreground">
+            {formatDate(r.answers.date as string)} {(r.answers.time as string) ?? ""}
+          </span>
+          <span className="text-muted-foreground">Orientador: {r.advisor?.name ?? ((r.answers.advisor as string) || "—")}</span>
+          {showSubmitter && <span className="text-muted-foreground">Aberta por {r.submitted_by?.name ?? "—"}</span>}
+          <span className="mt-1 flex flex-wrap gap-1">
+            <Badge variant="outline" className={STATUS_TONE[r.status]}>
+              {STATUS_LABEL[r.status]}
+            </Badge>
+            {r.archived_at && <Badge variant="outline">Arquivada</Badge>}
+          </span>
+        </button>
+      )}
+    />
+  );
 }

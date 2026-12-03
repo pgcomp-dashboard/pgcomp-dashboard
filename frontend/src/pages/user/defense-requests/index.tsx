@@ -75,7 +75,7 @@ export default function DefenseRequestsPage() {
       <Tabs value={listTab} onValueChange={(v) => setListTab(v as "active" | "archived")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{persona === "student" ? "Minhas solicitações" : "Solicitações minhas e dos meus orientandos"}</h2>
-          <TabsList>
+          <TabsList className="h-auto">
             <TabsTrigger value="active">Ativas</TabsTrigger>
             <TabsTrigger value="archived">Arquivadas</TabsTrigger>
           </TabsList>
@@ -150,7 +150,7 @@ export default function DefenseRequestsPage() {
         </>
       ) : (
         <Tabs value={tab} onValueChange={(v) => setTab(v as "new" | "track")} className="gap-4">
-          <TabsList>
+          <TabsList className="h-auto">
             <TabsTrigger value="new" className="px-3">
               {wizard?.reviewing ? "Revisão" : "Nova solicitação"}
             </TabsTrigger>
