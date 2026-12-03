@@ -5,8 +5,9 @@ import { Image, View } from "@/lib/pdf-primitives";
 
 const PROGRAM = "Programa de Pós-Graduação em Ciência da Computação";
 
-// Proporção do arquivo do logo (320 × 528 px).
-const LOGO = { width: 40, height: 66 };
+// Proporção do arquivo do logo (320 × 528 px). O logo entra um pouco na margem (marginTop) para o
+// topo ocupar o mesmo que o título sozinho: mais alto, o rodapé sobra numa página em branco.
+const LOGO = { width: 35, height: 57.75 };
 
 /** Topo dos PDFs da banca: logo do PGCOMP, nome do programa por extenso e título do documento. */
 export function PdfHeader({
@@ -25,7 +26,8 @@ export function PdfHeader({
         flexDirection: "row",
         alignItems: "center",
         gap: 14,
-        marginBottom: 8,
+        marginTop: -16,
+        marginBottom: 6,
       }}
     >
       <Image src={logoUrl} {...LOGO} alt="PGCOMP UFBA" />
