@@ -1,5 +1,4 @@
 import { DataTable } from "@/components/pdf/data-table/data-table";
-import { Heading } from "@/components/pdf/heading/heading";
 import { PageNumber } from "@/components/pdf/page-number/page-number";
 import { Text } from "@/components/pdf/text/text";
 import { PdfcnThemeProvider } from "@/components/pdf/theme-provider";
@@ -8,6 +7,7 @@ import {
   formatDate,
   isMember,
 } from "@/features/defense-requests/types";
+import { PdfHeader } from "@/features/defense-requests/pdf/PdfHeader";
 import { pgcompPdfTheme } from "@/features/defense-requests/pdf/theme";
 import { Document, Page } from "@formepdf/react";
 
@@ -64,10 +64,10 @@ export function AgendaPdf({
         lang="pt-BR"
       >
         <Page size={{ width: 841.89, height: 595.28 }} margin={36}>
-          <Text variant="xs" color="#6b7280" noMargin>
-            PGCOMP · UFBA
-          </Text>
-          <Heading level={2}>Pauta do colegiado: solicitações de banca</Heading>
+          <PdfHeader
+            level={2}
+            title="Pauta do colegiado: solicitações de banca"
+          />
           <Text variant="sm" color="#6b7280">
             {rows.length}{" "}
             {rows.length === 1

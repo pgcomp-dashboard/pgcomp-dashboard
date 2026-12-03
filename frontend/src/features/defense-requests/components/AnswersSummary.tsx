@@ -47,7 +47,7 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
                 {shown.map((field) => (
                   <div key={field.key} className={field.type === "textarea" || field.type === "confirm" ? "sm:col-span-2" : undefined}>
                     <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                    <dd className="whitespace-pre-wrap text-sm">
+                    <dd className={`whitespace-pre-wrap text-sm ${field.type === "textarea" ? "text-justify" : ""}`}>
                       <AnswerValue field={field} value={answers[field.key]} />
                     </dd>
                   </div>

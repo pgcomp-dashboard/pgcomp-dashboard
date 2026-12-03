@@ -29,9 +29,47 @@ function loadEngine() {
   return engine;
 }
 
+type PdfNode = {
+  kind?: { type: string; src?: string };
+  children?: PdfNode[];
+};
+
+const dataUris = new Map<string, Promise<string>>();
+
+/** O motor não busca URLs: cada imagem vira data URI (baixada só no primeiro export). */
+function dataUri(url: string): Promise<string> {
+  const cached = dataUris.get(url);
+  if (cached) return cached;
+  const loading = (async () => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Imagem do PDF: ${response.status} ${url}`);
+    const blob = await response.blob();
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  })().catch((error) => {
+    dataUris.delete(url); // deixa tentar de novo
+    throw error;
+  });
+  dataUris.set(url, loading);
+  return loading;
+}
+
+async function embedImages(node: PdfNode): Promise<void> {
+  if (node.kind?.type === "Image" && node.kind.src && !node.kind.src.startsWith("data:")) {
+    node.kind.src = await dataUri(node.kind.src);
+  }
+  await Promise.all((node.children ?? []).map(embedImages));
+}
+
 export async function renderPdf(document: ReactElement): Promise<Blob> {
   const { renderPdf, serialize } = await loadEngine();
-  const bytes = renderPdf(JSON.stringify(serialize(document)));
+  const tree = serialize(document) as PdfNode;
+  await embedImages(tree);
+  const bytes = renderPdf(JSON.stringify(tree));
   return new Blob([bytes.slice().buffer], { type: "application/pdf" });
 }
 
