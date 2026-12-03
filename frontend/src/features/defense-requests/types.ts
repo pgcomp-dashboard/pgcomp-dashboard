@@ -34,17 +34,15 @@ export interface DefenseForm {
 }
 
 export interface DefenseComposition {
-  article: string;
   /** Titulares indicados além do orientador (presidente). */
   titulares: number;
   /** Desses titulares, quantos externos ao PGCOMP. */
   externos: number;
   min_nominees: number;
   min_substitutes: number;
-  resolution: string;
 }
 
-/** Art. 3º: a data prevista fica a pelo menos 30 dias (a sessão só ocorre 30 dias após a homologação). */
+/** Art. 3º: a sessão só ocorre 30 dias após a homologação; data mais próxima gera aviso, não bloqueia. */
 export const MIN_DAYS_AHEAD = 30;
 
 export interface MemberValue {

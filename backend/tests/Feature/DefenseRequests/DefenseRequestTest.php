@@ -58,11 +58,11 @@ class DefenseRequestTest extends TestCase
             $types->pluck('type')->all(),
         );
         // Resolução nº 05/2026: 5 titulares + 4 suplentes, palavras-chave e as declarações novas.
-        $this->assertSame([23, 27, 23, 27], $types->map(fn ($t) => count($t['fields']))->all());
+        $this->assertSame([21, 25, 21, 25], $types->map(fn ($t) => count($t['fields']))->all());
         $this->assertContains('keywords', collect($types->firstWhere('type', 'masters_qualification')['fields'])->pluck('key'));
         $this->assertSame(
-            ['article' => 'Art. 8º', 'titulares' => 3, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
-            collect($types->firstWhere('type', 'doctoral_defense')['composition'])->except('resolution')->all(),
+            ['titulares' => 3, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
+            $types->firstWhere('type', 'doctoral_defense')['composition'],
         );
         $this->assertSame(['level' => 'doutorado', 'stage' => 'defense'], collect($types->firstWhere('type', 'doctoral_defense'))->only(['level', 'stage'])->all());
         $this->assertSame('Defesa de Doutorado', $types->firstWhere('type', 'doctoral_defense')['label']);
@@ -121,7 +121,7 @@ class DefenseRequestTest extends TestCase
             'sem dados' => ['type' => 'masters_qualification'],
             'data inválida' => ['type' => 'masters_qualification', 'data' => ['date' => '10/12/2026'] + $this->validData('masters_qualification')],
             'hora inválida' => ['type' => 'masters_qualification', 'data' => ['time' => '25:99'] + $this->validData('masters_qualification')],
-            'confirmação não marcada' => ['type' => 'masters_qualification', 'data' => ['confirm_aware' => false] + $this->validData('masters_qualification')],
+            'confirmação não marcada' => ['type' => 'masters_qualification', 'data' => ['confirm_doctors' => false] + $this->validData('masters_qualification')],
             'membro sem afiliação' => ['type' => 'masters_qualification', 'data' => ['member_1' => ['name' => 'X', 'lattes' => 'http://lattes.cnpq.br/1']] + $this->validData('masters_qualification')],
             'docente sem discente' => ['type' => 'masters_qualification', 'student_user_id' => null, 'data' => $this->validData('masters_qualification')],
             'Lattes que não é URL' => ['type' => 'masters_qualification', 'data' => ['member_1' => ['name' => 'X', 'affiliation' => 'UFPE', 'lattes' => 'lattes']] + $this->validData('masters_qualification')],

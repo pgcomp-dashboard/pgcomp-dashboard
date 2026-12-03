@@ -3,6 +3,8 @@
 namespace Tests\Feature\DefenseRequests;
 
 use App\Domain\DefenseRequests\DefenseRequestForms;
+use App\Domain\DefenseRequests\DefenseRequestRules;
+use App\Enums\DefenseRequestStatus;
 use App\Enums\UserRelationType;
 use App\Enums\UserType;
 use App\Models\Course;
@@ -170,27 +172,84 @@ class DefenseRequestResolutionTest extends TestCase
         $this->submitFor($this->master, 'masters_qualification', $data)->assertStatus(422);
     }
 
-    /** Art. 3º: a data prevista fica a pelo menos 30 dias (sessão só 30 dias após a homologação). */
-    public function test_art_3_date_at_least_thirty_days_ahead(): void
+    /** Art. 3º: menos de 30 dias não bloqueia (o wizard avisa); só data passada é recusada. */
+    public function test_art_3_short_notice_is_accepted_and_past_date_is_rejected(): void
     {
         $base = $this->answers('masters_qualification', [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
+        // 23h30 na Bahia: em UTC já é o dia seguinte, mas "hoje" ainda é o dia local.
+        $this->travelTo(now(DefenseRequestForms::TIMEZONE)->setTime(23, 30));
+        $today = now(DefenseRequestForms::TIMEZONE);
 
-        $response = $this->submitFor($this->master, 'masters_qualification', ['date' => now()->addDays(29)->format('Y-m-d')] + $base)->assertStatus(422);
-        $this->assertStringContainsString('Art. 3º', $this->errors($response));
+        $response = $this->submitFor($this->master, 'masters_qualification', ['date' => $today->copy()->subDay()->format('Y-m-d')] + $base)->assertStatus(422);
+        $this->assertSame('A data prevista já passou. Escolha hoje ou uma data futura.', $this->errors($response));
+        $this->assertSame('data.date', $response->json('errors.0.field'));
 
-        $this->submitFor($this->master, 'masters_qualification', ['date' => now()->addDays(30)->format('Y-m-d')] + $base)->assertCreated();
+        foreach ([0, 7, 29, 30] as $days) {
+            $this->submitFor($this->master, 'masters_qualification', ['date' => $today->copy()->addDays($days)->format('Y-m-d')] + $base)->assertCreated();
+            DefenseRequest::query()->delete(); // arquiva: libera o mesmo tipo
+        }
     }
 
-    /** Arts. 2º, 4º e 10º: declarações do orientador (doutores, texto integral, sem impedimento). */
+    /** Cada declaração do orientador é obrigatória nos 4 tipos; as duas retiradas não existem mais. */
     public function test_advisor_declarations_are_required(): void
     {
-        $base = $this->answers('masters_qualification', [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
-        foreach (['confirm_doctors', 'confirm_no_conflict', 'confirm_full_text', 'confirm_aware'] as $key) {
-            $this->submitFor($this->master, 'masters_qualification', [$key => false] + $base)->assertStatus(422);
+        $expected = ['confirm_doctors', 'confirm_affiliations', 'confirm_no_conflict', 'confirm_full_text'];
+        $defense = [...$expected, 'confirm_english', 'confirm_no_pending', 'confirm_alumni_form'];
+        foreach (['masters_qualification' => $expected, 'masters_defense' => $defense, 'doctoral_qualification' => $expected, 'doctoral_defense' => $defense] as $type => $keys) {
+            $student = str_starts_with($type, 'masters') ? $this->master : $this->doctor;
+            $this->assertSame($keys, collect(DefenseRequestForms::get($type)['fields'])->where('type', 'confirm')->pluck('key')->all(), $type);
+            $base = $this->answers($type, [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
+            foreach ($keys as $key) {
+                $this->submitFor($student, $type, [$key => false] + $base)->assertStatus(422);
+            }
+            // Um cliente antigo ainda pode mandar as retiradas: são ignoradas.
+            $answers = $this->submitFor($student, $type, ['confirm_aware' => false, 'confirm_co_advisor_joins' => true] + $base)->assertCreated()->json('data.answers');
+            $this->assertArrayNotHasKey('confirm_aware', $answers);
+            $this->assertArrayNotHasKey('confirm_co_advisor_joins', $answers);
         }
-        // Art. 9º: coorientador na mesa é opcional.
-        $this->submitFor($this->master, 'masters_qualification', ['confirm_co_advisor_joins' => false] + $base)->assertCreated();
-        $this->assertSame(1, DefenseRequest::count());
+        $this->assertSame(4, DefenseRequest::count());
+    }
+
+    /** Número da resolução e artigos não aparecem no formulário nem nas mensagens da API. */
+    public function test_no_visible_resolution_citation(): void
+    {
+        $texts = [json_encode(DefenseRequestForms::all(), JSON_UNESCAPED_UNICODE)];
+        foreach (DefenseRequestForms::types() as $type) {
+            $student = str_starts_with($type, 'masters') ? $this->master : $this->doctor;
+            $short = $this->answers($type, [$this->internal('I1')], [$this->external('S1')]);
+            $texts[] = $this->submitFor($student, $type, ['date' => '2020-01-01'] + $short)->assertStatus(422)->getContent();
+            $texts[] = $this->submitFor($student, $type, [])->assertStatus(422)->getContent();
+            // Regras de conteúdo direto: banca incompleta e data passada juntas.
+            $texts[] = json_encode(DefenseRequestRules::forReview($student, $type, ['date' => '2020-01-01'] + $short), JSON_UNESCAPED_UNICODE);
+
+            $valid = $this->answers($type, [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
+            $this->submitFor($student, $type, $valid)->assertCreated();
+            $texts[] = $this->submitFor($student, $type, $valid)->assertStatus(422)->getContent(); // duplicata
+        }
+        foreach ($texts as $text) {
+            $text = preg_replace_callback('/\\\\u([0-9a-f]{4})/i', fn ($m) => mb_chr(hexdec($m[1])), $text);
+            $this->assertDoesNotMatchRegularExpression('/resolução|\barts?\.|§|05\/2026/iu', $text);
+        }
+    }
+
+    /** Solicitação v2, com as confirmações retiradas já gravadas, continua abrindo e sendo revisada. */
+    public function test_v2_request_with_removed_confirmations_still_opens(): void
+    {
+        $data = $this->answers('masters_defense', [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
+        $request = DefenseRequest::create([
+            'user_id' => $this->master->id, 'student_user_id' => $this->master->id, 'advisor_user_id' => $this->advisor->id,
+            'type' => 'masters_defense', 'schema_version' => 2, 'status' => DefenseRequestStatus::AWAITING_ADVISOR,
+            'data' => $data + ['confirm_aware' => true, 'confirm_co_advisor_joins' => true],
+        ]);
+
+        $this->actingAs($this->advisor)->getJson(self::URL)->assertOk()
+            ->assertJsonPath('data.0.id', $request->id)
+            ->assertJsonPath('data.0.schema_version', 2)
+            ->assertJsonPath('data.0.answers.confirm_aware', true);
+
+        $this->actingAs($this->advisor)->putJson(self::URL."/{$request->id}", ['type' => 'masters_defense', 'data' => $data])->assertOk()
+            ->assertJsonPath('data.schema_version', 3)
+            ->assertJsonMissingPath('data.answers.confirm_aware');
     }
 
     /** Art. 2º, § 3º: indeferida (registrada em ata) → arquivar e enviar nova; a mensagem orienta. */

@@ -222,8 +222,8 @@ export function DefenseRequestWizard({
         const problems = form ? compositionProblems(form, answers) : [];
         if (problems.length) next.committee = problems.join(" ");
       }
-      if (stepDef.id === "schedule" && !next.date && typeof answers.date === "string" && daysFromToday(answers.date) < MIN_DAYS_AHEAD) {
-        next.date = `A data prevista precisa estar a pelo menos ${MIN_DAYS_AHEAD} dias de hoje: a sessão só ocorre ${MIN_DAYS_AHEAD} dias depois da homologação (Art. 3º).`;
+      if (stepDef.id === "schedule" && !next.date && typeof answers.date === "string" && daysFromToday(answers.date) < 0) {
+        next.date = "A data prevista já passou. Escolha hoje ou uma data futura.";
       }
     }
 
@@ -507,6 +507,7 @@ export function DefenseRequestWizard({
               hideEmptyOptional
               onEditSection={(section) => goTo(STEPS.findIndex((s) => s.section === section))}
             />
+            <ShortNoticeWarning date={answers.date as string | undefined} />
 
             {persona === "advisor" ? (
               <section className="space-y-3" aria-label="Confirmações do orientador">
@@ -520,7 +521,7 @@ export function DefenseRequestWizard({
                       aria-label={field.label}
                     />
                     <Label htmlFor={`confirm-${field.key}`} className="font-normal leading-snug">
-                      {field.label}
+                      <LinkedText text={field.label} />
                       {field.required && " *"}
                     </Label>
                   </div>
@@ -728,9 +729,7 @@ function CompositionPanel({ form, answers, error }: { form: DefenseForm; answers
   ];
   return (
     <section aria-label="Composição mínima" className={cn("space-y-2 rounded-lg border bg-muted/30 p-4 text-sm", error && "border-destructive/60")}>
-      <p className="font-medium">
-        Composição mínima · {c.resolution} (Art. 2º e {c.article})
-      </p>
+      <p className="font-medium">Composição mínima</p>
       <p className="text-muted-foreground">
         O orientador preside e é o docente do PGCOMP com voto. O Colegiado respeita a ordem de indicação; quem não for alocado como titular vira suplente.
       </p>
@@ -753,6 +752,43 @@ const daysFromToday = (iso: string) => {
   today.setHours(0, 0, 0, 0);
   return Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86_400_000);
 };
+
+/** Menos de 30 dias até a data (hoje inclusive): avisa, sem impedir o envio. */
+const isShortNotice = (date: string | null | undefined): boolean => {
+  if (!date) return false;
+  const days = daysFromToday(date);
+  return days >= 0 && days < MIN_DAYS_AHEAD;
+};
+
+const daysLabel = (days: number) => (days === 0 ? "hoje" : `daqui a ${days} dia${days === 1 ? "" : "s"}`);
+
+function ShortNoticeWarning({ date }: { date: string | null | undefined }) {
+  if (!date || !isShortNotice(date)) return null;
+  return (
+    <ErrorNotice tone="warning" title={`A data prevista é ${daysLabel(daysFromToday(date))}.`}>
+      <p className="text-muted-foreground">
+        A sessão só pode ocorrer ao menos {MIN_DAYS_AHEAD} dias depois da homologação pelo Colegiado. Você pode enviar assim mesmo.
+      </p>
+    </ErrorNotice>
+  );
+}
+
+/** Texto com as URLs clicáveis (nova aba). Dentro de um <label>, o clique no link não marca a caixa. */
+function LinkedText({ text }: { text: string }) {
+  return (
+    <span>
+      {text.split(/(https?:\/\/[^\s()]+)/).map((part, i) =>
+        i % 2 ? (
+          <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </span>
+  );
+}
 
 function CommitteeStep({
   form,
@@ -844,39 +880,39 @@ function ScheduleStep({
   onChange: (key: string, value: string) => void;
 }) {
   const date = answers.date as string | undefined;
+  const shortNotice = isShortNotice(date);
   const hint = (() => {
-    if (!date) return null;
+    if (!date || shortNotice) return null;
     const [y, m, d] = date.split("-").map(Number);
-    const day = new Date(y, m - 1, d);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const diff = Math.round((day.getTime() - today.getTime()) / 86_400_000);
-    const weekday = day.toLocaleDateString("pt-BR", { weekday: "long" });
-    if (diff < 0) return { text: `${weekday} · esta data já passou`, warn: true };
-    if (diff < MIN_DAYS_AHEAD) return { text: `${weekday} · daqui a ${diff} dia${diff === 1 ? "" : "s"}; precisa ser a partir de ${MIN_DAYS_AHEAD}`, warn: true };
-    return { text: `${weekday} · daqui a ${diff} dia${diff > 1 ? "s" : ""}`, warn: false };
+    const days = daysFromToday(date);
+    if (days < 0) return null; // data passada: o erro aparece ao avançar
+    return `${new Date(y, m - 1, d).toLocaleDateString("pt-BR", { weekday: "long" })} · ${daysLabel(days)}`;
   })();
 
   return (
-    <div className="grid gap-4 sm:max-w-md sm:grid-cols-2">
-      {fields.map((field) => (
-        <div key={field.key} className="space-y-2">
-          <Label htmlFor={`field-${field.key}`}>
-            {field.label}
-            {field.required && " *"}
-          </Label>
-          <Input
-            id={`field-${field.key}`}
-            name={field.key}
-            type={field.type}
-            value={(answers[field.key] as string) ?? ""}
-            onChange={(e) => onChange(field.key, e.target.value)}
-          />
-          {field.type === "date" && hint && <p className={cn("text-xs", hint.warn ? "text-amber-600" : "text-muted-foreground")}>{hint.text}</p>}
-          {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
-          {errors[field.key] && <p className="text-xs font-medium text-destructive">{errors[field.key]}</p>}
-        </div>
-      ))}
+    <div className="space-y-4 sm:max-w-md">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {fields.map((field) => (
+          <div key={field.key} className="space-y-2">
+            <Label htmlFor={`field-${field.key}`}>
+              {field.label}
+              {field.required && " *"}
+            </Label>
+            <Input
+              id={`field-${field.key}`}
+              name={field.key}
+              type={field.type}
+              value={(answers[field.key] as string) ?? ""}
+              onChange={(e) => onChange(field.key, e.target.value)}
+            />
+            {field.type === "date" && hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+            {/* O aviso de prazo já diz o mesmo que a dica da data. */}
+            {field.hint && !(field.type === "date" && shortNotice) && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+            {errors[field.key] && <p className="text-xs font-medium text-destructive">{errors[field.key]}</p>}
+          </div>
+        ))}
+      </div>
+      <ShortNoticeWarning date={date} />
     </div>
   );
 }

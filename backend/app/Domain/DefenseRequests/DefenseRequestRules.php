@@ -100,7 +100,6 @@ class DefenseRequestRules
     public static function composition(string $type, array $data): array
     {
         $rule = DefenseRequestForms::COMPOSITION[$type];
-        $res = DefenseRequestForms::RESOLUTION;
         $filled = collect(DefenseRequestForms::get($type)['fields'])
             ->where('type', 'member')
             ->filter(fn ($f) => is_array($data[$f['key']] ?? null) && trim((string) ($data[$f['key']]['name'] ?? '')) !== '');
@@ -111,25 +110,27 @@ class DefenseRequestRules
         $errors = [];
         if ($filled->count() < DefenseRequestForms::MIN_NOMINEES) {
             $missing = DefenseRequestForms::MIN_NOMINEES - $filled->count();
-            $errors[] = ['data.committee', "Indique pelo menos ".DefenseRequestForms::MIN_NOMINEES." pessoas (titulares + suplentes); falta(m) {$missing}. Art. 2º da {$res}."];
+            $errors[] = ['data.committee', "Indique pelo menos ".DefenseRequestForms::MIN_NOMINEES." pessoas (titulares + suplentes); falta(m) {$missing}."];
         }
         if ($substitutes < DefenseRequestForms::MIN_SUBSTITUTES) {
-            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_SUBSTITUTES." suplentes (Art. 2º da {$res})."];
+            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_SUBSTITUTES.' suplentes.'];
         }
         if ($externos < $rule['externos']) {
-            $errors[] = ['data.committee', "Esta banca precisa de pelo menos {$rule['externos']} titular(es) externo(s) ao PGCOMP; há {$externos}. {$rule['article']} da {$res}."];
+            $errors[] = ['data.committee', "Esta banca precisa de pelo menos {$rule['externos']} titular(es) externo(s) ao PGCOMP; há {$externos}."];
         }
 
         return $errors;
     }
 
-    /** Art. 3º: a data prevista fica a pelo menos 30 dias (a sessão só ocorre 30 dias após a homologação). */
+    /**
+     * Data passada é recusada (hoje vale, no fuso da Bahia). Menos de 30 dias (Art. 3º) não
+     * bloqueia: o wizard avisa e o Colegiado decide.
+     */
     public static function schedule(array $data): array
     {
         $date = $data['date'] ?? null;
-        $min = now()->startOfDay()->addDays(DefenseRequestForms::MIN_DAYS_AHEAD);
-        if (is_string($date) && strtotime($date) !== false && strtotime($date) < $min->getTimestamp()) {
-            return [['data.date', 'A data prevista precisa ser a partir de '.$min->format('d/m/Y').': a sessão só pode ocorrer '.DefenseRequestForms::MIN_DAYS_AHEAD.' dias depois da homologação pelo Colegiado (Art. 3º da '.DefenseRequestForms::RESOLUTION.').']];
+        if (is_string($date) && strtotime($date) !== false && date('Y-m-d', strtotime($date)) < now(DefenseRequestForms::TIMEZONE)->toDateString()) {
+            return [['data.date', 'A data prevista já passou. Escolha hoje ou uma data futura.']];
         }
 
         return [];
