@@ -1,6 +1,6 @@
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChartContainer } from "@/components/ui/chart";
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ChartContainer } from '@/components/ui/chart';
 import {
   Dialog,
   DialogClose,
@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog";
+} from '@/components/ui/dialog';
 import {
   Form,
   FormControl,
@@ -18,66 +18,74 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
-import { configurationService } from "@/services/modules/configuration.service";
-import { colorFromName } from "@/utils/color";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery } from "@tanstack/react-query";
-import { RotateCw, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import { configurationService } from '@/services/modules/configuration.service';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
+import { RotateCw, Settings2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   TooltipProps,
   XAxis,
   YAxis,
-} from "recharts";
+} from 'recharts';
 import {
   NameType,
   ValueType,
-} from "recharts/types/component/DefaultTooltipContent";
-import { z } from "zod";
-import "./chart.css";
+} from 'recharts/types/component/DefaultTooltipContent';
+import { z } from 'zod';
+import './chart.css';
 
-import ExpandChartButton from "@/components/ui/ExpandChartButton";
-import { MultiSelect } from "@/components/ui/multi-select";
-import { useExpandableChart } from "@/features/dashboard/hooks/useExpandableChart";
-import useAuth from "@/hooks/auth";
-import { dashboardService } from "@/services/modules/dashboard.service";
-import ChartScrollWrapper from "./ChartScrollWrapper";
+import ExpandChartButton from '@/components/ui/ExpandChartButton';
+import { MultiSelect } from '@/components/ui/multi-select';
+import { useExpandableChart } from '@/features/dashboard/hooks/useExpandableChart';
+import useAuth from '@/hooks/auth';
+import { dashboardService } from '@/services/modules/dashboard.service';
+import ChartScrollWrapper from './ChartScrollWrapper';
 
 const MAX_VISIBLE_BARS = 15;
 
+const publicationTypes = [ 'conference', 'journal' ] as const;
+type PublicationType = (typeof publicationTypes)[number];
+type AnnualProduction = { year: string } & Partial<Record<PublicationType, number>>;
+
+const series = {
+  conference: { label: 'Conferências', color: '#8884d8' },
+  journal: { label: 'Periódicos', color: '#82ca9d' },
+};
+
 const periodFormSchema = z.object({
-  from: z.coerce.number().min(2014, "Ano não pode ser antes de 2014"),
+  from: z.coerce.number().min(2014, 'Ano não pode ser antes de 2014'),
   to: z.coerce
     .number()
-    .max(new Date().getFullYear(), "Ano não pode ser maior que o atual"),
+    .max(new Date().getFullYear(), 'Ano não pode ser maior que o atual'),
 });
 
 const QUALIS_OPTIONS = [
-  { label: "A1", value: "A1" },
-  { label: "A2", value: "A2" },
-  { label: "A3", value: "A3" },
-  { label: "A4", value: "A4" },
-  { label: "B1", value: "B1" },
-  { label: "B2", value: "B2" },
-  { label: "B3", value: "B3" },
-  { label: "B4", value: "B4" },
+  { label: 'A1', value: 'A1' },
+  { label: 'A2', value: 'A2' },
+  { label: 'A3', value: 'A3' },
+  { label: 'A4', value: 'A4' },
+  { label: 'B1', value: 'B1' },
+  { label: 'B2', value: 'B2' },
+  { label: 'B3', value: 'B3' },
+  { label: 'B4', value: 'B4' },
 ];
 
 const CustomTooltip = ({
@@ -92,7 +100,7 @@ const CustomTooltip = ({
         <br />
         {payload.map((ele, index) => (
           <div key={index}>
-            Produções em {label} : {ele.value}
+            {ele.name}: {ele.value}
           </div>
         ))}
       </div>
@@ -103,31 +111,31 @@ const CustomTooltip = ({
 
 export default function ProfessorProductionPerYear() {
   const auth = useAuth();
-  const [currentProfessorId, setCurrentProfessorId] = useState<number | null>(
+  const [ currentProfessorId, setCurrentProfessorId ] = useState<number | null>(
     null,
   );
-  const [period, setPeriod] = useState<{
+  const [ period, setPeriod ] = useState<{
     from?: number;
     to?: number;
   }>({
     from: undefined,
     to: undefined,
   });
-  const [publisherType, setPublisherType] = useState<
-    "journal" | "conference" | undefined
+  const [ publisherType, setPublisherType ] = useState<
+    PublicationType | undefined
   >(undefined);
-  const [selectedQualis, setSelectedQualis] = useState<string[]>(
+  const [ selectedQualis, setSelectedQualis ] = useState<string[]>(
     QUALIS_OPTIONS.map((o) => o.value),
   );
 
   const { data: professors, error: professorsError } = useQuery({
-    queryKey: ["professors", "dashboard"],
+    queryKey: [ 'professors', 'dashboard' ],
     queryFn: () => dashboardService.professors(),
     enabled: !!auth?.isAdmin,
   });
 
   const { data: rulesData } = useQuery({
-    queryKey: ["configuration", "rules"],
+    queryKey: [ 'configuration', 'rules' ],
     queryFn: () => configurationService.getRulesEndAndStartYears(),
     enabled: !!auth?.isAdmin,
   });
@@ -137,28 +145,45 @@ export default function ProfessorProductionPerYear() {
       ? undefined
       : selectedQualis;
 
+  const visibleTypes = publisherType ? [ publisherType ] : publicationTypes;
+
   const {
-    data: productions,
+    data: chartData,
     error,
     isFetching,
     refetch,
   } = useQuery({
     queryKey: [
-      "professorProductionPerYear",
+      'professorProductionPerYear',
       currentProfessorId,
       period.from,
       period.to,
       publisherType,
       qualisFilter,
     ],
-    queryFn: () =>
-      dashboardService.professorProductionPerYear(
-        currentProfessorId as number,
-        period.from,
-        period.to,
-        publisherType,
-        qualisFilter,
-      ),
+    queryFn: async () => {
+      const countsByType = await Promise.all(
+        visibleTypes.map(async (type) => {
+          const counts = await dashboardService.professorProductionPerYear(
+            currentProfessorId as number,
+            period.from,
+            period.to,
+            type,
+            qualisFilter,
+          );
+          return { type, counts };
+        }),
+      );
+      const rows = new Map<string, AnnualProduction>();
+      for (const { type, counts } of countsByType) {
+        for (const [ year, count ] of Object.entries(counts)) {
+          const row = rows.get(year) ?? { year };
+          row[type] = count;
+          rows.set(year, row);
+        }
+      }
+      return [ ...rows.values() ].sort((a, b) => Number(a.year) - Number(b.year));
+    },
     enabled: currentProfessorId !== null,
   });
 
@@ -188,7 +213,7 @@ export default function ProfessorProductionPerYear() {
         to: rulesData.endYear,
       });
     }
-  }, [rulesData, periodForm]);
+  }, [ rulesData, periodForm ]);
 
   useEffect(() => {
     if (professors && professors.length > 0 && auth?.user?.id) {
@@ -203,7 +228,7 @@ export default function ProfessorProductionPerYear() {
         setCurrentProfessorId(null);
       }
     }
-  }, [professors, auth?.user?.id]);
+  }, [ professors, auth?.user?.id ]);
 
   if (auth?.isAdmin) {
     if (professorsError) return <>Falha ao carregar professores!</>;
@@ -211,11 +236,6 @@ export default function ProfessorProductionPerYear() {
     if (professors.length === 0)
       return <>Não existem professores cadastrados!</>;
   }
-
-  const chartData = Object.entries(productions ?? {}).map(([year, amount]) => ({
-    year,
-    amount: amount as number,
-  }));
 
   return (
     <Card>
@@ -291,7 +311,7 @@ export default function ProfessorProductionPerYear() {
             disabled={isFetching}
             title="Atualizar"
           >
-            <RotateCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+            <RotateCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
           </Button>
 
           <MultiSelect
@@ -302,12 +322,12 @@ export default function ProfessorProductionPerYear() {
           />
 
           <select
-            value={publisherType ?? ""}
+            value={publisherType ?? ''}
             onChange={(e) =>
               setPublisherType(
-                e.target.value === ""
+                e.target.value === ''
                   ? undefined
-                  : (e.target.value as "journal" | "conference"),
+                  : (e.target.value as 'journal' | 'conference'),
               )
             }
             className="border rounded px-2 py-1 text-sm h-10 bg-background"
@@ -320,9 +340,9 @@ export default function ProfessorProductionPerYear() {
           {/* O Select de professor agora só aparece para admin */}
           {auth?.isAdmin && (
             <Select
-              value={currentProfessorId?.toString() || "none"}
+              value={currentProfessorId?.toString() || 'none'}
               onValueChange={(v) =>
-                setCurrentProfessorId(v === "none" ? null : parseInt(v))
+                setCurrentProfessorId(v === 'none' ? null : parseInt(v))
               }
             >
               <SelectTrigger className="w-[280px]">
@@ -356,7 +376,7 @@ export default function ProfessorProductionPerYear() {
           <p className="text-sm text-muted-foreground text-center py-8">
             Erro ao carregar o gráfico.
           </p>
-        ) : !productions || isFetching ? (
+        ) : !chartData || isFetching ? (
           <p className="text-sm text-muted-foreground text-center py-8">
             Carregando...
           </p>
@@ -365,7 +385,7 @@ export default function ProfessorProductionPerYear() {
             Nenhuma produção encontrada.
           </p>
         ) : (
-          <InternalProductionChartWithScroll chartData={chartData} />
+          <InternalProductionChartWithScroll chartData={chartData} visibleTypes={visibleTypes} />
         )}
       </CardContent>
     </Card>
@@ -375,11 +395,13 @@ export default function ProfessorProductionPerYear() {
 // Componente interno para o gráfico com rolagem, expansão e a linha de média
 function InternalProductionChartWithScroll({
   chartData,
+  visibleTypes,
 }: {
-  chartData: { year: string; amount: number }[];
+  chartData: AnnualProduction[];
+  visibleTypes: readonly PublicationType[];
 }) {
   const chartRef = useRef<HTMLDivElement>(null);
-  const [, setChartHeight] = useState<number>(0);
+  const [ , setChartHeight ] = useState<number>(0);
 
   useEffect(() => {
     if (chartRef.current) {
@@ -390,7 +412,7 @@ function InternalProductionChartWithScroll({
   const { expanded, toggleExpand, isScrollable, chartWidth, isMobile } =
     useExpandableChart(chartData.length, MAX_VISIBLE_BARS);
 
-  const marginBottom = isScrollable ? "mb-24" : "mb-16";
+  const marginBottom = isScrollable ? 'mb-24' : 'mb-16';
 
   // Tamanhos de fonte responsivos
   const fontSize = isMobile ? 11 : 18;
@@ -409,16 +431,7 @@ function InternalProductionChartWithScroll({
       >
         <div ref={chartRef}>
           <ChartContainer
-            config={{
-              year: {
-                label: "Ano",
-                color: "hsl(var(--chart-2))",
-              },
-              amount: {
-                label: "Número",
-                color: "hsl(var(--chart-3))",
-              },
-            }}
+            config={series}
             className="w-full h-[400px]"
           >
             <ResponsiveContainer width="100%" height={400}>
@@ -432,7 +445,7 @@ function InternalProductionChartWithScroll({
                   interval={0}
                   tickFormatter={(name) =>
                     String(name).length > 15
-                      ? String(name).slice(0, 15) + "..."
+                      ? String(name).slice(0, 15) + '...'
                       : String(name)
                   }
                   style={{ fontSize }}
@@ -440,26 +453,19 @@ function InternalProductionChartWithScroll({
                 <YAxis style={{ fontSize }} />
                 <Tooltip
                   content={
-                    <CustomTooltip active={false} payload={[]} label={""} />
+                    <CustomTooltip active={false} payload={[]} label={''} />
                   }
                 />
-                <Bar
-                  dataKey="amount"
-                  fill="#8884d8"
-                  label={{
-                    position: "top",
-                    style: { fontSize: labelFontSize },
-                  }}
-                >
-                  {chartData.map((entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={colorFromName(
-                        (parseInt(entry.year, 10) + 1).toString(),
-                      )}
-                    />
-                  ))}
-                </Bar>
+                <Legend verticalAlign="top" height={48} />
+                {visibleTypes.map((type) => (
+                  <Bar
+                    key={type}
+                    dataKey={type}
+                    name={series[type].label}
+                    fill={series[type].color}
+                    label={{ position: 'top', style: { fontSize: labelFontSize } }}
+                  />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </ChartContainer>
