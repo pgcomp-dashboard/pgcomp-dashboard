@@ -16,6 +16,7 @@ export const normalizeUser = (data: any): User => {
           ? "manager"
         : "user",
     type: data.type,
+    is_external: data.is_external === true || data.is_external === 1,
     email: data.email ?? null,
     secondary_email: data.secondary_email ?? null,
     is_approved: data.is_approved === true || data.is_approved === 1,

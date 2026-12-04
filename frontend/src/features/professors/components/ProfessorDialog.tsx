@@ -43,6 +43,7 @@ const updateProfessorSchema = z.object({
   is_admin: z.boolean(),
   pq: z.boolean(),
   is_senior: z.boolean(),
+  is_external: z.boolean(),
 });
 
 type UpdateProfessorForm = z.infer<typeof updateProfessorSchema>;
@@ -84,6 +85,7 @@ export function ProfessorDialog({
         is_admin: professor.is_admin,
         pq: professor.pq || false,
         is_senior: professor.is_senior || false,
+        is_external: professor.is_external || false,
       });
     }
   }, [professor, reset]);
@@ -202,6 +204,23 @@ export function ProfessorDialog({
               />
               <Label htmlFor="is_senior" className="font-semibold">
                 Sênior
+              </Label>
+            </div>
+
+            <div className="flex items-center space-x-2 py-4">
+              <Controller
+                name="is_external"
+                control={control}
+                render={({ field }) => (
+                  <Switch
+                    id="is_external"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                )}
+              />
+              <Label htmlFor="is_external" className="font-semibold">
+                Externo ao PGCOMP
               </Label>
             </div>
           </div>

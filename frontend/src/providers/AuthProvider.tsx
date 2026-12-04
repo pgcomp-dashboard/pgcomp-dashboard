@@ -14,6 +14,7 @@ export interface User {
   role: string;
   is_approved: boolean;
   type?: string;
+  is_external?: boolean;
   email?: string | null;
   secondary_email?: string | null;
   productions_count?: number;

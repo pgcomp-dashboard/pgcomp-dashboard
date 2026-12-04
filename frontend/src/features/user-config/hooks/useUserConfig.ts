@@ -52,6 +52,7 @@ export function useUserConfig() {
       siape: 0,
       lattes_url: '',
       pq: false,
+      is_external: false,
       orcid: '',
     },
     values: userInfo
@@ -65,6 +66,7 @@ export function useUserConfig() {
         siape: userInfo.type === 'professor' ? userInfo.siape : 0,
         lattes_url: userInfo.type !== 'manager' ? (userInfo.lattes_url ?? '') : '',
         pq: userInfo.type === 'professor' ? userInfo.pq : false,
+        is_external: userInfo.is_external ?? false,
         orcid: userInfo.type === 'professor' ? userInfo.orcid ?? '' : '',
       }
       : undefined,
@@ -95,6 +97,7 @@ export function useUserConfig() {
             ...current,
             email: values.email,
             secondary_email: values.secondary_email ?? null,
+            is_external: values.is_external,
             ...(current.type === 'student'
               ? {
                 enrollment_year: values.enrollment_year ?? null,

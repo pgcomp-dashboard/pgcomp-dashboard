@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Area, Course } from "@/types/academic";
 import { ApiError } from "@/types/common";
 import { Student } from "@/types/user";
@@ -50,6 +51,7 @@ const initialStudent: Omit<Student, "id"> = {
   defended_at: "",
   is_protected: false,
   is_approved: false,
+  is_external: false,
 };
 
 export function StudentDialogs({
@@ -273,6 +275,21 @@ function StudentForm({
             setStudent({ ...student, secondary_email: e.target.value })
           }
           placeholder="nome@email.com"
+        />
+      </div>
+      <div className="flex items-center justify-between rounded-md border p-3">
+        <div className="space-y-0.5">
+          <Label htmlFor="student-is-external">Usuário externo ao PGCOMP</Label>
+          <p className="text-sm text-muted-foreground">
+            Identifica estudantes que não pertencem ao programa.
+          </p>
+        </div>
+        <Switch
+          id="student-is-external"
+          checked={student.is_external ?? false}
+          onCheckedChange={(checked) =>
+            setStudent({ ...student, is_external: checked })
+          }
         />
       </div>
       <div className="grid grid-cols-2 gap-4">

@@ -113,6 +113,7 @@ class UserController extends Controller
             'secondary_email' => strtolower(trim((string) $request->input('secondary_email'))),
         ]);
         $validated = $request->validate([
+            'is_external' => ['sometimes', 'boolean'],
             'email' => [
                 'required',
                 'email:rfc',
@@ -147,12 +148,16 @@ class UserController extends Controller
         $token = Password::broker()->createToken($user);
         $user->email = $originalEmail;
 
-        $verificationUrl = config('app.front_url') . '/student-set-password?' . http_build_query([
+        $verificationParams = [
             'token' => $token,
             'email' => $email,
             'secondary_email' => $validated['secondary_email'],
             'registration' => $user->registration,
-        ]);
+        ];
+        if (array_key_exists('is_external', $validated)) {
+            $verificationParams['is_external'] = $validated['is_external'];
+        }
+        $verificationUrl = config('app.front_url') . '/student-set-password?' . http_build_query($verificationParams);
 
         Mail::to($email)->send(new StudentRegistrationVerificationMail($user, $verificationUrl));
 
@@ -199,6 +204,7 @@ class UserController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'degree' => ['required', Rule::in(['mestrado', 'doutorado'])],
             'advisor_id' => ['required', Rule::exists('users', 'id')->where('type', UserType::PROFESSOR->value)],
+            'is_external' => ['sometimes', 'boolean'],
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -219,6 +225,7 @@ class UserController extends Controller
                 'password' => Hash::make($validated['password']),
                 'type' => UserType::STUDENT,
                 'course_id' => $course->id,
+                'is_external' => $validated['is_external'] ?? false,
             ]);
             $user->is_approved = true;
             $user->save();
@@ -275,6 +282,7 @@ class UserController extends Controller
             ],
             'token' => ['required', 'string'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'is_external' => ['sometimes', 'boolean'],
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -307,12 +315,16 @@ class UserController extends Controller
         }
 
         DB::transaction(function () use ($user, $email, $validated) {
-            $user->forceFill([
+            $userData = [
                 'email' => $email,
                 'password' => Hash::make($validated['password']),
                 'email_verified_at' => now(),
                 'is_approved' => true,
-            ])->save();
+            ];
+            if (array_key_exists('is_external', $validated)) {
+                $userData['is_external'] = $validated['is_external'];
+            }
+            $user->forceFill($userData)->save();
             $user->secondaryEmail()->create([
                 'email' => strtolower(trim($validated['secondary_email'])),
             ]);

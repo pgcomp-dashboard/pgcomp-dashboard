@@ -121,6 +121,7 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
 
     protected $fillable = [
         'registration',
+        'is_external',
         'enrollment_year',
         'enrollment_semester',
         'siape',
@@ -160,12 +161,14 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'pq' => 'boolean',
         'is_approved' => 'boolean',
         'is_senior' => 'boolean',
+        'is_external' => 'boolean',
         'lattes_xml_uploaded_at' => 'datetime',
     ];
 
     protected $attributes = [
         'is_admin' => false,
         'is_protected' => true,
+        'is_external' => false,
     ];
 
     public const STATUS_PENDING = 'pending';

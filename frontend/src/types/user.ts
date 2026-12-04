@@ -2,6 +2,7 @@ export type UserBase = {
   id: number;
   name: string;
   is_approved: boolean;
+  is_external?: boolean;
   secondary_email?: string | null;
 };
 

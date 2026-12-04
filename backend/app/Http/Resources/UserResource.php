@@ -27,6 +27,7 @@ class UserResource extends JsonResource
             'secondary_email' => $this->secondaryEmail?->email,
             'is_admin' => $this->is_admin,
             'is_approved' => $this->is_approved,
+            'is_external' => $this->is_external,
                         'admin_status' => $this->admin_status,
                         'registration_requested_at' => $this->registration_requested_at,
             'registration' => $this->registration,

@@ -9,6 +9,7 @@ import {
   FormLabel,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import useAuth from "@/hooks/auth";
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { parseApiError } from "@/services/http-client";
@@ -45,6 +46,7 @@ interface RegistrationValues {
   password_confirmation: string;
   registration: string;
   advisor_id: string;
+  is_external: boolean;
 }
 
 interface StudentOptions {
@@ -59,6 +61,7 @@ const initialValues: RegistrationValues = {
   password_confirmation: "",
   registration: "",
   advisor_id: "",
+  is_external: false,
 };
 
 const strengthMap = [
@@ -74,6 +77,7 @@ const professorFormSchema = z
     email: z.string().email("Email inválido!"),
     password: z.string(),
     password_confirmation: z.string(),
+    is_external: z.boolean(),
   })
   .superRefine((data, context) => {
     if (!data.name.trim()) {
@@ -117,7 +121,10 @@ export default function RegisterPage() {
 
   const passwordScore = values.password ? zxcvbn(values.password).score : -1;
   const strengthStage = passwordScore <= 1 ? 0 : passwordScore - 1;
-  function updateValue(field: keyof RegistrationValues, value: string) {
+  function updateValue(
+    field: Exclude<keyof RegistrationValues, "is_external">,
+    value: string,
+  ) {
     setValues((current) => ({ ...current, [field]: value }));
   }
 
@@ -167,6 +174,7 @@ export default function RegisterPage() {
           registration: values.registration,
           email: values.email,
           secondary_email: values.secondary_email,
+          is_external: values.is_external,
         });
         navigate("/student-registration-sent", {
           state: { email: values.email },
@@ -243,6 +251,7 @@ export default function RegisterPage() {
           password_confirmation: values.password_confirmation,
           degree: studentDegree,
           advisor_id: Number(values.advisor_id),
+          is_external: values.is_external,
         });
         auth?.login(response.token, response);
         toast.success("Cadastro realizado. Você já pode acessar o sistema.");
@@ -398,6 +407,24 @@ export default function RegisterPage() {
               </>
             )}
 
+            {(step === "student-lookup" || step === "student-new") && (
+              <div className="flex items-center justify-between gap-3 text-sm font-medium">
+                <label htmlFor="student-is-external">
+                  Sou externo ao PGCOMP
+                </label>
+                <Switch
+                  id="student-is-external"
+                  checked={values.is_external}
+                  onCheckedChange={(checked) =>
+                    setValues((current) => ({
+                      ...current,
+                      is_external: checked,
+                    }))
+                  }
+                />
+              </div>
+            )}
+
             {step === "student-new" && (
               <>
                 <label className="grid gap-2 text-sm font-medium">
@@ -528,6 +555,7 @@ function ProfessorRegistrationForm({
       email: "",
       password: "",
       password_confirmation: "",
+      is_external: false,
     },
   });
   const passwordValue = useWatch({
@@ -665,6 +693,21 @@ function ProfessorRegistrationForm({
                       )}
                     </Button>
                   </div>
+                </FormControl>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="is_external"
+            render={({ field }) => (
+              <FormItem className="flex items-center justify-between gap-3">
+                <FormLabel>Sou externo ao PGCOMP</FormLabel>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}

@@ -16,7 +16,7 @@ use Tests\TestCase;
 
 class StudentRegistrationAccessTest extends TestCase
 {
-    public function test_student_registration_does_not_require_admin_approval(): void
+    public function test_student_registration_does_not_require_admin_approval_and_persists_external_flag(): void
     {
         Mail::fake();
         $course = Course::firstOrCreate(['name' => 'Mestrado']);
@@ -37,6 +37,7 @@ class StudentRegistrationAccessTest extends TestCase
             'password_confirmation' => 'password123',
             'degree' => 'mestrado',
             'advisor_id' => $advisor->id,
+            'is_external' => true,
         ]);
 
         $response->assertCreated()
@@ -51,12 +52,25 @@ class StudentRegistrationAccessTest extends TestCase
         $this->assertSame($course->id, $student->course_id);
         $this->assertSame($secondaryEmail, $student->secondaryEmail->email);
         $this->assertSame($email, $student->email);
+        $this->assertTrue($student->is_external);
         $this->assertTrue($student->advisors->contains($advisor));
         $this->withToken($response->json('token'))
             ->getJson('/api/portal/user')
             ->assertOk();
         Mail::assertSent(RegistrationMail::class, fn (RegistrationMail $mail) => $mail->status === 'self_registered');
         Mail::assertNotSent(AdminMail::class);
+    }
+
+    public function test_users_can_store_external_flag(): void
+    {
+        $user = User::factory()->create();
+
+        $this->assertFalse($user->is_external);
+
+        $user->is_external = true;
+        $user->save();
+
+        $this->assertTrue($user->fresh()->is_external);
     }
 
     public function test_unapproved_students_can_access_portal_but_unapproved_professors_cannot(): void
@@ -92,12 +106,14 @@ class StudentRegistrationAccessTest extends TestCase
             'registration' => (string) $registration,
             'email' => 'student-'.uniqid().'@ufba.br',
             'secondary_email' => 'student-alt-'.uniqid().'@example.com',
+            'is_external' => true,
         ])->assertOk();
 
         Mail::assertSent(
             StudentRegistrationVerificationMail::class,
             fn (StudentRegistrationVerificationMail $mail) =>
-                str_contains($mail->verificationUrl, 'secondary_email=student-alt-'),
+                str_contains($mail->verificationUrl, 'secondary_email=student-alt-')
+                && str_contains($mail->verificationUrl, 'is_external=1'),
         );
     }
 
@@ -121,10 +137,12 @@ class StudentRegistrationAccessTest extends TestCase
             'token' => $resetToken,
             'password' => 'password123',
             'password_confirmation' => 'password123',
+            'is_external' => true,
         ]);
 
         $response->assertOk()
             ->assertJsonStructure(['token', 'name', 'role', 'type', 'is_approved']);
+        $this->assertTrue($student->fresh()->is_external);
         $this->assertDatabaseHas('user_email', [
             'user_id' => $student->id,
             'email' => $secondaryEmail,
@@ -162,7 +180,7 @@ class StudentRegistrationAccessTest extends TestCase
         ]);
     }
 
-    public function test_student_can_complete_both_emails_from_profile(): void
+    public function test_student_can_update_emails_and_external_flag_from_profile(): void
     {
         $student = User::factory()->create([
             'type' => UserType::STUDENT,
@@ -176,14 +194,17 @@ class StudentRegistrationAccessTest extends TestCase
                 'name' => $student->name,
                 'email' => $primaryEmail,
                 'secondary_email' => $secondaryEmail,
+                'is_external' => true,
             ])
             ->assertOk()
             ->assertJsonPath('data.email', $primaryEmail)
-            ->assertJsonPath('data.secondary_email', $secondaryEmail);
+            ->assertJsonPath('data.secondary_email', $secondaryEmail)
+            ->assertJsonPath('data.is_external', true);
 
         $this->assertDatabaseHas('users', [
             'id' => $student->id,
             'email' => $primaryEmail,
+            'is_external' => true,
         ]);
         $this->assertDatabaseHas('user_email', [
             'user_id' => $student->id,

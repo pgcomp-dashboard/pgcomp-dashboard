@@ -70,6 +70,7 @@ export function AdminUserEditor({
       orcid: user.orcid,
       pq: user.pq,
       is_senior: user.is_senior,
+      is_external: user.is_external ?? false,
       is_admin: user.is_admin,
       defended_at: user.defended_at?.slice(0, 10) ?? null,
       password: "",
@@ -224,6 +225,21 @@ export function AdminUserEditor({
                     <SelectItem value="manager">Administrador</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                <Label htmlFor="admin-user-is-external">
+                  Externo ao PGCOMP
+                </Label>
+                <Switch
+                  id="admin-user-is-external"
+                  checked={draft.is_external ?? false}
+                  onCheckedChange={(checked) =>
+                    setDraft((current) => ({
+                      ...current,
+                      is_external: checked,
+                    }))
+                  }
+                />
               </div>
               {draft.type === "professor" && (
                 <div className="space-y-2">

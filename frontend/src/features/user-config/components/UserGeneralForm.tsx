@@ -76,6 +76,26 @@ export function UserGeneralForm({
             </FormItem>
           )}
         />
+        <FormField
+          control={form.control}
+          name="is_external"
+          render={({ field }) => (
+            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm">
+              <div className="space-y-0.5">
+                <FormLabel>Externo ao PGCOMP</FormLabel>
+                <div className="text-[0.8rem] text-muted-foreground">
+                  Indique se você é externo ao programa.
+                </div>
+              </div>
+              <FormControl>
+                <Switch
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              </FormControl>
+            </FormItem>
+          )}
+        />
         {isStudent && (
           <FormField
             control={form.control}

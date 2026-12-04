@@ -47,6 +47,7 @@ class UpdateStudentRequest extends FormRequest
             ],
             'password' => 'sometimes|string|min:8',
             'registration' => 'nullable|int',
+            'is_external' => 'sometimes|boolean',
             'course_id' => 'sometimes|required|int|exists:courses,id',
             'area_id' => 'sometimes|nullable|int|exists:areas,id',
             'lattes_url' => 'sometimes|nullable|string|max:255',

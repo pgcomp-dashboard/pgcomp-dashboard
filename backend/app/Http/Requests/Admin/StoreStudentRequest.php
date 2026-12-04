@@ -46,6 +46,7 @@ class StoreStudentRequest extends FormRequest
             'password' => 'sometimes|nullable|string|min:8',
             'type' => ['required', new Enum(UserType::class)],
             'registration' => 'required|int',
+            'is_external' => 'sometimes|boolean',
             'course_id' => 'required|int|exists:courses,id',
             'area_id' => 'required|int|exists:areas,id',
             'lattes_url' => 'nullable|string|max:255',

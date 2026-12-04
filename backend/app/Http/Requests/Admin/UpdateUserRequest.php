@@ -74,6 +74,7 @@ class UpdateUserRequest extends FormRequest
             'secondary_email' => $secondaryEmailRules,
             'password' => 'sometimes|string|min:8',
             'is_admin' => 'sometimes|boolean',
+            'is_external' => 'sometimes|boolean',
             'registration' => [
                 'sometimes',
                 'nullable',
