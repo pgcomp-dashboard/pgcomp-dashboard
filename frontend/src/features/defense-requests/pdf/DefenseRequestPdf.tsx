@@ -18,8 +18,8 @@ import {
 import { memberLinks, normalizeName } from "@/features/defense-requests/member";
 import { PdfHeader } from "@/features/defense-requests/pdf/PdfHeader";
 import { pgcompPdfTheme } from "@/features/defense-requests/pdf/theme";
-import { Link } from "@/lib/pdf-primitives";
-import { Document, Page } from "@formepdf/react";
+// Link direto do Forme: o serializador não reconhece um Link embrulhado dentro de Text.
+import { Document, Link, Page } from "@formepdf/react";
 import type { ReactNode } from "react";
 
 const when = (iso: string | null) =>
