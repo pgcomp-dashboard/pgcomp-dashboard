@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\UserType;
 use App\Enums\ProductionSource;
+use App\Enums\StudentDefenseStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Production;
 use App\Models\StratumQualis;
@@ -42,6 +43,38 @@ class DashboardController extends Controller
             'status' => 'success',
             'data' => $students,
         ]);
+    }
+
+    public function studentDefenseStatuses()
+    {
+        $statuses = StudentDefenseStatus::cases();
+        $counts = array_fill_keys(
+            array_map(fn (StudentDefenseStatus $status) => $status->value, $statuses),
+            0,
+        );
+
+        User::students()
+            ->select(['users.id', 'users.type', 'users.enrollment_year', 'users.defended_at', 'users.course_id'])
+            ->with([
+                'course:id,name',
+                'defenses:id,user_id,defended_at',
+            ])
+            ->chunkById(500, function ($students) use (&$counts) {
+                foreach ($students as $student) {
+                    $status = $student->status_prazo;
+                    if ($status !== null) {
+                        $counts[$status->value]++;
+                    }
+                }
+            });
+
+        return response()->json(array_map(
+            fn (StudentDefenseStatus $status) => [
+                'status' => $status->value,
+                'count' => $counts[$status->value],
+            ],
+            $statuses,
+        ));
     }
 
     public function programName()

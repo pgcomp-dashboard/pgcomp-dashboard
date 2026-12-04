@@ -2,17 +2,27 @@
 
 namespace App\Http\Resources\Admin;
 
+use App\Models\User;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class StudentRankingResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $enrollmentYear = $this->enrollment_year === null
+            ? null
+            : (int) $this->enrollment_year;
+        $defenseDuration = User::defenseDurationYearsForCourse($this->course_name);
+
         return [
             'user_id' => $this->user_id,
             'name' => $this->name,
             'lattes_xml_uploaded_at' => $this->lattes_xml_uploaded_at,
             'course_name' => $this->course_name,
+            'ano_ingresso' => $enrollmentYear,
+            'ano_limite' => $enrollmentYear !== null && $defenseDuration !== null
+                ? $enrollmentYear + $defenseDuration
+                : null,
             'area_name' => $this->area_name,
             'productions_count' => (int) $this->productions_count,
             'a1_a4_count' => (int) $this->a1_a4_count,

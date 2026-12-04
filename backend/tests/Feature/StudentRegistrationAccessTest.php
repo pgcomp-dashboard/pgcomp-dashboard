@@ -226,6 +226,7 @@ class StudentRegistrationAccessTest extends TestCase
             'type' => UserType::STUDENT,
             'course_id' => $course->id,
             'registration' => 2024121388,
+            'enrollment_year' => 2024,
             'enrollment_semester' => null,
         ]);
 

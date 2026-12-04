@@ -150,6 +150,7 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
             Route::get('production-statistics', [DashboardController::class, 'productionStatistics']);
             Route::get('fields', [DashboardController::class, 'studentCountPerArea']);
             Route::get('students', [DashboardController::class, 'studentCountPerCourse']);
+            Route::get('student-defense-statuses', [DashboardController::class, 'studentDefenseStatuses']);
             Route::get('total_students_per_advisor', [DashboardController::class, 'advisors']);
             Route::get('advisor/{professorId}/students', [DashboardController::class, 'advisorStudents']);
             Route::get('defenses_per_year', [DashboardController::class, 'defensesPerYear']);

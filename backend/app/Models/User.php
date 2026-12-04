@@ -323,10 +323,19 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         return $year >= 1900 ? $year : null;
     }
 
+    public static function defenseDurationYearsForCourse(?string $courseName): ?int
+    {
+        return match ($courseName) {
+            'Mestrado' => 2,
+            'Doutorado' => 4,
+            default => null,
+        };
+    }
+
     public function getAnoIngressoAttribute(): ?int
     {
         return $this->type === UserType::STUDENT
-            ? self::extractEnrollmentYear($this->registration)
+            ? $this->enrollment_year
             : null;
     }
 
@@ -373,11 +382,7 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
             return null;
         }
 
-        return match ($this->course?->name) {
-            'Mestrado' => 2,
-            'Doutorado' => 4,
-            default => null,
-        };
+        return self::defenseDurationYearsForCourse($this->course?->name);
     }
 
     private function hasRecordedDefense(): bool

@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Course;
 use App\Models\Configuration;
 use App\Models\Production;
 use App\Models\Publishers;
 use App\Models\StratumQualis;
 use App\Models\User;
+use App\Http\Resources\Admin\StudentRankingResource;
 use App\Services\Admin\StudentRankingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -14,6 +16,27 @@ use Tests\TestCase;
 class StudentRankingTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_ranking_resource_includes_enrollment_and_deadline_years(): void
+    {
+        $course = Course::firstOrCreate(['name' => 'Mestrado']);
+        User::factory()->create([
+            'registration' => '2024121388',
+            'enrollment_year' => 2017,
+            'course_id' => $course->id,
+        ]);
+
+        $ranking = app(StudentRankingService::class)->getRanking(
+            2020,
+            2026,
+            courseId: $course->id,
+            includeIneligible: true,
+        );
+        $student = (new StudentRankingResource($ranking->items()[0]))->resolve();
+
+        $this->assertSame(2017, $student['ano_ingresso']);
+        $this->assertSame(2019, $student['ano_limite']);
+    }
 
     public function test_ranking_only_contains_students_who_meet_configured_minimums(): void
     {

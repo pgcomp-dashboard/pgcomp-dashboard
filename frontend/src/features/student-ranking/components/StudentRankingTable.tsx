@@ -114,6 +114,24 @@ export function StudentRankingTable({
           </div>
         ),
       }),
+      columnHelper.accessor('ano_ingresso', {
+        header: 'Ano de ingresso',
+        enableSorting: false,
+        cell: (info) => (
+          <div className="text-center">
+            {info.getValue() ?? 'Não identificado'}
+          </div>
+        ),
+      }),
+      columnHelper.accessor('ano_limite', {
+        header: 'Ano limite de defesa',
+        enableSorting: false,
+        cell: (info) => (
+          <div className="text-center">
+            {info.getValue() ?? 'Não identificado'}
+          </div>
+        ),
+      }),
       ...(
         ["ja1", "ja2", "ja3", "ja4", "ca1", "ca2", "ca3", "ca4"] as const
       ).map((field) =>
@@ -230,6 +248,24 @@ export function StudentRankingTable({
               {student.course_name ?? "Não informado"}
             </span>
           </div>
+          <div className="grid grid-cols-2 gap-3 border-b pb-2">
+            <div>
+              <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Ano de ingresso
+              </span>
+              <span className="font-medium">
+                {student.ano_ingresso ?? 'Não identificado'}
+              </span>
+            </div>
+            <div>
+              <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Ano limite de defesa
+              </span>
+              <span className="font-medium">
+                {student.ano_limite ?? 'Não identificado'}
+              </span>
+            </div>
+          </div>
           <div className="grid grid-cols-4 gap-2 pt-1">
             {(
               ["ja1", "ja2", "ja3", "ja4", "ca1", "ca2", "ca3", "ca4"] as const
@@ -300,7 +336,7 @@ export function StudentRankingTable({
         </div>
       </div>
       <DataTable
-        className="[&_[data-slot=table-container]]:overflow-x-auto [&_[data-slot=table]]:table-auto [&_[data-slot=table]]:min-w-[1700px] [&_[data-slot=table-head]]:px-3 [&_[data-slot=table-cell]]:px-3 [&_[data-slot=table-cell]]:py-1 [&_[data-slot=table-head]:nth-child(2)]:w-px [&_[data-slot=table-cell]:nth-child(2)]:w-px [&_[data-slot=table-head]:nth-child(2)]:whitespace-nowrap [&_[data-slot=table-cell]:nth-child(2)]:whitespace-nowrap [&_[data-slot=table-head]_[data-slot=button]]:h-auto [&_[data-slot=table-head]_[data-slot=button]]:gap-0 [&_[data-slot=table-head]_[data-slot=button]]:whitespace-normal [&_[data-slot=table-head]_[data-slot=button]]:px-0 [&_[data-slot=table-head]_[data-slot=button]]:text-xs [&_[data-slot=table-head]_[data-slot=button]_svg]:ml-1 [&_[data-slot=table-head]_[data-slot=button]_svg]:size-3"
+        className="[&_[data-slot=table-container]]:overflow-x-auto [&_[data-slot=table]]:table-auto [&_[data-slot=table]]:min-w-[1900px] [&_[data-slot=table-head]]:px-3 [&_[data-slot=table-cell]]:px-3 [&_[data-slot=table-cell]]:py-1 [&_[data-slot=table-head]:nth-child(2)]:w-px [&_[data-slot=table-cell]:nth-child(2)]:w-px [&_[data-slot=table-head]:nth-child(2)]:whitespace-nowrap [&_[data-slot=table-cell]:nth-child(2)]:whitespace-nowrap [&_[data-slot=table-head]_[data-slot=button]]:h-auto [&_[data-slot=table-head]_[data-slot=button]]:gap-0 [&_[data-slot=table-head]_[data-slot=button]]:whitespace-normal [&_[data-slot=table-head]_[data-slot=button]]:px-0 [&_[data-slot=table-head]_[data-slot=button]]:text-xs [&_[data-slot=table-head]_[data-slot=button]_svg]:ml-1 [&_[data-slot=table-head]_[data-slot=button]_svg]:size-3"
         desktopBreakpoint="lg"
         columns={columns}
         data={ranking}

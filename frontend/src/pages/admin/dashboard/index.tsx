@@ -21,6 +21,7 @@ import EnrollmentsPerYearChart from '@/features/dashboard/components/charts/Enro
 import ProductionsPerYearChart from '@/features/dashboard/components/charts/ProductionsPerYear';
 import ProfessorProductionPerYear from '@/features/dashboard/components/charts/ProfessorProductionPerYear';
 import StudentCountCard from '@/features/dashboard/components/StudentCountCard';
+import StudentDefenseStatusesChart from '@/features/dashboard/components/charts/StudentDefenseStatuses';
 import QualisUniversityComparisons from '@/features/dashboard/components/QualisUniversityComparisons';
 //import { scrapingService } from '@/services/modules/scraping.service';
 //import { useEffect, useState } from 'react';
@@ -134,6 +135,13 @@ export default function Dashboard() {
                         Alunos por área
                       </NavLink>
                       <NavLink
+                        to="#defense-status"
+                        onClick={() => scrollToSection('defense-status')}
+                        className="text-sm sm:text-base font-medium transition-colors hover:text-primary py-2"
+                      >
+                        Situação das defesas
+                      </NavLink>
+                      <NavLink
                         to="#defenses"
                         onClick={() => scrollToSection('defenses')}
                         className="text-sm sm:text-base font-medium transition-colors hover:text-primary py-2"
@@ -191,6 +199,13 @@ export default function Dashboard() {
               className="text-xs lg:text-sm font-medium transition-colors hover:text-primary whitespace-nowrap"
             >
               Alunos por área
+            </NavLink>
+            <NavLink
+              to="#defense-status"
+              onClick={() => scrollToSection('defense-status')}
+              className="text-xs lg:text-sm font-medium transition-colors hover:text-primary whitespace-nowrap"
+            >
+              Situação das defesas
             </NavLink>
             <NavLink
               to="#defenses"
@@ -353,6 +368,19 @@ export default function Dashboard() {
 
         <section id="faculty" className="space-y-4 sm:space-y-6 min-h-100 sm:min-h-125">
           <StudentsPerAdvisorChart />
+        </section>
+
+        <section id="defense-status" className="space-y-4 sm:space-y-6 min-h-100 sm:min-h-125">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base sm:text-lg lg:text-xl">
+                Situação dos discentes
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-2 sm:p-4 lg:p-6">
+              <StudentDefenseStatusesChart />
+            </CardContent>
+          </Card>
         </section>
 
         {/* <section id="area" className="space-y-10 min-h-[500px]">
