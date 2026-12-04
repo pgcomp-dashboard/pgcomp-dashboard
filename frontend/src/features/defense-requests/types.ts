@@ -131,6 +131,11 @@ export const defenseRole = (userType: string | undefined): DefenseRole =>
 export const LEVEL_LABEL: Record<DefenseLevel, string> = { mestrado: "Mestrado", doutorado: "Doutorado" };
 export const STAGE_LABEL: Record<DefenseStage, string> = { qualification: "Qualificação", defense: "Defesa" };
 
+/** Mínimos da banca em uma linha (cards e resumo do tipo no wizard). */
+export const compositionSummary = ({ composition: c }: DefenseForm) =>
+  `${c.min_nominees}+ indicados · ${c.titulares + 1}+ titulares com o orientador` +
+  (c.externos ? ` · ${c.externos}+ externo${c.externos > 1 ? "s" : ""}` : "");
+
 /** Externo ao PGCOMP: não é docente do portal e a afiliação não é o PGCOMP (igual à API). */
 export const isExternalMember = (member: MemberValue) => !member.user_id && !/pgcomp/i.test(member.affiliation ?? "");
 
