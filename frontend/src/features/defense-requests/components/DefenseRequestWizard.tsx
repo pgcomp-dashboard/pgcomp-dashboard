@@ -386,7 +386,7 @@ export function DefenseRequestWizard({
   const isLast = step === STEPS.length - 1;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Stepper step={step} reached={reached} onGo={goTo} />
 
       {restored && (
@@ -449,7 +449,7 @@ export function DefenseRequestWizard({
         </ErrorNotice>
       )}
 
-      <div className="min-h-[280px] space-y-5">
+      <div className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold">{current.title}</h2>
           {form && step > 0 && (
@@ -461,7 +461,7 @@ export function DefenseRequestWizard({
         </div>
 
         {current.id === "student" && (
-          <div className="space-y-6">
+          <div>
             {persona !== "student" && !record && (
               <div className="space-y-2">
                 <Label htmlFor="defense-student">Discente</Label>
@@ -470,8 +470,11 @@ export function DefenseRequestWizard({
               </div>
             )}
 
+            {/* Abre com animação quando o discente é escolhido (grid 0fr → 1fr). */}
+            <div className={cn("grid transition-[grid-template-rows,opacity] duration-300 ease-out", student ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+              <div className="-mx-1 overflow-hidden px-1 pb-1">
             {student && (
-              <>
+              <div className={cn("space-y-4", persona !== "student" && !record && "pt-4")}>
                 <div className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3" aria-label="Dados do cadastro">
                   {(persona === "student" || record) && <Fact label="Discente" value={student.name} />}
                   <Fact label="Orientador" value={(answers.advisor as string) || "—"} error={errors.advisor} />
@@ -503,8 +506,10 @@ export function DefenseRequestWizard({
                   />
                   {errors.stage && <p className="text-xs font-medium text-destructive">{errors.stage}</p>}
                 </div>
-              </>
+              </div>
             )}
+              </div>
+            </div>
           </div>
         )}
 
