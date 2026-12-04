@@ -170,21 +170,18 @@ class DefenseRequestTest extends TestCase
         // O orientador vê a pendência e pode revisar; outro docente não.
         $this->actingAs($advisor)->getJson('/api/portal/defense-requests')->assertOk()
             ->assertJsonPath('data.0.can_review', true);
-        $this->actingAs($this->professor())->putJson("/api/portal/defense-requests/{$id}", [
-            'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
+        $this->actingAs($this->professor())->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
         ])->assertForbidden();
 
         // Sem as confirmações o orientador não envia; com elas, envia.
-        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['type' => 'masters_qualification', 'data' => $data])
+        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $data])
             ->assertStatus(422);
-        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", [
-            'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
+        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
         ])->assertOk()->assertJsonPath('data.status', 'submitted')->assertJsonPath('data.can_review', false);
 
         $this->assertNotNull(DefenseRequest::find($id)->submitted_at);
         // Depois de enviada, nem o orientador revisa de novo.
-        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", [
-            'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
+        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
         ])->assertForbidden();
     }
 

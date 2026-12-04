@@ -80,7 +80,7 @@ export function DefenseTypeCards({
                 </span>
                 {existing && (
                   <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700">
-                    Em andamento
+                    {existing.status === "draft" ? "Rascunho" : "Em andamento"}
                   </span>
                 )}
               </span>
@@ -97,7 +97,7 @@ export function DefenseTypeCards({
                   </>
                 ) : existing ? (
                   <>
-                    <Eye className="h-4 w-4 shrink-0" aria-hidden /> Ver solicitação ({STATUS_LABEL[existing.status]})
+                    <Eye className="h-4 w-4 shrink-0" aria-hidden /> {existing.status === "draft" ? "Continuar rascunho" : `Ver solicitação (${STATUS_LABEL[existing.status]})`}
                   </>
                 ) : (
                   <>

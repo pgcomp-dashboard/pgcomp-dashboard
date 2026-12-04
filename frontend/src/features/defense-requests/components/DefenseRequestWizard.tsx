@@ -16,6 +16,7 @@ import {
   DefenseForm,
   DefenseFormField,
   DefenseLevel,
+  DefensePersona,
   DefenseRequest,
   DefenseStage,
   isExternalMember,
@@ -28,29 +29,29 @@ import {
   STATUS_LABEL,
   StudentOption,
 } from "@/features/defense-requests/types";
-import { clearDraft, DefenseDraft, draftTime, loadDraft, saveDraft } from "@/features/defense-requests/draft";
+import { clearDraft, DefenseDraft, draftTime, loadDraft, saveDraft, withDocuments } from "@/features/defense-requests/draft";
 import { cn } from "@/lib/utils";
 import { parseApiError } from "@/services/http-client";
-import { DefenseRequestInput } from "@/services/modules/defense-request.service";
+import { DefenseIntent, DefenseRequestInput } from "@/services/modules/defense-request.service";
 import { ApiError } from "@/types/common";
-import { Check, ChevronLeft, ChevronRight, Info, Plus, Send } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Info, Plus, Save, Send } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-
-/** Quem preenche: o discente abre para si; o orientador abre para um orientando ou revisa. */
-export type DefensePersona = "student" | "advisor";
 
 interface DefenseRequestWizardProps {
   forms: DefenseForm[];
+  /** Nova: papel na página. Gravada: papel nesta solicitação (my_role). */
   persona: DefensePersona;
   me: PersonRef;
   /** Discente: ele mesmo, já com curso e orientador do cadastro. */
   self?: StudentOption | null;
-  /** Revisão pelo orientador de uma solicitação aberta pelo orientando. */
+  /** Solicitação já gravada (rascunho, aguardando ou enviada), com CPF/Passaporte. */
   reviewing?: DefenseRequest | null;
   /** Tipo escolhido no card da página: o wizard abre com nível e etapa já marcados. */
   initial?: { level: DefenseLevel; stage: DefenseStage } | null;
   isSubmitting: boolean;
-  onSubmit: (input: DefenseRequestInput) => Promise<unknown>;
+  onSave: (input: DefenseRequestInput, id: number | null) => Promise<DefenseRequest>;
+  /** Edição simultânea: abrir a versão gravada no servidor (o digitado aqui se perde). */
+  onReload: (id: number) => void;
   onCancel: () => void;
   /** Solicitações que a pessoa já vê (para avisar da duplicata antes do envio). */
   existing: DefenseRequest[];
@@ -63,7 +64,7 @@ interface DefenseRequestWizardProps {
 
 /** Erro que a API devolveu no envio: onde está e o que diz. */
 interface ServerNotice {
-  kind: "invalid" | "failed";
+  kind: "invalid" | "failed" | "conflict";
   items: { text: string; key?: string; step?: number }[];
 }
 
@@ -96,7 +97,8 @@ export function DefenseRequestWizard({
   reviewing,
   initial,
   isSubmitting,
-  onSubmit,
+  onSave,
+  onReload,
   onCancel,
   existing,
   onViewExisting,
@@ -104,8 +106,19 @@ export function DefenseRequestWizard({
   onDiscardDraft,
 }: DefenseRequestWizardProps) {
   const reviewForm = reviewing ? forms.find((f) => f.type === reviewing.type) : undefined;
-  // Rascunho de uma sessão anterior (ex.: a sessão expirou no meio): retoma de onde parou.
-  const [restored] = useState<DefenseDraft | null>(() => loadDraft(me.id, reviewing?.id));
+  // O que está no servidor: a solicitação aberta ou o rascunho que acabou de ser salvo daqui.
+  const [record, setRecord] = useState<DefenseRequest | null>(reviewing ?? null);
+  const submitted = record?.status === "submitted";
+  const handedOver = record?.status === "awaiting_advisor" && persona === "student";
+  // Enviada, ou já com o orientador: grava completa, sem mudar de estado.
+  const onlySaves = submitted || handedOver;
+  // Sobra de uma sessão anterior (ex.: a sessão expirou no meio): retoma de onde parou, se o servidor não mudou.
+  const [local] = useState<DefenseDraft | null>(() => loadDraft(me.id, reviewing?.id));
+  const outdated = !!local && !!reviewing && local.version !== reviewing.version;
+  const [restored, setRestored] = useState<DefenseDraft | null>(outdated ? null : local);
+  useEffect(() => {
+    if (outdated) clearDraft(me.id, reviewing?.id);
+  }, [outdated, me.id, reviewing?.id]);
 
   const [student, setStudent] = useState<StudentOption | null>(() => {
     if (restored) return restored.student;
@@ -116,7 +129,7 @@ export function DefenseRequestWizard({
         name: (reviewing.answers.student_name as string) ?? "",
         registration: null,
         level: reviewForm?.level ?? null,
-        advisor: me,
+        advisor: persona === "advisor" ? me : (reviewing.advisor ?? null),
         co_advisor: reviewing.answers.co_advisor ? { id: 0, name: reviewing.answers.co_advisor as string } : null,
         is_mine: true,
       };
@@ -126,7 +139,7 @@ export function DefenseRequestWizard({
   const [level, setLevel] = useState<DefenseLevel | null>(restored ? restored.level : (reviewForm?.level ?? self?.level ?? initial?.level ?? null));
   const [stage, setStage] = useState<DefenseStage | null>(restored ? restored.stage : (reviewForm?.stage ?? initial?.stage ?? null));
   const [answers, setAnswers] = useState<DefenseAnswers>(() =>
-    restored ? restored.answers : reviewing ? reviewAnswers(reviewing, me) : initialAnswers(persona, me, self),
+    restored ? (reviewing ? withDocuments(restored.answers, reviewing.answers) : restored.answers) : reviewing ? reviewAnswers(reviewing, persona, me) : initialAnswers(persona, me, self),
   );
   // Sugerido uma vez: se a pessoa tirar o orientador da banca, ele não volta sozinho.
   const [advisorSuggested, setAdvisorSuggested] = useState(
@@ -140,8 +153,9 @@ export function DefenseRequestWizard({
       coAdvisors: source?.co_advisors ?? [],
     };
   }, [reviewing, persona, self, student, me]);
-  const [step, setStep] = useState(restored ? restored.step : reviewing ? STEPS.length - 1 : 0);
-  const [reached, setReached] = useState(restored ? restored.step : reviewing ? STEPS.length - 1 : 0);
+  const firstStep = restored ? restored.step : reviewing && reviewing.status !== "draft" ? STEPS.length - 1 : 0;
+  const [step, setStep] = useState(firstStep);
+  const [reached, setReached] = useState(firstStep);
   const [localErrors, setErrors] = useState<Record<string, string>>({});
   // Erros da API por campo: ficam até a pessoa mexer no campo (o "Próximo" não apaga).
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -175,16 +189,16 @@ export function DefenseRequestWizard({
   };
 
   useEffect(() => {
-    if (dirty.current) saveDraft(me.id, reviewing?.id, { level, stage, student, answers, step, openOptional, advisorSuggested });
-  }, [me.id, reviewing?.id, level, stage, student, answers, step, openOptional, advisorSuggested]);
+    if (dirty.current) saveDraft(me.id, record?.id, { level, stage, student, answers, step, openOptional, advisorSuggested, version: record?.version });
+  }, [me.id, record?.id, record?.version, level, stage, student, answers, step, openOptional, advisorSuggested]);
 
   // Mesmo discente + mesmo tipo já em andamento: a API recusa, então avisa já na escolha.
   const duplicate = useMemo(
     () =>
       form && student
-        ? existing.find((r) => r.type === form.type && r.student_user_id === student.id && r.id !== reviewing?.id)
+        ? existing.find((r) => r.type === form.type && r.student_user_id === student.id && r.id !== record?.id)
         : undefined,
-    [existing, form, student, reviewing?.id],
+    [existing, form, student, record?.id],
   );
 
   // O nível vem do curso e a API confere: card de um nível com discente de outro precisa de correção.
@@ -210,13 +224,17 @@ export function DefenseRequestWizard({
   const chooseStudent = (s: StudentOption) => {
     dirty.current = true;
     setServerErrors({});
+    // Coordenação trocando o discente: o orientador sugerido era o do anterior.
+    const replace = persona === "admin" && !!student && isMember(answers.member_1) && isOneOf(answers.member_1, student.advisors ?? []);
     setStudent(s);
     setAnswers((prev) => ({
       ...prev,
       student_name: s.name,
       advisor: persona === "advisor" ? me.name : (s.advisor?.name ?? ""),
       co_advisor: s.co_advisor?.name ?? "",
-      ...(advisorSuggested || isMember(prev.member_1) ? {} : suggestedAdvisor(s.advisors?.find((a) => a.user_id === me.id))),
+      ...(replace || !(advisorSuggested || isMember(prev.member_1))
+        ? { ...(replace ? { member_1: null } : {}), ...suggestedAdvisor(persona === "advisor" ? s.advisors?.find((a) => a.user_id === me.id) : s.advisors?.[0]) }
+        : {}),
     }));
     setAdvisorSuggested(true);
     setErrors({});
@@ -228,10 +246,10 @@ export function DefenseRequestWizard({
     const stepDef = STEPS[index];
 
     if (stepDef.id === "student") {
-      if (!student) next.student = persona === "advisor" ? "Escolha o orientando." : "Seu cadastro não foi encontrado.";
+      if (!student) next.student = { advisor: "Escolha o orientando.", admin: "Escolha o discente.", student: "Seu cadastro não foi encontrado." }[persona];
       if (!form) next.stage = "Escolha o tipo de banca.";
       if (levelMismatch) next.level = "O tipo escolhido não é do curso deste discente.";
-      if (student && !answers.advisor) next.advisor = "Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular.";
+      if (student && !answers.advisor) next.advisor = persona === "student" ? "Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular." : "O discente está sem orientador vinculado no cadastro.";
       if (duplicate) next.stage = "Já existe uma solicitação deste tipo em andamento.";
     } else {
       for (const field of fieldsOf(stepDef.section)) {
@@ -244,7 +262,9 @@ export function DefenseRequestWizard({
         const problems = form ? compositionProblems(form, answers, people.advisors) : [];
         if (problems.length) next.committee = problems.join(" ");
       }
-      if (stepDef.id === "schedule" && !next.date && typeof answers.date === "string" && daysFromToday(answers.date) < 0) {
+      // Já enviada com esta data: ela pode ter passado.
+      const keptDate = submitted && answers.date === record?.answers.date;
+      if (stepDef.id === "schedule" && !next.date && !keptDate && typeof answers.date === "string" && daysFromToday(answers.date) < 0) {
         next.date = "A data prevista já passou. Escolha hoje ou uma data futura.";
       }
     }
@@ -270,6 +290,46 @@ export function DefenseRequestWizard({
     setErrors({});
   };
 
+  // Duplo clique: o segundo chega antes de o botão desabilitar.
+  const inFlight = useRef(false);
+  const [attempt, setAttempt] = useState<DefenseIntent>("send");
+  const save = async (intent: DefenseIntent) => {
+    if (!form || inFlight.current) return;
+    inFlight.current = true;
+    const data: DefenseAnswers = {};
+    for (const field of form.fields) {
+      const value = answers[field.key];
+      const member = isMember(value) && (intent === "draft" || value.name) ? value : null;
+      data[field.key] = field.type === "confirm" ? value === true : field.type === "member" ? member : (value ?? null);
+    }
+    setNotice(null);
+    setAttempt(intent);
+    try {
+      // Já gravada, o discente está na solicitação (a API ignora o campo); ao abrir, vai o escolhido.
+      const saved = await onSave({ type: form.type, data, student_user_id: record ? null : (student?.id ?? null), intent, version: record?.version }, record?.id ?? null);
+      clearDraft(me.id, record?.id);
+      dirty.current = false;
+      setRestored(null);
+      setServerErrors({});
+      setRecord(saved);
+    } catch (e) {
+      showServerError(e as ApiError);
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  /** Rascunho: só precisa saber de quem é e de que tipo. */
+  const saveAsDraft = () => {
+    if (!student) {
+      setErrors({ student: "Escolha o discente antes de salvar o rascunho." });
+      setStep(0);
+      return;
+    }
+    setErrors({});
+    void save("draft");
+  };
+
   const submit = async () => {
     for (let i = 0; i < STEPS.length; i++) {
       if (!validate(i)) {
@@ -277,27 +337,14 @@ export function DefenseRequestWizard({
         return;
       }
     }
-    if (!form) return;
-    const data: DefenseAnswers = {};
-    for (const field of form.fields) {
-      const value = answers[field.key];
-      data[field.key] = field.type === "confirm" ? value === true : field.type === "member" ? (isMember(value) && value.name ? value : null) : (value ?? null);
-    }
-    setNotice(null);
-    try {
-      // Na revisão o discente já está na solicitação (a API ignora o campo); ao abrir, vai o escolhido.
-      await onSubmit({ type: form.type, data, student_user_id: reviewing ? null : (student?.id ?? null) });
-      clearDraft(me.id, reviewing?.id);
-    } catch (e) {
-      showServerError(e as ApiError);
-    }
+    await save(onlySaves ? "save" : "send");
   };
 
   /** Campo da API → campo do wizard ("data.member_1.lattes" → "member_1"; "type" → etapa). */
   const fieldKey = (apiField: string): string | undefined => {
     if (apiField === "type") return "stage";
     if (apiField === "data.committee") return "committee";
-    if (apiField === "student_user_id") return persona === "advisor" && !reviewing ? "student" : "advisor";
+    if (apiField === "student_user_id") return persona !== "student" && !record ? "student" : "advisor";
     const [root, key] = apiField.split(".");
     return root === "data" && key && form?.fields.some((f) => f.key === key) ? key : undefined;
   };
@@ -311,8 +358,13 @@ export function DefenseRequestWizard({
 
   const showServerError = (error: ApiError) => {
     if (error.code === 401) return; // o AuthProvider avisa e leva ao login; o rascunho fica salvo
+    if (error.code === 409 && error.fieldErrors?.version) {
+      // Outra pessoa gravou: o digitado fica na tela até a pessoa decidir.
+      setNotice({ kind: "conflict", items: [{ text: parseApiError(error) }] });
+      return;
+    }
     if (error.code === 403 || error.code === 409) {
-      clearDraft(me.id, reviewing?.id);
+      clearDraft(me.id, record?.id);
       onStale(parseApiError(error));
       return;
     }
@@ -360,9 +412,9 @@ export function DefenseRequestWizard({
         <DefenseTypeCards
           forms={forms}
           // Discente e revisão: a pessoa é fixa, o nível também. O orientador ainda pode trocar o discente.
-          studentLevel={persona === "student" || reviewing ? student?.level : null}
+          studentLevel={persona === "student" || record ? student?.level : null}
           lockedLabel={persona === "student" ? undefined : "O discente é de"}
-          inProgress={student ? (f) => existing.find((r) => r.type === f.type && r.student_user_id === student.id && r.id !== reviewing?.id) : undefined}
+          inProgress={student ? (f) => existing.find((r) => r.type === f.type && r.student_user_id === student.id && r.id !== record?.id) : undefined}
           current={form}
           changing
           onOpen={(f) => {
@@ -382,23 +434,47 @@ export function DefenseRequestWizard({
       {restored && (
         <ErrorNotice
           tone="warning"
-          title={`Recuperamos o que você tinha preenchido (salvo às ${draftTime(restored)}).`}
+          title={`Recuperamos o que você tinha preenchido neste navegador (às ${draftTime(restored)}).`}
           actions={
             <Button type="button" size="sm" variant="outline" onClick={onDiscardDraft}>
-              Descartar e recomeçar
+              {record ? "Descartar e voltar ao que está salvo" : "Descartar e recomeçar"}
             </Button>
           }
-        />
+        >
+          <p className="text-muted-foreground">Ainda não foi salvo no servidor. CPF/Passaporte digitado e não salvo precisa ser digitado de novo.</p>
+        </ErrorNotice>
+      )}
+
+      {outdated && (
+        <ErrorNotice tone="warning" title="A solicitação mudou no servidor desde a sua última edição neste navegador.">
+          <p className="text-muted-foreground">Abrimos a versão do servidor; o que não tinha sido salvo foi descartado.</p>
+        </ErrorNotice>
       )}
 
       {notice && openItems.length > 0 && (
         <ErrorNotice
-          title={notice.kind === "invalid" ? "A solicitação não foi enviada. Corrija o que está abaixo:" : "A solicitação não foi enviada."}
+          title={NOTICE_TITLE[attempt] + (notice.kind === "invalid" ? " Corrija o que está abaixo:" : "")}
           actions={
-            notice.kind === "failed" && (
-              <Button type="button" size="sm" variant="outline" onClick={submit} disabled={isSubmitting}>
-                Tentar enviar de novo
+            notice.kind === "failed" ? (
+              <Button type="button" size="sm" variant="outline" onClick={attempt === "draft" ? saveAsDraft : submit} disabled={isSubmitting}>
+                {attempt === "send" ? "Tentar enviar de novo" : "Tentar salvar de novo"}
               </Button>
+            ) : (
+              notice.kind === "conflict" &&
+              record && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    dirty.current = false;
+                    clearDraft(me.id, record.id);
+                    onReload(record.id);
+                  }}
+                >
+                  Descartar o que digitei e abrir a versão atual
+                </Button>
+              )
             )
           }
         >
@@ -414,7 +490,7 @@ export function DefenseRequestWizard({
               </li>
             ))}
           </ul>
-          {notice.kind === "failed" && <p className="text-muted-foreground">O que você preencheu continua aqui.</p>}
+          {notice.kind !== "invalid" && <p className="text-muted-foreground">O que você preencheu continua aqui.</p>}
         </ErrorNotice>
       )}
 
@@ -432,16 +508,18 @@ export function DefenseRequestWizard({
                   <p className="font-semibold">{form.label}</p>
                   <p className="text-xs text-muted-foreground">{compositionSummary(form)}</p>
                 </div>
-                <Button type="button" size="sm" variant="outline" onClick={() => setChoosingType(true)}>
-                  Trocar tipo
-                </Button>
+                {!(submitted && persona === "student") && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => setChoosingType(true)}>
+                    Trocar tipo
+                  </Button>
+                )}
               </section>
             )}
 
-            {persona === "advisor" && !reviewing && (
+            {persona !== "student" && !record && (
               <div className="space-y-2">
                 <Label htmlFor="defense-student">Discente *</Label>
-                <StudentPicker value={student} onChange={chooseStudent} />
+                <StudentPicker value={student} onChange={chooseStudent} scope={persona === "admin" ? "admin" : "portal"} />
                 {errors.student && <p className="text-xs font-medium text-destructive">{errors.student}</p>}
               </div>
             )}
@@ -484,8 +562,8 @@ export function DefenseRequestWizard({
                 }
               >
                 <p className="text-muted-foreground">
-                  {persona === "advisor" && !reviewing
-                    ? `Use o tipo do curso do discente ou escolha acima um orientando de ${LEVEL_LABEL[form.level].toLowerCase()}.`
+                  {persona !== "student" && !record
+                    ? `Use o tipo do curso do discente ou escolha acima um discente de ${LEVEL_LABEL[form.level].toLowerCase()}.`
                     : "Use o tipo do curso do discente."}
                 </p>
               </ErrorNotice>
@@ -496,10 +574,10 @@ export function DefenseRequestWizard({
             {duplicate ? (
               <ErrorNotice
                 tone={errors.stage ? "error" : "warning"}
-                title={`Já existe uma ${form?.label ?? "solicitação deste tipo"} ${persona === "student" ? "sua" : "para este discente"} (${STATUS_LABEL[duplicate.status]}).`}
+                title={`Já existe ${duplicate.status === "draft" ? "um rascunho de" : "uma"} ${form?.label ?? "solicitação deste tipo"} ${persona === "student" ? "sua" : "para este discente"} (${STATUS_LABEL[duplicate.status]}).`}
                 actions={
                   <Button type="button" size="sm" variant="outline" onClick={() => onViewExisting(duplicate)}>
-                    Ver solicitação existente
+                    {duplicate.status === "draft" ? "Continuar o rascunho existente" : "Ver solicitação existente"}
                   </Button>
                 }
               >
@@ -544,9 +622,15 @@ export function DefenseRequestWizard({
             />
             <ShortNoticeWarning date={answers.date as string | undefined} />
 
-            {persona === "advisor" ? (
+            {persona !== "student" ? (
               <section className="space-y-3" aria-label="Confirmações do orientador">
                 <h3 className="border-b pb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Confirmações do orientador</h3>
+                {persona === "admin" && (
+                  <p className="text-sm text-muted-foreground">São declarações do orientador ({(answers.advisor as string) || "—"}). Marque só com a concordância dele; fica registrado que foi a coordenação.</p>
+                )}
+                {reviewing && reviewing.confirmations_version < ADVISOR_SLOT_VERSION && submitted && (
+                  <p className="text-sm text-amber-700 dark:text-amber-400">A confirmação sobre afiliação e e-mail mudou desde o envio: leia e marque de novo.</p>
+                )}
                 {fieldsOf(SECTION.confirmations).map((field) => (
                   <div key={field.key} className={cn("flex items-start gap-3 rounded-md border p-3", errors[field.key] && "border-destructive/60")}>
                     <Checkbox
@@ -565,15 +649,29 @@ export function DefenseRequestWizard({
                   </div>
                 ))}
                 {Object.keys(errors).some((k) => k.startsWith("confirm_")) && (
-                  <p className="text-xs font-medium text-destructive">Marque as confirmações obrigatórias para enviar.</p>
+                  <p className="text-xs font-medium text-destructive">Marque as confirmações obrigatórias para {submitted ? "salvar" : "enviar"}.</p>
                 )}
               </section>
             ) : (
               <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <p>
-                  Ao enviar, a solicitação vai para <strong>{(answers.advisor as string) || "seu orientador"}</strong> revisar. As confirmações
-                  (proficiência, pendências, egresso) são declarações do orientador, e ele as marca antes de enviar à coordenação.
+                  {submitted ? (
+                    <>
+                      As confirmações do orientador continuam valendo. A sua alteração fica registrada para o orientador e a coordenação, e nenhum
+                      e-mail é reenviado.
+                    </>
+                  ) : handedOver ? (
+                    <>
+                      A solicitação já está com <strong>{(answers.advisor as string) || "seu orientador"}</strong>, que marca as confirmações e envia
+                      para a lista. Salvar não avisa ninguém.
+                    </>
+                  ) : (
+                    <>
+                      Este ainda não é o envio final: a solicitação vai para <strong>{(answers.advisor as string) || "seu orientador"}</strong>, que
+                      revisa, marca as confirmações (proficiência, pendências, egresso) e envia para a lista.
+                    </>
+                  )}
                 </p>
               </div>
             )}
@@ -581,35 +679,54 @@ export function DefenseRequestWizard({
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
         <Button
           type="button"
           variant="ghost"
           onClick={
             step === 0
               ? () => {
-                  clearDraft(me.id, reviewing?.id);
+                  clearDraft(me.id, record?.id);
                   onCancel();
                 }
               : () => setStep(step - 1)
           }
         >
-          <ChevronLeft className="h-4 w-4" /> {step === 0 ? "Cancelar" : "Voltar"}
+          <ChevronLeft className="h-4 w-4" /> {step === 0 ? (record ? "Fechar sem salvar" : "Cancelar") : "Voltar"}
         </Button>
-        {isLast ? (
-          <Button type="button" onClick={submit} disabled={isSubmitting}>
-            <Send className="h-4 w-4" />
-            {isSubmitting ? "Enviando…" : persona === "student" ? "Enviar para o orientador" : "Enviar à coordenação"}
-          </Button>
-        ) : (
-          <Button type="button" onClick={() => goTo(step + 1)}>
-            Próximo <ChevronRight className="h-4 w-4" />
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!onlySaves && (
+            <Button type="button" variant="outline" onClick={saveAsDraft} disabled={isSubmitting}>
+              <Save className="h-4 w-4" /> {isSubmitting && attempt === "draft" ? "Salvando…" : "Salvar rascunho"}
+            </Button>
+          )}
+          {isLast ? (
+            <Button type="button" onClick={submit} disabled={isSubmitting}>
+              {onlySaves ? <Save className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              {isSubmitting && attempt !== "draft"
+                ? "Enviando…"
+                : onlySaves
+                  ? "Salvar alterações"
+                  : persona === "student"
+                    ? "Enviar ao orientador"
+                    : "Salvar e enviar para a lista"}
+            </Button>
+          ) : (
+            <Button type="button" onClick={() => goTo(step + 1)}>
+              Próximo <ChevronRight className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
 }
+
+const NOTICE_TITLE: Record<DefenseIntent, string> = {
+  draft: "O rascunho não foi salvo.",
+  send: "A solicitação não foi enviada.",
+  save: "As alterações não foram salvas.",
+};
 
 /** Pessoas do cadastro com regra própria na banca. */
 interface AdvisingPeople {
@@ -630,16 +747,19 @@ function initialAnswers(persona: DefensePersona, me: PersonRef, self?: StudentOp
       ...suggestedAdvisor(self.advisors?.[0]),
     };
   }
-  return { advisor: me.name };
+  return persona === "advisor" ? { advisor: me.name } : {};
 }
 
 /**
- * Respostas de quem revisa. Antes da v4 o orientador presidia sem ocupar vaga: ele entra como
- * Titular 1 e os indicados descem uma posição (eram no máximo 5; agora são 6 vagas).
+ * Respostas de quem edita. Antes da v4 o orientador presidia sem ocupar vaga: ele entra como
+ * Titular 1 e os indicados descem uma posição (eram no máximo 5; agora são 6 vagas). A
+ * confirmação cuja frase mudou volta desmarcada para quem confirma: precisa ser lida de novo.
  */
-function reviewAnswers(reviewing: DefenseRequest, me: PersonRef): DefenseAnswers {
+function reviewAnswers(reviewing: DefenseRequest, persona: DefensePersona, me: PersonRef): DefenseAnswers {
   const answers = { ...reviewing.answers };
-  const advisor = reviewing.advisors?.find((a) => a.user_id === me.id);
+  if (persona !== "student" && reviewing.confirmations_version < ADVISOR_SLOT_VERSION) answers.confirm_affiliations = false;
+  const advisorId = persona === "advisor" ? me.id : reviewing.advisor?.id;
+  const advisor = reviewing.advisors?.find((a) => a.user_id === advisorId) ?? (persona === "advisor" ? undefined : reviewing.advisors?.[0]);
   if (reviewing.schema_version >= ADVISOR_SLOT_VERSION || !advisor || isMember(answers.member_6)) return answers;
   for (let i = 6; i > 1; i--) answers[`member_${i}`] = answers[`member_${i - 1}`] ?? null;
   answers.member_1 = advisor;

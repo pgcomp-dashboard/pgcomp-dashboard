@@ -20,10 +20,14 @@ interface AnswersSummaryProps {
   onEditSection?: (section: string) => void;
   /** Esconde campos opcionais vazios. */
   hideEmptyOptional?: boolean;
+  /** Frases das confirmações marcadas em versão antiga do formulário. */
+  labels?: Record<string, string>;
+  /** Enviada: confirmação que não existia quando foi enviada não aparece como "Não". */
+  sent?: boolean;
 }
 
 /** Respostas de uma solicitação, agrupadas por seção, com os rótulos do formulário. */
-export function AnswersSummary({ form, answers, skipSections = [], onEditSection, hideEmptyOptional = false }: AnswersSummaryProps) {
+export function AnswersSummary({ form, answers, skipSections = [], onEditSection, hideEmptyOptional = false, labels = {}, sent = false }: AnswersSummaryProps) {
   const isEmpty = (field: DefenseFormField) => {
     const value = answers[field.key];
     return value === null || value === undefined || value === "" || value === false;
@@ -34,7 +38,8 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
       {groupBySection(form.fields)
         .filter(([section]) => !skipSections.includes(section))
         .map(([section, fields]) => {
-          const shown = fields.filter((f) => !(hideEmptyOptional && !f.required && isEmpty(f)));
+          const shown = fields.filter((f) => !(hideEmptyOptional && !f.required && isEmpty(f)) && !(sent && f.type === "confirm" && !(f.key in answers)));
+          if (shown.length === 0) return null;
           return (
             <section key={section} className="space-y-2" aria-label={section}>
               <div className="flex items-center justify-between border-b pb-1">
@@ -48,7 +53,7 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
               <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
                 {shown.map((field) => (
                   <div key={field.key} className={field.type === "textarea" || field.type === "confirm" ? "sm:col-span-2" : undefined}>
-                    <dt className="text-xs text-muted-foreground">{field.label}</dt>
+                    <dt className="text-xs text-muted-foreground">{labels[field.key] ?? field.label}</dt>
                     <dd className={`whitespace-pre-wrap text-sm ${field.type === "textarea" ? "text-justify" : ""}`}>
                       <AnswerValue field={field} value={answers[field.key]} advisor={answers.advisor} />
                     </dd>

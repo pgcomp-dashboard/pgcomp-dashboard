@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
+use RuntimeException;
 
 /**
  * Pessoa numa vaga da banca: {user_id?, name, affiliation, lattes, email, orcid, document}.
@@ -60,7 +61,6 @@ class CommitteeMember
         if (! self::isFilled($value)) {
             return null;
         }
-        $document = trim((string) ($value['document'] ?? ''));
 
         return [
             'user_id' => isset($value['user_id']) ? (int) $value['user_id'] : null,
@@ -69,8 +69,42 @@ class CommitteeMember
             'lattes' => ($value['lattes'] ?? null) ?: null,
             'email' => self::email($value['email'] ?? null),
             'orcid' => Orcid::normalize($value['orcid'] ?? null),
-            'document' => $document === '' ? null : Crypt::encryptString($document),
+            'document' => self::encrypt($value['document'] ?? null),
         ];
+    }
+
+    /** Forma gravada no rascunho: como foi digitado, mesmo incompleto ou inválido (documento cifrado). */
+    public static function toDraft(mixed $value): ?array
+    {
+        if (! is_array($value)) {
+            return null;
+        }
+        $member = ['user_id' => isset($value['user_id']) ? (int) $value['user_id'] : null];
+        foreach (['name', 'affiliation'] as $key) {
+            $member[$key] = (string) ($value[$key] ?? '');
+        }
+        foreach (['lattes', 'email', 'orcid'] as $key) {
+            $member[$key] = ($value[$key] ?? null) ?: null;
+        }
+        $member['external_member_id'] = isset($value['external_member_id']) ? (int) $value['external_member_id'] : null;
+        $member['document'] = self::encrypt($value['document'] ?? null);
+
+        return array_filter($member) === [] ? null : $member;
+    }
+
+    private static function encrypt(mixed $document): ?string
+    {
+        $document = trim((string) $document);
+        if ($document === '') {
+            return null;
+        }
+        try {
+            return Crypt::encryptString($document);
+        } catch (RuntimeException $e) {
+            // Sem APP_KEY (ou inválida): nada pode ser gravado em claro.
+            report($e);
+            throw new DefenseRequestUnavailable('O servidor não está configurado para guardar CPF/Passaporte com segurança, e nada foi salvo. Apague o CPF/Passaporte para continuar ou avise a secretaria do PGCOMP.');
+        }
     }
 
     /** Forma devolvida pela API: sem documento, ou com ele decifrado para quem edita. */
@@ -88,6 +122,9 @@ class CommitteeMember
             $value['document'] = $value['document'] ? Crypt::decryptString($value['document']) : null;
         } catch (DecryptException) {
             $value['document'] = null;
+        } catch (RuntimeException $e) {
+            report($e);
+            throw new DefenseRequestUnavailable('O servidor não está configurado para ler os CPF/Passaporte desta solicitação. Avise a secretaria do PGCOMP.');
         }
 
         return $value;

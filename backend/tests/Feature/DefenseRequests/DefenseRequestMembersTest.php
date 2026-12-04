@@ -188,10 +188,10 @@ class DefenseRequestMembersTest extends TestCase
         $this->assertDatabaseCount('external_members', 0);
     }
 
-    public function test_registry_validates_and_refuses_coordination_and_guests(): void
+    public function test_registry_validates_and_refuses_guests_and_non_admin_managers(): void
     {
         $this->postJson(self::MEMBERS, $this->external())->assertUnauthorized();
-        $this->actingAs($this->admin())->postJson(self::MEMBERS, $this->external())->assertForbidden();
+        $this->actingAs($this->person(UserType::MANAGER))->postJson(self::MEMBERS, $this->external())->assertForbidden();
         $me = $this->actingAs($this->advisor);
         foreach ([['email' => ''], ['email' => 'sem-arroba'], ['email' => 'a@b'], ['orcid' => '0000-0002-1825-0098'], ['affiliation' => ''], ['lattes' => null], ['lattes' => 'x'], ['lattes' => 'javascript:alert(1)'], ['name' => '']] as $bad) {
             $me->postJson(self::MEMBERS, $bad + $this->external())->assertStatus(422)->assertJsonPath('errors.0.field', array_key_first($bad));
@@ -366,7 +366,7 @@ class DefenseRequestMembersTest extends TestCase
         $answers = $this->actingAs($this->advisor)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.advisors.0.user_id', $this->advisor->id)->json('data.answers');
         $this->assertSame('T1', $answers['member_1']['name']);
         $this->assertNull($answers['member_4']);
-        $this->putJson(self::URL."/{$id}", ['type' => 'masters_defense', 'data' => $data])->assertOk()->assertJsonPath('data.answers.member_1.name', 'T1');
+        $this->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_defense', 'data' => $data])->assertOk()->assertJsonPath('data.answers.member_1.name', 'T1');
     }
 
     // ---- privacidade do documento ------------------------------------------------------
@@ -392,15 +392,16 @@ class DefenseRequestMembersTest extends TestCase
         foreach (['discente' => $student, 'orientador' => $this->advisor, 'outro docente' => $other, 'outro discente' => $otherStudent, 'admin' => $admin] as $who => $user) {
             $this->actingAs($user);
             $open["lista {$who}"] = $this->getJson(self::URL);
-            $open["busca {$who}"] = $this->getJson(self::URL.'/lookup/members?q=T2')->assertJsonCount(1, 'data');
+            $open["busca {$who}"] = $this->getJson(self::URL.'/lookup/members?q=T2')->assertJsonCount(in_array($who, ['discente', 'orientador'], true) ? 1 : 0, 'data'); // aguardando: só para quem a edita
             $open["busca pelo CPF {$who}"] = $this->getJson(self::URL.'/lookup/members?q='.urlencode(self::CPF))->assertJsonCount(0, 'data');
             $open["discentes {$who}"] = $this->getJson(self::URL.'/lookup/students');
             $open["formulários {$who}"] = $this->getJson('/api/portal/defense-request-forms');
         }
         $open['lista /admin'] = $this->actingAs($admin)->getJson('/api/admin/defense-requests')->assertOk();
 
-        // Ver para editar: orientador atual (aguardando) e admin. O resto não.
-        foreach ([$student, $other, $otherStudent, $this->coAdvisor] as $user) {
+        // Ver para editar: discente da defesa, orientador atual e admin. O resto não.
+        $this->actingAs($student)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.answers.member_2.document', self::CPF);
+        foreach ([$other, $otherStudent, $this->coAdvisor] as $user) {
             $open["ver {$user->id}"] = $this->actingAs($user)->getJson(self::URL."/{$id}")->assertForbidden();
             $open["ver admin {$user->id}"] = $this->getJson("/api/admin/defense-requests/{$id}")->assertForbidden();
         }
@@ -411,10 +412,14 @@ class DefenseRequestMembersTest extends TestCase
         $bad = $data;
         $bad['member_3']['email'] = 'x';
         $bad['member_2']['document'] = self::CPF.str_repeat('1', 60);
-        $open['erro'] = $this->actingAs($this->advisor)->putJson(self::URL."/{$id}", ['type' => 'masters_defense', 'data' => $bad])->assertStatus(422);
-        $open['revisar'] = $this->putJson(self::URL."/{$id}", ['type' => 'masters_defense', 'data' => $data])->assertOk();
-        // Enviada: quem não edita mais não vê.
-        $open['ver depois'] = $this->getJson(self::URL."/{$id}")->assertForbidden();
+        $open['erro'] = $this->actingAs($this->advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_defense', 'data' => $bad])->assertStatus(422);
+        $open['revisar'] = $this->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_defense', 'data' => $data])->assertOk();
+        // Enviada: os mesmos continuam editando (e vendo); os outros, não. Arquivada: só o admin.
+        foreach ([$student, $this->advisor] as $user) {
+            $this->actingAs($user)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.answers.member_2.document', self::CPF);
+        }
+        $open['ver depois'] = $this->actingAs($other)->getJson(self::URL."/{$id}")->assertForbidden();
+        $this->actingAs($this->advisor);
         $open['arquivar'] = $this->deleteJson(self::URL."/{$id}")->assertOk();
         $open['arquivadas'] = $this->getJson(self::URL.'?archived=1')->assertOk();
         $this->actingAs($admin)->getJson("/api/admin/defense-requests/{$id}")->assertOk()->assertJsonPath('data.answers.member_2.document', self::CPF);
@@ -460,13 +465,13 @@ class DefenseRequestMembersTest extends TestCase
         $shown = $this->getJson(self::URL."/{$v2->id}")->assertOk()->assertJsonPath('data.schema_version', 2)->json('data.answers');
         $this->assertSame($before, DB::table('defense_requests')->value('data'));
 
-        $this->putJson(self::URL."/{$v2->id}", ['type' => 'masters_defense', 'data' => $shown])->assertStatus(422)->assertJsonFragment(['field' => 'data.member_1.email']);
+        $this->putJson(self::URL."/{$v2->id}", ['version' => DefenseRequest::withTrashed()->find($v2->id)->version, 'type' => 'masters_defense', 'data' => $shown])->assertStatus(422)->assertJsonFragment(['field' => 'data.member_1.email']);
 
         // O wizard põe o orientador (antes implícito) como Titular 1 e pede os e-mails.
         $filled = fn (string $key) => ['email' => "{$key}@example.org"] + $shown[$key];
         $done = ['member_1' => $this->advisorMember(), 'member_2' => $filled('member_1'), 'member_3' => $filled('member_2'), 'member_4' => $filled('member_3'),
             'substitute_1' => $filled('substitute_1'), 'substitute_2' => $filled('substitute_2')] + $shown;
-        $this->putJson(self::URL."/{$v2->id}", ['type' => 'masters_defense', 'data' => $done])->assertOk()
+        $this->putJson(self::URL."/{$v2->id}", ['version' => DefenseRequest::withTrashed()->find($v2->id)->version, 'type' => 'masters_defense', 'data' => $done])->assertOk()
             ->assertJsonPath('data.schema_version', DefenseRequestForms::VERSION)->assertJsonPath('data.status', 'submitted')
             ->assertJsonPath('data.answers.member_2.lattes', 'https://orcid.org/'.self::ORCID);
     }

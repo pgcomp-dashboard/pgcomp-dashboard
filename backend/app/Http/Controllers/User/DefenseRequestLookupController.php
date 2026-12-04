@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Domain\DefenseRequests\CommitteeMember;
 use App\Domain\DefenseRequests\DefenseRequestForms;
+use App\Enums\DefenseRequestStatus;
 use App\Enums\UserType;
 use App\Http\Controllers\Controller;
 use App\Models\DefenseRequest;
@@ -44,6 +45,22 @@ class DefenseRequestLookupController extends Controller
         return response()->json(['data' => $students->map(fn (User $s) => $this->studentPayload($s, $me))]);
     }
 
+    /** Coordenação: qualquer discente ativo. */
+    public function allStudents(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $students = User::query()
+            ->where('type', UserType::STUDENT)
+            ->whereNull('defended_at')
+            ->with(['course', 'advisors', 'coadvisors'])
+            ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.addcslashes($q, '%_\\').'%'))
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
+
+        return response()->json(['data' => $students->map(fn (User $s) => $this->studentPayload($s, $request->user()))]);
+    }
+
     public function members(Request $request)
     {
         $q = trim((string) $request->query('q', ''));
@@ -69,7 +86,11 @@ class DefenseRequestLookupController extends Controller
 
         // Bancas anteriores ao cadastro: quem ainda não está nele.
         $seen = array_fill_keys($registered->flatMap(fn ($m) => CommitteeMember::identities($m))->all(), true);
+        // Só enviadas, ou as que a própria pessoa edita: rascunho de outra não é fonte.
+        $me = $request->user();
+        $mine = [$me->id, ...$me->advisedes()->pluck('users.id')];
         $previous = DefenseRequest::query()
+            ->where(fn ($query) => $query->where('status', DefenseRequestStatus::SUBMITTED)->orWhereIn('student_user_id', $mine))
             ->latest('id')
             ->limit(300)
             ->pluck('data')

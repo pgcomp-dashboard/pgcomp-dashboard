@@ -256,7 +256,7 @@ class DefenseRequestResolutionTest extends TestCase
             ->assertJsonPath('data.0.schema_version', 2)
             ->assertJsonPath('data.0.answers.confirm_aware', true);
 
-        $this->actingAs($this->advisor)->putJson(self::URL."/{$request->id}", ['type' => 'masters_defense', 'data' => $data])->assertOk()
+        $this->actingAs($this->advisor)->putJson(self::URL."/{$request->id}", ['version' => DefenseRequest::withTrashed()->find($request->id)->version, 'type' => 'masters_defense', 'data' => $data])->assertOk()
             ->assertJsonPath('data.schema_version', DefenseRequestForms::VERSION)
             ->assertJsonMissingPath('data.answers.confirm_aware');
     }

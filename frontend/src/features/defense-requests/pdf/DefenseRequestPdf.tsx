@@ -12,6 +12,7 @@ import {
   formatDate,
   groupBySection,
   isMember,
+  lastEditText,
   MemberValue,
   STATUS_LABEL,
 } from "@/features/defense-requests/types";
@@ -102,13 +103,22 @@ export function DefenseRequestPdf({
                 key: "Enviada à coordenação",
                 value: when(request.submitted_at),
               },
+              ...(lastEditText(request)
+                ? [{ key: "Alteração", value: lastEditText(request)! }]
+                : []),
             ]}
           />
           {groupBySection(form.fields).map(([section, fields]) => {
             const shown = fields.filter(
               (f) =>
-                f.required ||
-                !["", null, undefined, false].includes(answers[f.key] as never),
+                // Confirmação que não existia quando foi enviada não vira "Não".
+                !(
+                  request.submitted_at &&
+                  f.type === "confirm" &&
+                  !(f.key in answers)
+                ) &&
+                (f.required ||
+                !["", null, undefined, false].includes(answers[f.key] as never)),
             );
             if (shown.length === 0) return null;
             return (
@@ -123,7 +133,7 @@ export function DefenseRequestPdf({
                     noWrap
                     items={[
                       {
-                        key: f.label,
+                        key: request.confirmation_labels[f.key] ?? f.label,
                         value: answerValue(f, answers),
                         valueStyle:
                           f.type === "textarea"

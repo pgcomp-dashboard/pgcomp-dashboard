@@ -10,7 +10,8 @@ use Illuminate\Http\Request;
 
 /**
  * A coordenação acompanha todas as solicitações de banca e pode arquivar, restaurar
- * e apagar de vez (DefenseRequestPolicy). ?archived=1 lista as arquivadas.
+ * e apagar de vez (DefenseRequestPolicy). Cadastrar, alterar e enviar usam o mesmo controller
+ * do portal (User\DefenseRequestController). ?archived=1 lista as arquivadas.
  */
 class DefenseRequestController extends Controller
 {
@@ -19,7 +20,7 @@ class DefenseRequestController extends Controller
     public function index(Request $request)
     {
         return DefenseRequestResource::collection(
-            DefenseRequest::with(['user', 'advisor', 'archivedBy', 'student.advisors'])
+            DefenseRequest::with(['user', 'advisor', 'archivedBy', 'updatedBy', 'sentBy', 'student.advisors'])
                 ->when($request->boolean('archived'), fn ($q) => $q->onlyTrashed())
                 ->orderByDesc('id')
                 ->get()
@@ -51,6 +52,6 @@ class DefenseRequestController extends Controller
 
     private function loaded(DefenseRequest $request): DefenseRequest
     {
-        return $request->load(['user', 'advisor', 'archivedBy', 'student.advisors']);
+        return $request->load(['user', 'advisor', 'archivedBy', 'updatedBy', 'sentBy', 'student.advisors']);
     }
 }

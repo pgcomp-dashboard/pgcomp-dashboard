@@ -125,6 +125,7 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::get('defense-requests/lookup/members', [DefenseRequestLookupController::class, 'members']);
         Route::post('defense-requests/external-members', [ExternalMemberController::class, 'store']);
         Route::apiResource('defense-requests', UserDefenseRequestController::class)->only(['index', 'show', 'store', 'update', 'destroy']);
+        Route::post('defense-requests/{defense_request}/notify-list', [UserDefenseRequestController::class, 'notifyList']);
         Route::post('defense-requests/{defense_request}/restore', [UserDefenseRequestController::class, 'restore'])->withTrashed();
         Route::delete('defense-requests/{defense_request}/permanent', [UserDefenseRequestController::class, 'forceDestroy'])->withTrashed();
         Route::get('award-categories', [UserAwardController::class, 'categories']);
@@ -170,6 +171,10 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         // Prêmios
         Route::apiResource('award-categories', AwardCategoryController::class)->except(['show']);
         Route::get('defense-requests', [DefenseRequestController::class, 'index']);
+        Route::get('defense-requests/lookup/students', [DefenseRequestLookupController::class, 'allStudents']);
+        Route::post('defense-requests', [UserDefenseRequestController::class, 'store']);
+        Route::put('defense-requests/{defense_request}', [UserDefenseRequestController::class, 'update']);
+        Route::post('defense-requests/{defense_request}/notify-list', [UserDefenseRequestController::class, 'notifyList']);
         Route::get('defense-requests/{defense_request}', [DefenseRequestController::class, 'show'])->withTrashed();
         Route::delete('defense-requests/{defense_request}', [DefenseRequestController::class, 'destroy']);
         Route::post('defense-requests/{defense_request}/restore', [DefenseRequestController::class, 'restore'])->withTrashed();

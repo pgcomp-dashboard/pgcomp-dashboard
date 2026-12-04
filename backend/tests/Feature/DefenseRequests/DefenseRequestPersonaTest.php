@@ -117,7 +117,7 @@ class DefenseRequestPersonaTest extends TestCase
             $mine = collect($this->actingAs($advisor)->getJson(self::URL)->json('data'))->firstWhere('id', $id);
             $this->assertTrue($mine['can_review'], $type);
 
-            $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['type' => $type, 'data' => $this->answers($type)])
+            $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => $type, 'data' => $this->answers($type)])
                 ->assertOk()->assertJsonPath('data.status', DefenseRequestStatus::SUBMITTED->value);
 
             $this->assertContains($id, collect($this->actingAs($admin)->getJson('/api/admin/defense-requests')->json('data'))->pluck('id'));
@@ -141,7 +141,7 @@ class DefenseRequestPersonaTest extends TestCase
         // O discente acompanha a dele, mas não revisa.
         $this->actingAs($student)->getJson(self::URL)->assertOk()
             ->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.can_review', false);
-        $this->actingAs($student)->putJson(self::URL."/{$id}", ['type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
+        $this->actingAs($student)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
             ->assertForbidden();
     }
 
@@ -217,7 +217,7 @@ class DefenseRequestPersonaTest extends TestCase
 
         // Outro docente não revisa a solicitação do orientando de Ana.
         $id = DefenseRequest::where('student_user_id', $bruno->id)->value('id');
-        $this->actingAs($carlos)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers('masters_qualification')])->assertForbidden();
+        $this->actingAs($carlos)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers('masters_qualification')])->assertForbidden();
 
         // Coordenação vê tudo; docente e discente não entram no /admin.
         $this->actingAs($this->coordination())->getJson('/api/admin/defense-requests')->assertOk()->assertJsonCount(2, 'data');
@@ -308,13 +308,17 @@ class DefenseRequestPersonaTest extends TestCase
         );
     }
 
-    /** A coordenação (manager) só lê; não abre solicitação como se fosse orientadora. */
-    public function test_rule_coordination_cannot_create_as_advisor(): void
+    /** A coordenação (is_admin) cadastra para qualquer discente, em nome do orientador do cadastro; manager sem is_admin, não. */
+    public function test_rule_coordination_creates_on_behalf_of_the_registered_advisor(): void
     {
-        $bruno = $this->student($this->professor());
-        $this->actingAs($this->coordination())->postJson(self::URL, [
+        $advisor = $this->professor();
+        $bruno = $this->student($advisor);
+        $this->actingAs(User::factory()->create(['is_approved' => true, 'type' => UserType::MANAGER]))->postJson(self::URL, [
             'type' => 'masters_qualification', 'student_user_id' => $bruno->id, 'data' => $this->answers('masters_qualification'),
         ])->assertForbidden();
+        $this->actingAs($this->coordination())->postJson(self::URL, [
+            'type' => 'masters_qualification', 'student_user_id' => $bruno->id, 'data' => $this->answers('masters_qualification'),
+        ])->assertCreated()->assertJsonPath('data.advisor.id', $advisor->id)->assertJsonPath('data.answers.advisor', $advisor->name);
     }
 
     /** Nome do discente e do orientador vêm do cadastro, não do texto enviado. */
@@ -346,7 +350,7 @@ class DefenseRequestPersonaTest extends TestCase
 
         // Nem o orientador troca o tipo na revisão para outro nível.
         $id = $this->actingAs($bruno)->postJson(self::URL, ['type' => 'masters_defense', 'data' => $this->answers('masters_defense', false)])->json('data.id');
-        $this->actingAs($ana)->putJson(self::URL."/{$id}", ['type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
+        $this->actingAs($ana)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
             ->assertStatus(422);
     }
 

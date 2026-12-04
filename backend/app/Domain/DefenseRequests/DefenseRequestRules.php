@@ -16,19 +16,29 @@ use Illuminate\Validation\ValidationException;
  */
 class DefenseRequestRules
 {
-    /** Discente com orientador; docente só para o próprio orientando. Não vale na revisão. */
-    public static function opening(User $actor, User $student): array
+    /** Discente só para si; docente só para o próprio orientando; coordenação para qualquer um. */
+    public static function access(User $actor, User $student): array
     {
-        if ($actor->type === UserType::STUDENT) {
-            return $student->advisors()->exists() ? [] : [[
-                'student_user_id',
-                'Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular antes de abrir a solicitação.',
-            ]];
+        if ($actor->id === $student->id || $actor->is_admin || $student->advisors()->whereKey($actor->id)->exists()) {
+            return [];
         }
 
-        return $student->advisors()->whereKey($actor->id)->exists() ? [] : [[
+        return [['student_user_id', 'Você só pode abrir solicitação para os seus orientandos.']];
+    }
+
+    /** Para sair do rascunho: o acesso e um orientador no cadastro. Não vale na revisão. */
+    public static function opening(User $actor, User $student): array
+    {
+        return self::access($actor, $student) ?: self::hasAdvisor($actor, $student);
+    }
+
+    public static function hasAdvisor(User $actor, User $student): array
+    {
+        return $student->advisors()->exists() ? [] : [[
             'student_user_id',
-            'Você só pode abrir solicitação para os seus orientandos.',
+            $actor->id === $student->id
+                ? 'Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular antes de abrir a solicitação.'
+                : "{$student->name} está sem orientador vinculado. Vincule um orientador antes de enviar a solicitação.",
         ]];
     }
 
@@ -180,19 +190,29 @@ class DefenseRequestRules
         return self::opening($actor, $student) ?: self::content($student, $type, $data);
     }
 
-    /** Revisão pelo orientador: nível e banca (o acesso é da policy). */
-    public static function forReview(User $student, string $type, array $data): array
+    /** Rascunho: acesso e nível; o conteúdo só é conferido ao enviar. */
+    public static function forDraft(User $actor, User $student, string $type): array
     {
-        return self::content($student, $type, $data);
+        return self::access($actor, $student) ?: self::level($student, $type);
     }
 
-    private static function content(User $student, string $type, array $data): array
+    /**
+     * Enviar ou alterar uma já gravada: nível e banca (o acesso é da policy).
+     *
+     * @param  string|null  $keptDate  data já enviada: mantida igual, vale mesmo que já tenha passado
+     */
+    public static function forReview(User $student, string $type, array $data, ?string $keptDate = null): array
+    {
+        return self::content($student, $type, $data, $keptDate);
+    }
+
+    private static function content(User $student, string $type, array $data, ?string $keptDate = null): array
     {
         return [
             ...self::level($student, $type),
             ...self::committee($student, $type, $data),
             ...self::composition($student, $type, $data),
-            ...self::schedule($data),
+            ...($keptDate !== null && ($data['date'] ?? null) === $keptDate ? [] : self::schedule($data)),
         ];
     }
 
