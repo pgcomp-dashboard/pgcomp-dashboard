@@ -36,6 +36,8 @@ class CreateNewUser implements CreatesNewUsers
             ],
             'password' => $this->passwordRules(),
             'type' => ['required', Rule::in([UserType::PROFESSOR->value])],
+            'is_external' => ['sometimes', 'boolean'],
+            'orcid' => ['sometimes', 'nullable', 'string', 'max:255'],
         ], [
             'type.in' => 'Atualmente, apenas docentes podem se cadastrar no sistema.',
         ])->validate();
@@ -45,6 +47,8 @@ class CreateNewUser implements CreatesNewUsers
             'email' => strtolower(trim($input['email'])),
             'password' => Hash::make($input['password']),
             'type' => UserType::PROFESSOR,
+            'is_external' => $input['is_external'] ?? false,
+            'orcid' => $input['orcid'] ?? null,
         ]);
 
         // Professors always start as unapproved

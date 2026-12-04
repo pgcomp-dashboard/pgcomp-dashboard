@@ -14,9 +14,16 @@ export interface User {
   role: string;
   is_approved: boolean;
   type?: string;
+  is_external?: boolean;
   email?: string | null;
   secondary_email?: string | null;
   productions_count?: number;
+  enrollment_year?: number | null;
+  enrollment_semester?: 1 | 2 | null;
+  ano_ingresso?: number | null;
+  ano_limite?: number | null;
+  status_prazo?: 'CONCLUIDO' | 'ATRASADO' | 'ANO_LIMITE' | 'NO_PRAZO' | 'INDEFINIDO' | null;
+  is_atrasado?: boolean;
 }
 
 export interface AuthContextType {

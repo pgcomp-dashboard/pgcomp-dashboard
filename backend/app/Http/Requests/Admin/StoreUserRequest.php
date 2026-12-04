@@ -29,6 +29,7 @@ class StoreUserRequest extends FormRequest
             'email' => ['required', 'string', 'email:rfc', 'max:255', new UniqueUserEmail()],
             'password' => 'required|string|min:8',
             'orcid' => 'nullable|string|max:255',
+            'is_external' => 'sometimes|boolean',
         ];
     }
 }

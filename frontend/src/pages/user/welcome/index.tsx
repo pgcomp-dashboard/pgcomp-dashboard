@@ -1,7 +1,7 @@
 import UploadXMLForm from '@/features/productions/components/UploadXMLForm';
 import useAuth from '@/hooks/auth';
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { configurationService } from '@/services/modules/configuration.service';
 import { AlertTriangle, Clock, CalendarDays, CalendarIcon, Flag, RefreshCcw } from 'lucide-react';
@@ -9,6 +9,12 @@ import { AlertTriangle, Clock, CalendarDays, CalendarIcon, Flag, RefreshCcw } fr
 export default function WelcomePage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const student = auth?.user?.type === 'student' ? auth.user : null;
+  const hasNoEnrollmentYear = student !== null
+    && (student.enrollment_year === null || student.enrollment_year === undefined);
+  const isLate = student !== null
+    && !hasNoEnrollmentYear
+    && student.is_atrasado === true;
 
   const { data: configurations } = useQuery({
     queryKey: ["configurations"],
@@ -42,7 +48,12 @@ export default function WelcomePage() {
   );
 
   useEffect(() => {
-    if (auth?.isAuthenticated && !auth?.isAdmin && (auth?.user?.productions_count ?? 0) > 0) {
+    if (
+      auth?.isAuthenticated
+      && !auth?.isAdmin
+      && auth?.user?.type !== 'student'
+      && (auth?.user?.productions_count ?? 0) > 0
+    ) {
       navigate('/portal/productions');
     }
   }, [auth, navigate]);
@@ -62,6 +73,40 @@ export default function WelcomePage() {
             <p className="text-amber-800">
               Estamos realizando manutenção no sistema. O portal estará disponível em breve. Agradecemos a compreensão.
             </p>
+          </div>
+        </div>
+      )}
+
+      {(hasNoEnrollmentYear || isLate) && (
+        <div
+          role="alert"
+          className="flex items-start gap-4 rounded-xl border-2 border-amber-200 bg-amber-50 p-5 text-amber-950 shadow-sm"
+        >
+          <AlertTriangle className="mt-1 h-6 w-6 shrink-0 text-amber-600" />
+          <div className="space-y-2">
+            <h2 className="text-lg font-semibold">
+              {hasNoEnrollmentYear
+                ? 'Cadastre seu ano de ingresso'
+                : 'Atenção ao prazo de defesa'}
+            </h2>
+            <p>
+              {hasNoEnrollmentYear ? (
+                <>
+                  Seu ano de ingresso não está cadastrado. Atualize essa informação no{' '}
+                  <Link to="/portal/profile" className="font-semibold underline">
+                    seu perfil
+                  </Link>
+                  .
+                </>
+              ) : (
+                `Seu prazo de defesa venceu no ano ${student?.ano_limite}.`
+              )}
+            </p>
+            {isLate && (
+              <p className="text-sm">
+                Caso já tenha defendido, ignore este aviso; os dados serão atualizados em breve.
+              </p>
+            )}
           </div>
         </div>
       )}

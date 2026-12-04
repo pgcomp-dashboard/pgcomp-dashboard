@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\StudentDefenseStatus;
 use App\Enums\UserCategory;
 use App\Enums\UserRelationType;
 use App\Enums\UserType;
@@ -59,6 +60,10 @@ use Laravel\Sanctum\PersonalAccessToken;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $defended_at
+ * @property-read int|null $ano_ingresso
+ * @property-read int|null $ano_limite
+ * @property-read StudentDefenseStatus|null $status_prazo
+ * @property-read bool $is_atrasado
  * @property string|null $lattes_id
  * @property string|null $lattes_updated_at
  * @property string|null $admin_status
@@ -116,6 +121,9 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
 
     protected $fillable = [
         'registration',
+        'is_external',
+        'enrollment_year',
+        'enrollment_semester',
         'siape',
         'name',
         'type',
@@ -148,20 +156,34 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'type' => UserType::class,
         'siape' => 'int',
         'course_id' => 'int',
+        'enrollment_year' => 'int',
+        'enrollment_semester' => 'int',
         'pq' => 'boolean',
         'is_approved' => 'boolean',
         'is_senior' => 'boolean',
+        'is_external' => 'boolean',
         'lattes_xml_uploaded_at' => 'datetime',
     ];
 
     protected $attributes = [
         'is_admin' => false,
         'is_protected' => true,
+        'is_external' => false,
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            if ($user->type === UserType::STUDENT && $user->enrollment_year === null) {
+                $user->enrollment_year = self::extractEnrollmentYear($user->registration);
+            }
+        });
+    }
 
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
+    public const ESTIMATED_DEFENSE_DATE = '2024-12-31';
 
     /**
      * Establishes a relationship of belongsToMany with the production model
@@ -296,6 +318,100 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
     public function secondaryEmail(): HasOne
     {
         return $this->hasOne(UserEmail::class, 'user_id');
+    }
+
+    public static function extractEnrollmentYear(int|string|null $registration): ?int
+    {
+        $registration = preg_replace('/\s+/', '', trim((string) $registration)) ?? '';
+
+        if (preg_match('/\A\d{10}\z/', $registration) === 1) {
+            $year = (int) substr($registration, 0, 4);
+        } elseif (preg_match('/\A2\d{8}\z/', $registration) === 1) {
+            $year = (int) ('20'.substr($registration, 1, 2));
+        } else {
+            return null;
+        }
+
+        return $year >= 1900 ? $year : null;
+    }
+
+    public static function defenseDurationYearsForCourse(?string $courseName): ?int
+    {
+        return match ($courseName) {
+            'Mestrado' => 2,
+            'Doutorado' => 4,
+            default => null,
+        };
+    }
+
+    public function getAnoIngressoAttribute(): ?int
+    {
+        return $this->type === UserType::STUDENT
+            ? $this->enrollment_year
+            : null;
+    }
+
+    public function getAnoLimiteAttribute(): ?int
+    {
+        $durationYears = $this->defenseDurationYears();
+
+        return $this->ano_ingresso !== null && $durationYears !== null
+            ? $this->ano_ingresso + $durationYears
+            : null;
+    }
+
+    public function getStatusPrazoAttribute(): ?StudentDefenseStatus
+    {
+        if ($this->type !== UserType::STUDENT) {
+            return null;
+        }
+
+        if ($this->hasRecordedDefense()) {
+            return StudentDefenseStatus::CONCLUIDO;
+        }
+
+        if ($this->ano_ingresso === null || $this->ano_limite === null) {
+            return StudentDefenseStatus::INDEFINIDO;
+        }
+
+        $currentYear = Carbon::now()->year;
+
+        return match (true) {
+            $currentYear > $this->ano_limite => StudentDefenseStatus::ATRASADO,
+            $currentYear === $this->ano_limite => StudentDefenseStatus::ANO_LIMITE,
+            default => StudentDefenseStatus::NO_PRAZO,
+        };
+    }
+
+    public function getIsAtrasadoAttribute(): bool
+    {
+        return $this->status_prazo === StudentDefenseStatus::ATRASADO;
+    }
+
+    private function defenseDurationYears(): ?int
+    {
+        if ($this->type !== UserType::STUDENT) {
+            return null;
+        }
+
+        return self::defenseDurationYearsForCourse($this->course?->name);
+    }
+
+    private function hasRecordedDefense(): bool
+    {
+        $hasDefense = $this->defended_at !== null
+            && $this->defended_at !== self::ESTIMATED_DEFENSE_DATE;
+
+        if ($this->relationLoaded('defenses')) {
+            return $hasDefense || $this->defenses->contains(
+                fn (Defense $defense) => $defense->defended_at !== null
+                    && $defense->defended_at->toDateString() !== self::ESTIMATED_DEFENSE_DATE,
+            );
+        }
+
+        return $hasDefense || $this->defenses()
+            ->whereDate('defended_at', '!=', self::ESTIMATED_DEFENSE_DATE)
+            ->exists();
     }
 
     public function defenses(): HasMany

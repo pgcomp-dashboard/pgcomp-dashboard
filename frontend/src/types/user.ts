@@ -2,6 +2,7 @@ export type UserBase = {
   id: number;
   name: string;
   is_approved: boolean;
+  is_external?: boolean;
   secondary_email?: string | null;
 };
 
@@ -25,6 +26,12 @@ export type Student = UserBase & {
   type: "student";
   email?: string;
   registration: number;
+  enrollment_year?: number | null;
+  enrollment_semester?: 1 | 2 | null;
+  ano_ingresso?: number | null;
+  ano_limite?: number | null;
+  status_prazo?: 'CONCLUIDO' | 'ATRASADO' | 'ANO_LIMITE' | 'NO_PRAZO' | 'INDEFINIDO' | null;
+  is_atrasado?: boolean;
   area_id: number;
   course_id: number;
   lattes_url?: string;

@@ -104,6 +104,12 @@ export const dashboardService = {
     );
   },
 
+  async studentDefenseStatuses() {
+    return apiClient.get<{ status: string; count: number }[]>(
+      '/api/admin/dashboard/student-defense-statuses',
+    );
+  },
+
   async professors() {
     const response = await apiClient.get<{
       data: { id: number; name: string }[];

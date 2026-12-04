@@ -5,9 +5,12 @@ export const userConfigFormSchema = z.object({
   email: z.string().email('Email inválido'),
   secondary_email: z.string().optional().nullable(),
   registration: z.string().optional().nullable(),
+  enrollment_year: z.number().int().min(1900).max(2100).nullable().optional(),
+  enrollment_semester: z.union([ z.literal(1), z.literal(2) ]).nullable().optional(),
   siape: z.coerce.number().optional().nullable(),
   lattes_url: z.string().optional().nullable(),
   pq: z.boolean().optional(),
+  is_external: z.boolean(),
   orcid: z.string().optional().nullable(),
 });
 

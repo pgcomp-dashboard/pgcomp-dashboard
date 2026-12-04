@@ -86,7 +86,14 @@ class UpdateSelfRequest extends FormRequest
             'course_id' => $courseIdRules,
             'lattes_url' => 'nullable|string|max:255',
             'pq' => 'boolean|nullable',
+            'is_external' => ['sometimes', 'boolean'],
             'orcid' => 'nullable|string|max:255',
+            'enrollment_year' => $isStudent
+                ? ['sometimes', 'nullable', 'integer', 'between:1900,2100']
+                : ['prohibited'],
+            'enrollment_semester' => $isStudent
+                ? ['sometimes', 'nullable', 'integer', Rule::in([1, 2])]
+                : ['prohibited'],
         ];
     }
 }

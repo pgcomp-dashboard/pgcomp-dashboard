@@ -40,6 +40,7 @@ class UpdateProfessorRequest extends FormRequest
             'is_admin' => 'sometimes|boolean',
             'pq' => 'sometimes|boolean|nullable',
             'is_senior' => 'sometimes|boolean|nullable',
+            'is_external' => 'sometimes|boolean',
         ];
     }
 }

@@ -28,6 +28,7 @@ class StudentRankingService
             ->select([
                 'users.id as user_id',
                 'users.name',
+                'users.enrollment_year',
                 'users.lattes_xml_uploaded_at',
                 'courses.name as course_name',
                 'areas.area as area_name',
@@ -99,6 +100,7 @@ class StudentRankingService
             ->groupBy(
                 'users.id',
                 'users.name',
+                'users.enrollment_year',
                 'users.lattes_xml_uploaded_at',
                 'courses.name',
                 'areas.area'

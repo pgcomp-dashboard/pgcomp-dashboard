@@ -69,6 +69,8 @@ export default function StudentSetPasswordPage() {
   const email = urlParams.get("email");
   const secondaryEmail = urlParams.get("secondary_email");
   const registration = urlParams.get("registration");
+  const isExternal = urlParams.get("is_external");
+  const orcid = urlParams.get("orcid");
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!token || !email || !secondaryEmail || !registration) {
@@ -84,6 +86,8 @@ export default function StudentSetPasswordPage() {
         registration,
         password: values.password,
         password_confirmation: values.confirmPassword,
+        ...(isExternal === null ? {} : { is_external: isExternal === "1" }),
+        ...(orcid === null ? {} : { orcid }),
       });
       auth?.login(response.token, response);
 

@@ -88,6 +88,8 @@ export type StudentRanking = {
   position: number;
   lattes_xml_uploaded_at: string | null;
   course_name: string | null;
+  ano_ingresso: number | null;
+  ano_limite: number | null;
   area_name: string | null;
   productions_count: number;
   a1_a4_count: number;

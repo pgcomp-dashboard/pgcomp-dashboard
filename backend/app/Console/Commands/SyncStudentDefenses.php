@@ -136,7 +136,7 @@ class SyncStudentDefenses extends Command
                 $student->defended_at = $defenseDate;
             } else {
                 // Não está ativo e não tem defesa registrada — marca com data estimada
-                $student->defended_at = '2024-12-31';
+                $student->defended_at = User::ESTIMATED_DEFENSE_DATE;
             }
 
             $student->save();
