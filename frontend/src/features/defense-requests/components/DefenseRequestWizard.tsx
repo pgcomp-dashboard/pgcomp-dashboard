@@ -8,7 +8,9 @@ import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice"
 import { DefenseTypeCards } from "@/features/defense-requests/components/DefenseTypeCards";
 import { MemberSlot } from "@/features/defense-requests/components/MemberSlot";
 import { StudentPicker } from "@/features/defense-requests/components/StudentPicker";
+import { identities, isOneOf, memberProblems, normalizeName } from "@/features/defense-requests/member";
 import {
+  ADVISOR_SLOT_VERSION,
   compositionSummary,
   DefenseAnswers,
   DefenseForm,
@@ -19,6 +21,7 @@ import {
   isExternalMember,
   isMember,
   LEVEL_LABEL,
+  MemberOption,
   MemberValue,
   MIN_DAYS_AHEAD,
   PersonRef,
@@ -80,8 +83,6 @@ const STEPS = [
   { id: "review", title: "Revisão e envio", section: SECTION.confirmations },
 ] as const;
 
-const LATTES = /^https?:\/\/\S+$/i;
-
 /**
  * Wizard da solicitação de banca. Cada etapa mostra só um grupo de campos; o que
  * o portal já sabe (discente, nível pelo curso, orientador, coorientador, afiliação
@@ -125,8 +126,20 @@ export function DefenseRequestWizard({
   const [level, setLevel] = useState<DefenseLevel | null>(restored ? restored.level : (reviewForm?.level ?? self?.level ?? initial?.level ?? null));
   const [stage, setStage] = useState<DefenseStage | null>(restored ? restored.stage : (reviewForm?.stage ?? initial?.stage ?? null));
   const [answers, setAnswers] = useState<DefenseAnswers>(() =>
-    restored ? restored.answers : reviewing ? { ...reviewing.answers } : initialAnswers(persona, me, self),
+    restored ? restored.answers : reviewing ? reviewAnswers(reviewing, me) : initialAnswers(persona, me, self),
   );
+  // Sugerido uma vez: se a pessoa tirar o orientador da banca, ele não volta sozinho.
+  const [advisorSuggested, setAdvisorSuggested] = useState(
+    restored ? (restored.advisorSuggested ?? !!restored.student) : !!reviewing || persona === "student",
+  );
+  // Como entram numa vaga. Do cadastro atual quando dá (o rascunho pode ser antigo).
+  const people = useMemo(() => {
+    const source = reviewing ?? (persona === "student" ? self : student);
+    return {
+      advisors: source?.advisors ?? (persona === "advisor" ? [asMember(me)] : self?.advisor ? [asMember(self.advisor)] : []),
+      coAdvisors: source?.co_advisors ?? [],
+    };
+  }, [reviewing, persona, self, student, me]);
   const [step, setStep] = useState(restored ? restored.step : reviewing ? STEPS.length - 1 : 0);
   const [reached, setReached] = useState(restored ? restored.step : reviewing ? STEPS.length - 1 : 0);
   const [localErrors, setErrors] = useState<Record<string, string>>({});
@@ -162,8 +175,8 @@ export function DefenseRequestWizard({
   };
 
   useEffect(() => {
-    if (dirty.current) saveDraft(me.id, reviewing?.id, { level, stage, student, answers, step, openOptional });
-  }, [me.id, reviewing?.id, level, stage, student, answers, step, openOptional]);
+    if (dirty.current) saveDraft(me.id, reviewing?.id, { level, stage, student, answers, step, openOptional, advisorSuggested });
+  }, [me.id, reviewing?.id, level, stage, student, answers, step, openOptional, advisorSuggested]);
 
   // Mesmo discente + mesmo tipo já em andamento: a API recusa, então avisa já na escolha.
   const duplicate = useMemo(
@@ -203,7 +216,9 @@ export function DefenseRequestWizard({
       student_name: s.name,
       advisor: persona === "advisor" ? me.name : (s.advisor?.name ?? ""),
       co_advisor: s.co_advisor?.name ?? "",
+      ...(advisorSuggested || isMember(prev.member_1) ? {} : suggestedAdvisor(s.advisors?.find((a) => a.user_id === me.id))),
     }));
+    setAdvisorSuggested(true);
     setErrors({});
   };
 
@@ -225,8 +240,8 @@ export function DefenseRequestWizard({
         if (message) next[field.key] = message;
       }
       if (stepDef.id === "committee") {
-        Object.assign(next, committeeConflicts(fieldsOf(SECTION.committee), answers, next));
-        const problems = form ? compositionProblems(form, answers) : [];
+        Object.assign(next, committeeConflicts(fieldsOf(SECTION.committee), answers, people, next));
+        const problems = form ? compositionProblems(form, answers, people.advisors) : [];
         if (problems.length) next.committee = problems.join(" ");
       }
       if (stepDef.id === "schedule" && !next.date && typeof answers.date === "string" && daysFromToday(answers.date) < 0) {
@@ -506,6 +521,7 @@ export function DefenseRequestWizard({
             form={form}
             fields={fieldsOf(SECTION.committee)}
             answers={answers}
+            people={people}
             errors={errors}
             openOptional={openOptional}
             setOpenOptional={setOpenOptional}
@@ -595,11 +611,39 @@ export function DefenseRequestWizard({
   );
 }
 
+/** Pessoas do cadastro com regra própria na banca. */
+interface AdvisingPeople {
+  advisors: MemberValue[];
+  coAdvisors: MemberValue[];
+}
+
+const asMember = ({ id, name }: PersonRef): MemberValue => ({ user_id: id || null, name, affiliation: "PGCOMP/UFBA", lattes: null });
+
+const suggestedAdvisor = (advisor: MemberValue | undefined): DefenseAnswers => (advisor ? { member_1: advisor } : {});
+
 function initialAnswers(persona: DefensePersona, me: PersonRef, self?: StudentOption | null): DefenseAnswers {
   if (persona === "student" && self) {
-    return { student_name: self.name, advisor: self.advisor?.name ?? "", co_advisor: self.co_advisor?.name ?? "" };
+    return {
+      student_name: self.name,
+      advisor: self.advisor?.name ?? "",
+      co_advisor: self.co_advisor?.name ?? "",
+      ...suggestedAdvisor(self.advisors?.[0]),
+    };
   }
   return { advisor: me.name };
+}
+
+/**
+ * Respostas de quem revisa. Antes da v4 o orientador presidia sem ocupar vaga: ele entra como
+ * Titular 1 e os indicados descem uma posição (eram no máximo 5; agora são 6 vagas).
+ */
+function reviewAnswers(reviewing: DefenseRequest, me: PersonRef): DefenseAnswers {
+  const answers = { ...reviewing.answers };
+  const advisor = reviewing.advisors?.find((a) => a.user_id === me.id);
+  if (reviewing.schema_version >= ADVISOR_SLOT_VERSION || !advisor || isMember(answers.member_6)) return answers;
+  for (let i = 6; i > 1; i--) answers[`member_${i}`] = answers[`member_${i - 1}`] ?? null;
+  answers.member_1 = advisor;
+  return answers;
 }
 
 function fieldError(field: DefenseFormField, value: DefenseAnswers[string] | undefined, optionalOpen: boolean): string | null {
@@ -607,31 +651,46 @@ function fieldError(field: DefenseFormField, value: DefenseAnswers[string] | und
   if (field.type === "member") {
     const member = isMember(value) && value.name.trim() ? (value as MemberValue) : null;
     if (!member) return field.required ? "Escolha um membro." : optionalOpen ? "Escolha um membro ou remova a vaga." : null;
-    if (!member.affiliation.trim()) return "Informe a afiliação.";
-    if (field.lattes_required && !member.lattes) return "Informe o link do Lattes (ou ORCID/perfil institucional, para estrangeiros).";
-    if (member.lattes && !LATTES.test(member.lattes)) return "O Lattes/ORCID deve ser um link (http://…).";
-    return null;
+    return Object.values(memberProblems(field, member)).join(" ") || null;
   }
   const text = typeof value === "string" ? value.trim() : "";
   return field.required && !text ? "Campo obrigatório" : null;
 }
 
-/** Mesma pessoa em duas vagas, ou orientador/coorientador como membro (a API confere igual). */
-function committeeConflicts(fields: DefenseFormField[], answers: DefenseAnswers, current: Record<string, string>): Record<string, string> {
-  const norm = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
-  const advisors = [answers.advisor, answers.co_advisor].filter((n): n is string => typeof n === "string" && !!n.trim()).map(norm);
+/** Mesma pessoa em duas vagas, coorientador, ou orientador fora de titular (mesmas regras de DefenseRequestRules::committee). */
+function committeeConflicts(
+  fields: DefenseFormField[],
+  answers: DefenseAnswers,
+  { advisors, coAdvisors }: AdvisingPeople,
+  current: Record<string, string>,
+): Record<string, string> {
   const seen = new Map<string, string>();
   const errors: Record<string, string> = {};
+  let advisorSlot: string | null = null;
   for (const field of fields) {
     const value = answers[field.key];
     if (current[field.key] || !isMember(value) || !value.name.trim()) continue;
-    const name = norm(value.name);
-    if (advisors.includes(name)) errors[field.key] = "Orientador e coorientador já participam; escolha outra pessoa.";
-    else if (seen.has(name)) errors[field.key] = `Esta pessoa já está em ${seen.get(name)}.`;
-    else seen.set(name, field.label);
+    const marks = identities(value);
+    const other = marks.map((m) => seen.get(m)).find(Boolean);
+    if (isCoAdvisor(value, answers, coAdvisors)) errors[field.key] = "O coorientador já participa; escolha outra pessoa.";
+    else if (other) errors[field.key] = `Esta pessoa já está em ${other}.`;
+    else if (isOneOf(value, advisors)) {
+      if (field.substitute) errors[field.key] = "O orientador só pode ocupar vaga de titular.";
+      else if (advisorSlot) errors[field.key] = `Já há orientador na banca (${advisorSlot}).`;
+      else {
+        advisorSlot = field.label;
+        marks.push(...advisors.filter((a) => isOneOf(value, [a])).flatMap(identities));
+      }
+    }
+    if (!errors[field.key]) marks.forEach((m) => seen.set(m, field.label));
   }
   return errors;
 }
+
+/** Coorientador do cadastro ou o nome informado na etapa 1. */
+const isCoAdvisor = (member: MemberValue, answers: DefenseAnswers, coAdvisors: MemberValue[]) =>
+  isOneOf(member, coAdvisors) ||
+  (typeof answers.co_advisor === "string" && !!answers.co_advisor.trim() && normalizeName(answers.co_advisor) === normalizeName(member.name));
 
 // ---- partes da tela ---------------------------------------------------------
 
@@ -705,43 +764,51 @@ function TextField({ field, value, onChange, error }: { field: DefenseFormField;
   );
 }
 
-/** Contagem da banca indicada (titulares, suplentes, externos), para comparar com a resolução. */
-function compositionCount(form: DefenseForm, answers: DefenseAnswers) {
-  const filled = form.fields.filter((f) => f.type === "member" && isMember(answers[f.key]) && (answers[f.key] as MemberValue).name.trim());
-  const titulares = filled.filter((f) => !f.substitute).map((f) => answers[f.key] as MemberValue);
+/** Contagem da banca, para comparar com a resolução. O orientador é titular, mas não é indicado. */
+function compositionCount(form: DefenseForm, answers: DefenseAnswers, advisors: MemberValue[]) {
+  const filled = form.fields
+    .filter((f) => f.type === "member" && isMember(answers[f.key]) && (answers[f.key] as MemberValue).name.trim())
+    .map((f) => ({ substitute: !!f.substitute, member: answers[f.key] as MemberValue, advisor: isOneOf(answers[f.key] as MemberValue, advisors) }));
+  const nominees = filled.filter((m) => !m.advisor);
+  const titulares = filled.filter((m) => !m.substitute);
   return {
-    total: filled.length,
+    nominees: nominees.length,
     titulares: titulares.length,
-    substitutes: filled.length - titulares.length,
-    externos: titulares.filter(isExternalMember).length,
+    substitutes: nominees.filter((m) => m.substitute).length,
+    externos: titulares.filter((m) => !m.advisor && isExternalMember(m.member)).length,
+    hasAdvisor: titulares.some((m) => m.advisor),
   };
 }
 
 /** Mesmas regras de DefenseRequestRules::composition (a API confere de novo). */
-function compositionProblems(form: DefenseForm, answers: DefenseAnswers): string[] {
+function compositionProblems(form: DefenseForm, answers: DefenseAnswers, advisors: MemberValue[]): string[] {
   const c = form.composition;
-  const n = compositionCount(form, answers);
+  const n = compositionCount(form, answers, advisors);
   const problems: string[] = [];
-  if (n.total < c.min_nominees) problems.push(`Indique pelo menos ${c.min_nominees} pessoas (titulares + suplentes); falta(m) ${c.min_nominees - n.total}.`);
+  if (n.nominees < c.min_nominees)
+    problems.push(`Indique pelo menos ${c.min_nominees} pessoas além do orientador (titulares + suplentes); falta(m) ${c.min_nominees - n.nominees}.`);
   if (n.substitutes < c.min_substitutes) problems.push(`Indique pelo menos ${c.min_substitutes} suplentes.`);
+  if (n.titulares < c.titulares) problems.push(`Esta banca precisa de pelo menos ${c.titulares} titulares; há ${n.titulares}.`);
   if (n.externos < c.externos) problems.push(`Esta banca precisa de pelo menos ${c.externos} titular(es) externo(s) ao PGCOMP; há ${n.externos}.`);
+  if (n.titulares === n.externos) problems.push("Sem o orientador na banca, inclua pelo menos 1 titular do PGCOMP.");
   return problems;
 }
 
-function CompositionPanel({ form, answers, error }: { form: DefenseForm; answers: DefenseAnswers; error?: string }) {
+function CompositionPanel({ form, answers, advisors, error }: { form: DefenseForm; answers: DefenseAnswers; advisors: MemberValue[]; error?: string }) {
   const c = form.composition;
-  const n = compositionCount(form, answers);
+  const n = compositionCount(form, answers, advisors);
   const items: [string, number, number][] = [
-    ["Indicados (titulares + suplentes)", n.total, c.min_nominees],
+    ["Indicados além do orientador (titulares + suplentes)", n.nominees, c.min_nominees],
     ["Suplentes", n.substitutes, c.min_substitutes],
-    ["Titulares além do orientador", n.titulares, c.titulares],
+    [n.hasAdvisor ? "Titulares, com o orientador" : "Titulares, sem o orientador", n.titulares, c.titulares],
     ...(c.externos > 0 ? [["Titulares externos ao PGCOMP", n.externos, c.externos] as [string, number, number]] : []),
+    ...(n.hasAdvisor ? [] : [["Titulares do PGCOMP", n.titulares - n.externos, 1] as [string, number, number]]),
   ];
   return (
     <section aria-label="Composição mínima" className={cn("space-y-2 rounded-lg border bg-muted/30 p-4 text-sm", error && "border-destructive/60")}>
       <p className="font-medium">Composição mínima</p>
       <p className="text-muted-foreground">
-        O orientador preside e é o docente do PGCOMP com voto. O Colegiado respeita a ordem de indicação; quem não for alocado como titular vira suplente.
+        O orientador vem como Titular 1 e pode ser trocado por outra pessoa. Ele não conta entre os {c.min_nominees} indicados. O Colegiado respeita a ordem de indicação; quem não for alocado como titular vira suplente.
       </p>
       <ul className="grid gap-1 sm:grid-cols-2">
         {items.map(([label, have, need]) => (
@@ -804,6 +871,7 @@ function CommitteeStep({
   form,
   fields,
   answers,
+  people,
   errors,
   openOptional,
   setOpenOptional,
@@ -812,17 +880,21 @@ function CommitteeStep({
   form?: DefenseForm;
   fields: DefenseFormField[];
   answers: DefenseAnswers;
+  people: AdvisingPeople;
   errors: Record<string, string>;
   openOptional: string[];
   setOpenOptional: (fn: (prev: string[]) => string[]) => void;
   onChange: (key: string, value: DefenseAnswers[string]) => void;
 }) {
-  // Orientador e coorientador já estão na banca; não aparecem como sugestão.
-  const advisors = [answers.advisor, answers.co_advisor].filter((n): n is string => typeof n === "string" && !!n);
-  const names = (except: string) => [
-    ...advisors,
-    ...fields.filter((f) => f.key !== except).map((f) => answers[f.key]).filter(isMember).map((m) => m.name),
-  ];
+  const placed = (except: string) => fields.filter((f) => f.key !== except).map((f) => answers[f.key]).filter(isMember);
+  // Fora da busca: quem já está em outra vaga, o coorientador, e o orientador (se já está na banca ou a vaga é de suplente).
+  const isTaken = (field: DefenseFormField) => (option: MemberOption) => {
+    const others = placed(field.key);
+    if (isCoAdvisor(option, answers, people.coAdvisors)) return true;
+    if (isOneOf(option, people.advisors) && (field.substitute || others.some((m) => isOneOf(m, people.advisors)))) return true;
+    const marks = identities(option);
+    return others.some((m) => identities(m).some((i) => marks.includes(i)));
+  };
   const hasValue = (f: DefenseFormField) => isMember(answers[f.key]) && !!(answers[f.key] as MemberValue).name;
 
   const renderGroup = (title: string, group: DefenseFormField[]) => {
@@ -844,7 +916,8 @@ function CommitteeStep({
               value={isMember(answers[field.key]) ? (answers[field.key] as MemberValue) : null}
               onChange={(v) => onChange(field.key, v)}
               error={errors[field.key]}
-              takenNames={names(field.key)}
+              isTaken={isTaken(field)}
+              isAdvisor={isMember(answers[field.key]) && isOneOf(answers[field.key] as MemberValue, people.advisors)}
               onRemove={
                 field.required
                   ? undefined
@@ -868,10 +941,10 @@ function CommitteeStep({
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Busque pelo nome: docentes do PGCOMP vêm com afiliação e Lattes do cadastro, e externos de bancas anteriores vêm com os dados já
-        informados.
+        Busque pelo nome: docentes do PGCOMP e membros externos já cadastrados vêm com os dados preenchidos. Quem você cadastrar aqui fica
+        salvo para as próximas bancas.
       </p>
-      {form && <CompositionPanel form={form} answers={answers} error={errors.committee} />}
+      {form && <CompositionPanel form={form} answers={answers} advisors={people.advisors} error={errors.committee} />}
       {renderGroup("Titulares (em ordem de preferência)", fields.filter((f) => !f.substitute))}
       {renderGroup("Suplentes", fields.filter((f) => f.substitute))}
     </div>

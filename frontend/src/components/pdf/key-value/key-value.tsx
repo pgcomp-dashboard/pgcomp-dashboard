@@ -11,6 +11,7 @@ import type { Style } from "@/lib/pdf-primitives";
 import { resolveColor } from "@/lib/resolve-color";
 import type { PDFComponentProps } from "@/types/pdf-components";
 import type { PdfcnTheme } from "@/types/pdf-themes";
+import type { ReactNode } from "react";
 
 export type KeyValueDirection = "horizontal" | "vertical";
 export type KeyValueSize = "sm" | "md" | "lg";
@@ -22,7 +23,8 @@ export type KeyValueSize = "sm" | "md" | "lg";
  */
 export interface KeyValueEntry {
   key: string;
-  value: string;
+  /** Texto ou nós de texto (ex.: com Link). */
+  value: ReactNode;
   valueColor?: string;
   valueStyle?: Style;
   keyStyle?: Style;

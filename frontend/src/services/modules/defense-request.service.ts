@@ -3,7 +3,9 @@ import {
   DefenseForm,
   DefenseRequest,
   DefenseRequestType,
+  ExternalMemberOutcome,
   MemberOption,
+  MemberValue,
   StudentOption,
 } from "@/features/defense-requests/types";
 import { apiClient } from "../http-client";
@@ -43,6 +45,21 @@ export const defenseRequestService = {
   /** Apagar de vez (sem volta). */
   async destroy(scope: DefenseScope, id: number) {
     await apiClient.delete(`${base(scope)}/${id}/permanent`);
+  },
+
+  /** Para editar ou conferir: com CPF/Passaporte e os orientadores (403 para quem não edita). */
+  async show(scope: DefenseScope, id: number) {
+    const response = await apiClient.get<{ data: DefenseRequest }>(`${base(scope)}/${id}`);
+    return response.data;
+  },
+
+  /** Guarda a pessoa digitada à mão no cadastro de externos (sem CPF/Passaporte). */
+  async saveExternalMember({ name, affiliation, lattes, email, orcid, external_member_id }: MemberValue) {
+    const response = await apiClient.post<{ data: { outcome: ExternalMemberOutcome; external_member_id: number | null } }>(
+      `${base("portal")}/external-members`,
+      { name, affiliation, lattes, email, orcid, external_member_id },
+    );
+    return response.data;
   },
 
   async create(input: DefenseRequestInput) {

@@ -47,16 +47,21 @@ class DefenseRequestResolutionTest extends TestCase
 
     private function external(string $name): array
     {
-        return ['user_id' => null, 'name' => $name, 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($name)];
+        return ['user_id' => null, 'name' => $name, 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($name), 'email' => 'p'.crc32($name).'@example.org'];
     }
 
     private function internal(string $name): array
     {
-        return ['user_id' => null, 'name' => $name, 'affiliation' => 'PGCOMP/UFBA', 'lattes' => 'http://lattes.cnpq.br/'.crc32($name)];
+        return ['user_id' => null, 'name' => $name, 'affiliation' => 'PGCOMP/UFBA', 'lattes' => 'http://lattes.cnpq.br/'.crc32($name), 'email' => 'p'.crc32($name).'@example.org'];
+    }
+
+    private function advisorMember(): array
+    {
+        return ['user_id' => $this->advisor->id, 'name' => $this->advisor->name, 'affiliation' => 'PGCOMP/UFBA', 'lattes' => 'http://lattes.cnpq.br/9', 'email' => 'orientador@example.org'];
     }
 
     /** Tudo válido, com $titulares e $suplentes indicados (externos por padrão). */
-    private function answers(string $type, array $titulares, array $suplentes): array
+    private function answers(string $type, array $titulares, array $suplentes, bool $withAdvisor = true): array
     {
         $data = [];
         foreach (DefenseRequestForms::get($type)['fields'] as $f) {
@@ -67,6 +72,10 @@ class DefenseRequestResolutionTest extends TestCase
                 'confirm' => true,
                 'member' => null,
             };
+        }
+        // O orientador vem como Titular 1.
+        if ($withAdvisor) {
+            array_unshift($titulares, $this->advisorMember());
         }
         foreach (array_values($titulares) as $i => $m) {
             $data['member_'.($i + 1)] = $m;
@@ -141,7 +150,7 @@ class DefenseRequestResolutionTest extends TestCase
     {
         $helena = User::factory()->create(['is_approved' => true, 'type' => UserType::PROFESSOR]);
         $data = $this->answers('masters_defense', [
-            ['user_id' => $helena->id, 'name' => $helena->name, 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1'],
+            ['user_id' => $helena->id, 'name' => $helena->name, 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1', 'email' => 'h@example.org'],
             $this->internal('I2'), $this->internal('I3'),
         ], [$this->external('S1'), $this->external('S2')]);
 
@@ -157,7 +166,7 @@ class DefenseRequestResolutionTest extends TestCase
         $this->submitFor($this->master, 'masters_defense', $this->answers('masters_defense', $semLattes, [$this->external('S1'), $this->external('S2')]))->assertStatus(422);
 
         $comOrcid = $titulares;
-        $comOrcid[2] = ['user_id' => null, 'name' => 'Researcher Abroad', 'affiliation' => 'TU Delft', 'lattes' => 'https://orcid.org/0000-0002-1825-0097'];
+        $comOrcid[2] = ['user_id' => null, 'name' => 'Researcher Abroad', 'affiliation' => 'TU Delft', 'lattes' => 'https://orcid.org/0000-0002-1825-0097', 'email' => 'r@example.org'];
         $this->submitFor($this->master, 'masters_defense', $this->answers('masters_defense', $comOrcid, [$this->external('S1'), $this->external('S2')]))->assertCreated();
     }
 
@@ -248,7 +257,7 @@ class DefenseRequestResolutionTest extends TestCase
             ->assertJsonPath('data.0.answers.confirm_aware', true);
 
         $this->actingAs($this->advisor)->putJson(self::URL."/{$request->id}", ['type' => 'masters_defense', 'data' => $data])->assertOk()
-            ->assertJsonPath('data.schema_version', 3)
+            ->assertJsonPath('data.schema_version', DefenseRequestForms::VERSION)
             ->assertJsonMissingPath('data.answers.confirm_aware');
     }
 

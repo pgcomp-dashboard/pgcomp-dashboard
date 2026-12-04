@@ -12,6 +12,8 @@ export interface DefenseDraft {
   answers: DefenseAnswers;
   step: number;
   openOptional: string[];
+  /** O orientador já foi sugerido como Titular 1 (se a pessoa o tirou, não volta sozinho). */
+  advisorSuggested?: boolean;
   savedAt: string;
 }
 

@@ -12,11 +12,15 @@ import {
   formatDate,
   groupBySection,
   isMember,
+  MemberValue,
   STATUS_LABEL,
 } from "@/features/defense-requests/types";
+import { memberLinks, normalizeName } from "@/features/defense-requests/member";
 import { PdfHeader } from "@/features/defense-requests/pdf/PdfHeader";
 import { pgcompPdfTheme } from "@/features/defense-requests/pdf/theme";
+import { Link } from "@/lib/pdf-primitives";
 import { Document, Page } from "@formepdf/react";
+import type { ReactNode } from "react";
 
 const when = (iso: string | null) =>
   iso
@@ -26,18 +30,32 @@ const when = (iso: string | null) =>
       })
     : "—";
 
-export function answerText(
+/** Pessoa da banca no PDF: links clicáveis; CPF/Passaporte nunca entra. */
+function memberValue(member: MemberValue, advisor: unknown): ReactNode[] {
+  const isAdvisor =
+    typeof advisor === "string" &&
+    normalizeName(advisor) === normalizeName(member.name);
+  const head = `${member.name}${isAdvisor ? " (orientador)" : ""} · ${member.affiliation || "sem afiliação"}`;
+  return [
+    member.email ? `${head} · ${member.email}` : head,
+    ...memberLinks(member).flatMap((link) => [
+      ` · ${link.label}: `,
+      <Link key={link.label} href={link.href}>
+        {link.text}
+      </Link>,
+    ]),
+  ];
+}
+
+function answerValue(
   field: DefenseFormField,
-  value: DefenseAnswers[string] | undefined,
-): string {
+  answers: DefenseAnswers,
+): ReactNode {
+  const value = answers[field.key];
   if (field.type === "confirm") return value ? "Sim" : "Não";
   if (field.type === "date") return formatDate(value as string);
-  if (field.type === "member") {
-    if (!isMember(value)) return "—";
-    return [value.name, value.affiliation || "sem afiliação", value.lattes]
-      .filter(Boolean)
-      .join(" · ");
-  }
+  if (field.type === "member")
+    return isMember(value) ? memberValue(value, answers.advisor) : "—";
   return typeof value === "string" && value.trim() ? value : "—";
 }
 
@@ -106,7 +124,7 @@ export function DefenseRequestPdf({
                     items={[
                       {
                         key: f.label,
-                        value: answerText(f, answers[f.key]),
+                        value: answerValue(f, answers),
                         valueStyle:
                           f.type === "textarea"
                             ? { textAlign: "justify" }

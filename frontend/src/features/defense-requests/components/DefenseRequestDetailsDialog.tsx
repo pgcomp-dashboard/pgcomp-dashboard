@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AnswersSummary } from "@/features/defense-requests/components/AnswersSummary";
-import { useDefenseRequestActions } from "@/features/defense-requests/hooks/useDefenseRequests";
+import { useDefenseRequestActions, useDefenseRequestForEditing } from "@/features/defense-requests/hooks/useDefenseRequests";
 import { DefenseRequestPdf } from "@/features/defense-requests/pdf/DefenseRequestPdf";
 import { downloadPdf, pdfFilename } from "@/features/defense-requests/pdf/render";
 import { DefenseForm, DefenseRequest, formatDate, STATUS_LABEL } from "@/features/defense-requests/types";
@@ -33,6 +33,8 @@ interface DefenseRequestDetailsDialogProps {
 export function DefenseRequestDetailsDialog({ request, forms, onOpenChange, scope = "portal" }: DefenseRequestDetailsDialogProps) {
   const schema = request ? forms.find((f) => f.type === request.type) : undefined;
   const { archive, restore, destroy } = useDefenseRequestActions(scope);
+  // A coordenação vê CPF/Passaporte aqui; a lista e o PDF não trazem.
+  const full = useDefenseRequestForEditing("admin", request?.id, scope === "admin");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [exporting, setExporting] = useState(false);
   const busy = archive.isPending || restore.isPending || destroy.isPending;
@@ -73,7 +75,7 @@ export function DefenseRequestDetailsDialog({ request, forms, onOpenChange, scop
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          {schema && request && <AnswersSummary form={schema} answers={request.answers} hideEmptyOptional />}
+          {schema && request && <AnswersSummary form={schema} answers={(full.data?.id === request.id && full.data.answers) || request.answers} hideEmptyOptional />}
           {request && (
             <DialogFooter className="flex-wrap gap-2 sm:justify-between">
               <Button type="button" variant="outline" onClick={exportPdf} disabled={exporting || !schema}>

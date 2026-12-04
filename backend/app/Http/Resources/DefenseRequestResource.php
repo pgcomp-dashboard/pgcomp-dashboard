@@ -2,13 +2,31 @@
 
 namespace App\Http\Resources;
 
+use App\Domain\DefenseRequests\CommitteeMember;
+use App\Domain\DefenseRequests\DefenseRequestDenied;
 use App\Domain\DefenseRequests\DefenseRequestForms;
 use App\Enums\DefenseRequestStatus;
+use App\Models\DefenseRequest;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Gate;
 
 class DefenseRequestResource extends JsonResource
 {
+    private bool $editing = false;
+
+    /** Com CPF/Passaporte e os orientadores do cadastro; 403 para quem não edita. */
+    public static function forEditing(DefenseRequest $request): self
+    {
+        $response = Gate::inspect('viewDocuments', $request);
+        if ($response->denied()) {
+            throw new DefenseRequestDenied($response->message());
+        }
+        $resource = new self($request);
+        $resource->editing = true;
+
+        return $resource;
+    }
+
     public function toArray($request): array
     {
         $person = fn ($user) => $user ? ['id' => $user->id, 'name' => $user->name] : null;
@@ -22,7 +40,12 @@ class DefenseRequestResource extends JsonResource
             'type_label' => DefenseRequestForms::get($this->type)['label'] ?? $this->type,
             'status' => $this->status,
             // Não pode se chamar "data": o Laravel deixaria de envolver a resposta em "data".
-            'answers' => $this->data,
+            // CPF/Passaporte só sai em forEditing.
+            'answers' => array_map(fn ($value) => CommitteeMember::toShow($value, $this->editing), $this->data ?? []),
+            ...($this->editing ? [
+                'advisors' => $this->student?->advisors->sortBy('id')->map(fn ($u) => CommitteeMember::fromUser($u))->values() ?? [],
+                'co_advisors' => $this->student?->coadvisors->sortBy('id')->map(fn ($u) => CommitteeMember::fromUser($u))->values() ?? [],
+            ] : []),
             'schema_version' => $this->schema_version,
             'student_user_id' => $this->student_user_id,
             'advisor_user_id' => $this->advisor_user_id,

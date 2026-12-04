@@ -1,5 +1,5 @@
 import { queryClient } from "@/lib/query-client";
-import { STATUS_CREATED_MESSAGE } from "@/features/defense-requests/types";
+import { DefenseRequest, STATUS_CREATED_MESSAGE } from "@/features/defense-requests/types";
 import { parseApiError } from "@/services/http-client";
 import { DefenseScope, defenseRequestService } from "@/services/modules/defense-request.service";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
@@ -60,6 +60,39 @@ export function useArchivedDefenseRequests(scope: DefenseScope, enabled: boolean
     enabled,
   });
   return { requests: list.data ?? [], isLoading: list.isLoading, isError: list.isError, refetch: list.refetch };
+}
+
+/** Uma solicitação com CPF/Passaporte (quem edita e a coordenação). Não fica em cache depois de fechar. */
+export function useDefenseRequestForEditing(scope: DefenseScope, id: number | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["defense-requests", "editing", scope, id],
+    queryFn: () => defenseRequestService.show(scope, id!),
+    enabled: enabled && id !== undefined,
+    gcTime: 0,
+  });
+}
+
+/** Abre a solicitação para revisão; 403/409 diz o motivo (já enviada, outro orientador). */
+export function useOpenForReview(onOpen: (request: DefenseRequest) => void) {
+  return useMutation({
+    mutationFn: (id: number) => defenseRequestService.show("portal", id),
+    meta: { skipGlobalErrorToast: true },
+    gcTime: 0,
+    onSuccess: onOpen,
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ["defense-requests"] });
+      toast.error(parseApiError(error));
+    },
+  });
+}
+
+/** "Pronto": guarda a pessoa no cadastro de externos e a busca passa a trazê-la. */
+export function useSaveExternalMember() {
+  return useMutation({
+    mutationFn: defenseRequestService.saveExternalMember,
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["defense-lookup", "members"] }),
+  });
 }
 
 /** Arquivar, restaurar e apagar de vez (DefenseRequestPolicy decide quem pode). */

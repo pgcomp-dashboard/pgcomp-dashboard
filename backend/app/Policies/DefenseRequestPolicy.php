@@ -39,6 +39,12 @@ class DefenseRequestPolicy
             : Response::deny('Só o orientador do discente pode revisar e enviar esta solicitação.');
     }
 
+    /** CPF/Passaporte dos membros: quem edita a solicitação e a coordenação. */
+    public function viewDocuments(User $user, DefenseRequest $request): Response
+    {
+        return $user->is_admin ? Response::allow() : $this->review($user, $request);
+    }
+
     /** Arquivar: quem abriu, o orientador atual ou a coordenação. */
     public function archive(User $user, DefenseRequest $request): Response
     {

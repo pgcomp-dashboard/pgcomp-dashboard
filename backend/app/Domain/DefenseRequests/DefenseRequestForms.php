@@ -13,14 +13,15 @@ use App\Models\User;
  * (uma etapa por seção) e as respostas são validadas e gravadas a partir dele.
  *
  * Tipos de campo: text, textarea, date (Y-m-d), time (H:i), confirm (caixa "Sim")
- * e member (indicado para a banca: {user_id?, name, affiliation, lattes}).
+ * e member (pessoa da banca, ver CommitteeMember).
  *
- * Banca (Art. 2º e 5º a 8º): o orientador preside e não é "indicado". A lista de indicados
- * é ordenada (o Colegiado respeita a ordem): titulares primeiro, depois suplentes. Os mínimos
+ * Banca (Art. 2º e 5º a 8º): o orientador vem sugerido como Titular 1 e pode sair. Ele não é
+ * "indicado": com ele, são 5 indicados + o orientador (6 nomes). A lista de indicados é
+ * ordenada (o Colegiado respeita a ordem): titulares primeiro, depois suplentes. Os mínimos
  * de cada tipo estão em COMPOSITION e são conferidos por DefenseRequestRules::composition.
  *
  * Diferenças deliberadas do Google Form:
- * - Cada indicado é um campo só, com nome, afiliação e Lattes (ou ORCID/perfil) separados.
+ * - Cada pessoa é um campo só, com nome, afiliação, Lattes (ou perfil), e-mail, ORCID e documento separados.
  * - Vagas não têm tipo fixo (externo/interno): a resolução fixa mínimos por banca.
  * - "Impactos" fica junto do trabalho, e orientação junto do discente.
  */
@@ -30,28 +31,29 @@ class DefenseRequestForms
      * Versão do schema abaixo, gravada em cada solicitação (`schema_version`).
      * Suba ao mudar campos: as respostas antigas continuam ligadas à versão em que foram feitas.
      * v3: saem confirm_co_advisor_joins e confirm_aware (quem já as gravou continua abrindo).
+     * v4: o orientador ocupa vaga de titular (antes era implícito) e toda pessoa tem e-mail, ORCID e documento.
      */
-    public const VERSION = 3;
+    public const VERSION = 4;
 
-    /** Art. 2º: pelo menos 5 indicados (doutores), dos quais ao menos 2 suplentes. */
+    /** Art. 2º: pelo menos 5 indicados (doutores) além do orientador, dos quais ao menos 2 suplentes. */
     public const MIN_NOMINEES = 5;
 
     public const MIN_SUBSTITUTES = 2;
 
     /**
-     * Arts. 5º a 8º. "titulares" = titulares indicados além do orientador (presidente);
-     * "externos" = quantos desses titulares precisam ser externos ao PGCOMP. "Ao menos 1
-     * docente do PGCOMP com voto" é cumprido pelo orientador (docente do portal).
+     * Arts. 5º a 8º. "titulares" = total de titulares, contando o orientador quando ele está
+     * na banca; "externos" = quantos desses precisam ser externos ao PGCOMP. "Ao menos 1
+     * docente do PGCOMP com voto" é o orientador ou, sem ele, outro titular do PGCOMP.
      */
     public const COMPOSITION = [
-        'masters_qualification' => ['titulares' => 2, 'externos' => 0],
-        'masters_defense' => ['titulares' => 2, 'externos' => 1],
-        'doctoral_qualification' => ['titulares' => 2, 'externos' => 1],
-        'doctoral_defense' => ['titulares' => 3, 'externos' => 2],
+        'masters_qualification' => ['titulares' => 3, 'externos' => 0],
+        'masters_defense' => ['titulares' => 3, 'externos' => 1],
+        'doctoral_qualification' => ['titulares' => 3, 'externos' => 1],
+        'doctoral_defense' => ['titulares' => 4, 'externos' => 2],
     ];
 
     /** Vagas oferecidas (as primeiras são obrigatórias, conforme COMPOSITION/MIN_SUBSTITUTES). */
-    private const TITULAR_SLOTS = 5;
+    private const TITULAR_SLOTS = 6;
 
     private const SUBSTITUTE_SLOTS = 4;
 
@@ -114,15 +116,15 @@ class DefenseRequestForms
         return $all;
     }
 
-    /** Indicados em ordem: titulares (os primeiros obrigatórios) e depois suplentes. */
+    /** Em ordem: titulares (os primeiros obrigatórios) e depois suplentes. */
     private static function committee(int $requiredTitulares): array
     {
         $fields = [];
         for ($i = 1; $i <= self::TITULAR_SLOTS; $i++) {
-            $fields[] = self::member("member_{$i}", "Titular indicado {$i}", $i <= $requiredTitulares);
+            $fields[] = self::member("member_{$i}", "Titular {$i}", $i <= $requiredTitulares);
         }
         for ($i = 1; $i <= self::SUBSTITUTE_SLOTS; $i++) {
-            $fields[] = self::member("substitute_{$i}", "Suplente indicado {$i}", $i <= self::MIN_SUBSTITUTES);
+            $fields[] = self::member("substitute_{$i}", "Suplente {$i}", $i <= self::MIN_SUBSTITUTES);
         }
 
         return $fields;
@@ -132,7 +134,7 @@ class DefenseRequestForms
     {
         $fields = [
             self::confirm('confirm_doctors', 'Confirmo que todos os indicados são portadores do título de doutor.', true),
-            self::confirm('confirm_affiliations', 'Confirmo que informei a afiliação institucional e o Lattes de todos os indicados (ou ORCID/perfil institucional, para estrangeiros ou sem Lattes).', true),
+            self::confirm('confirm_affiliations', 'Confirmo que informei a afiliação institucional, o e-mail e o Lattes de todos os indicados (para estrangeiros ou sem Lattes, o ORCID ou o perfil institucional), além do ORCID de quem possui.', true),
             self::confirm('confirm_no_conflict', 'Confirmo que nenhum indicado é cônjuge, companheiro(a) ou parente até o 3º grau do discente, do orientador ou do coorientador, nem tem outro conflito de interesse com eles.', true),
             self::confirm('confirm_full_text', 'Estou ciente de que devo enviar a versão integral do trabalho a todos os titulares e suplentes logo após a homologação pelo Colegiado.', true),
         ];
@@ -197,6 +199,12 @@ class DefenseRequestForms
         return self::field($key, $label, 'confirm', $required, self::CONFIRMATIONS);
     }
 
+    /** @return list<string> vagas da banca (iguais em todos os tipos) */
+    public static function memberKeys(): array
+    {
+        return array_column(array_filter(self::committee(0), fn ($f) => $f['type'] === 'member'), 'key');
+    }
+
     public static function types(): array
     {
         return array_keys(self::all());
@@ -224,11 +232,8 @@ class DefenseRequestForms
 
             if ($field['type'] === 'member') {
                 $rules[$key] = [...$base, 'array'];
-                $rules["$key.name"] = [...$base, 'string', 'max:255'];
-                $rules["$key.affiliation"] = [$field['required'] ? 'required' : 'nullable', "required_with:$key.name", 'string', 'max:255'];
-                $rules["$key.lattes"] = $field['lattes_required']
-                    ? [$field['required'] ? 'required' : 'nullable', "required_with:$key.name", 'url', 'max:500']
-                    : ['nullable', 'url', 'max:500'];
+                $rules += CommitteeMember::personRules($field['required'], "$key.");
+                $rules["$key.document"] = ['nullable', 'string', 'max:40'];
                 // Só docente do cadastro (conferido em StoreDefenseRequest::after com mensagem por vaga).
                 $rules["$key.user_id"] = ['nullable', 'integer'];
 
@@ -256,17 +261,14 @@ class DefenseRequestForms
             if ($field['type'] === 'member') {
                 $names["data.{$field['key']}.name"] = "{$field['label']} (nome)";
                 $names["data.{$field['key']}.affiliation"] = "{$field['label']} (afiliação)";
-                $names["data.{$field['key']}.lattes"] = "{$field['label']} (Lattes/ORCID)";
+                $names["data.{$field['key']}.lattes"] = "{$field['label']} (Lattes)";
+                $names["data.{$field['key']}.email"] = "{$field['label']} (e-mail)";
+                $names["data.{$field['key']}.orcid"] = "{$field['label']} (ORCID)";
+                $names["data.{$field['key']}.document"] = "{$field['label']} (CPF/Passaporte)";
             }
         }
 
         return $names;
-    }
-
-    /** Externo ao PGCOMP: não é docente do portal e a afiliação não é o PGCOMP. */
-    public static function isExternal(array $member): bool
-    {
-        return empty($member['user_id']) && ! preg_match('/pgcomp/i', (string) ($member['affiliation'] ?? ''));
     }
 
     /** Nível do discente pelo nome do curso ("Mestrado"/"Doutorado"); null se não der para saber. */
@@ -292,14 +294,7 @@ class DefenseRequestForms
             $value = $data[$field['key']] ?? null;
             $result[$field['key']] = match ($field['type']) {
                 'confirm' => $withConfirmations && filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                'member' => is_array($value) && trim((string) ($value['name'] ?? '')) !== ''
-                    ? [
-                        'user_id' => isset($value['user_id']) ? (int) $value['user_id'] : null,
-                        'name' => trim((string) $value['name']),
-                        'affiliation' => trim((string) ($value['affiliation'] ?? '')),
-                        'lattes' => ($value['lattes'] ?? null) ?: null,
-                    ]
-                    : null,
+                'member' => CommitteeMember::toStore($value),
                 default => $value,
             };
         }

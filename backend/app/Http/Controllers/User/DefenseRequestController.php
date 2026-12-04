@@ -53,6 +53,12 @@ class DefenseRequestController extends Controller
         return DefenseRequestResource::collection($requests);
     }
 
+    /** Para editar: as respostas completas, com CPF/Passaporte (DefenseRequestPolicy::viewDocuments). */
+    public function show(DefenseRequest $defenseRequest)
+    {
+        return DefenseRequestResource::forEditing($this->loaded($defenseRequest));
+    }
+
     public function store(StoreDefenseRequest $request)
     {
         $type = $request->validated()['type'];

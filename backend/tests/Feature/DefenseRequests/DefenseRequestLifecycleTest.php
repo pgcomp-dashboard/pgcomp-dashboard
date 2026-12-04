@@ -49,7 +49,7 @@ class DefenseRequestLifecycleTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '10:00',
                 'confirm' => true,
-                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key'])],
+                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => $f['key'] === 'member_1' ? 'PGCOMP/UFBA' : 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key']), 'email' => "{$f['key']}@example.org"],
             };
         }
 

@@ -65,7 +65,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '10:00',
                 'confirm' => true,
-                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key'])],
+                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => $f['key'] === 'member_1' ? 'PGCOMP/UFBA' : 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key']), 'email' => "{$f['key']}@example.org"],
             };
         }
 
@@ -228,7 +228,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
         $id = $this->open($student);
         $member = $this->professor();
         $data = $this->answers();
-        $data['member_1'] = ['user_id' => $member->id, 'name' => $member->name, 'affiliation' => 'UFBA', 'lattes' => 'http://lattes.cnpq.br/1'];
+        $data['member_1'] = ['user_id' => $member->id, 'name' => $member->name, 'affiliation' => 'UFBA', 'lattes' => 'http://lattes.cnpq.br/1', 'email' => 'm@example.org'];
         $member->coadviseees()->attach($student->id, ['relation_type' => UserRelationType::CO_ADVISOR->value]);
 
         try {

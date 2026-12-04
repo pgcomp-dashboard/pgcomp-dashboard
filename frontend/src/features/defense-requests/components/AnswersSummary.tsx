@@ -7,6 +7,8 @@ import {
   groupBySection,
   isMember,
 } from "@/features/defense-requests/types";
+import { MemberLinks } from "@/features/defense-requests/components/MemberLinks";
+import { normalizeName } from "@/features/defense-requests/member";
 import { Pencil } from "lucide-react";
 
 interface AnswersSummaryProps {
@@ -48,7 +50,7 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
                   <div key={field.key} className={field.type === "textarea" || field.type === "confirm" ? "sm:col-span-2" : undefined}>
                     <dt className="text-xs text-muted-foreground">{field.label}</dt>
                     <dd className={`whitespace-pre-wrap text-sm ${field.type === "textarea" ? "text-justify" : ""}`}>
-                      <AnswerValue field={field} value={answers[field.key]} />
+                      <AnswerValue field={field} value={answers[field.key]} advisor={answers.advisor} />
                     </dd>
                   </div>
                 ))}
@@ -60,7 +62,7 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
   );
 }
 
-function AnswerValue({ field, value }: { field: DefenseFormField; value: DefenseAnswers[string] | undefined }) {
+function AnswerValue({ field, value, advisor }: { field: DefenseFormField; value: DefenseAnswers[string] | undefined; advisor?: DefenseAnswers[string] }) {
   if (field.type === "confirm") return <>{value ? "Sim" : "Não"}</>;
   if (field.type === "date") return <>{formatDate(value as string)}</>;
   if (field.type === "member") {
@@ -68,15 +70,11 @@ function AnswerValue({ field, value }: { field: DefenseFormField; value: Defense
     return (
       <span>
         <span className="font-medium">{value.name}</span>
+        {typeof advisor === "string" && normalizeName(advisor) === normalizeName(value.name) && <span className="text-muted-foreground"> (orientador)</span>}
         <span className="text-muted-foreground"> · {value.affiliation || "sem afiliação"}</span>
-        {value.lattes && (
-          <>
-            {" · "}
-            <a href={value.lattes} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">
-              Lattes
-            </a>
-          </>
-        )}
+        <MemberLinks member={value} />
+        {value.email && <span className="block break-all text-muted-foreground">{value.email}</span>}
+        {value.document && <span className="block text-muted-foreground">CPF/Passaporte: {value.document}</span>}
       </span>
     );
   }

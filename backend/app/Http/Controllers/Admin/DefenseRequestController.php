@@ -26,6 +26,12 @@ class DefenseRequestController extends Controller
         );
     }
 
+    /** Detalhes para a coordenação, com CPF/Passaporte (a listagem não traz). */
+    public function show(DefenseRequest $defenseRequest)
+    {
+        return DefenseRequestResource::forEditing($this->loaded($defenseRequest));
+    }
+
     public function destroy(Request $request, DefenseRequest $defenseRequest)
     {
         return new DefenseRequestResource($this->loaded($this->workflow->archive($defenseRequest, $request->user())));

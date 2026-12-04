@@ -34,9 +34,9 @@ export interface DefenseForm {
 }
 
 export interface DefenseComposition {
-  /** Titulares indicados além do orientador (presidente). */
+  /** Total de titulares, contando o orientador quando ele está na banca. */
   titulares: number;
-  /** Desses titulares, quantos externos ao PGCOMP. */
+  /** Desses, quantos externos ao PGCOMP. */
   externos: number;
   min_nominees: number;
   min_substitutes: number;
@@ -50,7 +50,17 @@ export interface MemberValue {
   name: string;
   affiliation: string;
   lattes: string | null;
+  // Ausentes em solicitações antigas (schema < 4).
+  email?: string | null;
+  orcid?: string | null;
+  /** CPF/Passaporte: só chega a quem edita e à coordenação (detalhes), nunca nas listas. */
+  document?: string | null;
+  /** Registro no cadastro de externos (não é gravado na solicitação). */
+  external_member_id?: number | null;
 }
+
+/** O que aconteceu no cadastro de externos (ExternalMembers na API). */
+export type ExternalMemberOutcome = "created" | "updated" | "kept" | "professor";
 
 export type DefenseAnswerValue = string | boolean | MemberValue | null;
 export type DefenseAnswers = Record<string, DefenseAnswerValue>;
@@ -77,6 +87,9 @@ export interface DefenseRequest {
   /** Arquivada (soft delete): fora da lista e da regra de duplicata; pode ser restaurada. */
   archived_at: string | null;
   archived_by?: PersonRef | null;
+  /** Só quando aberta para editar (GET /{id}): como entram numa vaga. */
+  advisors?: MemberValue[];
+  co_advisors?: MemberValue[];
   can_review: boolean;
   can_archive: boolean;
   can_restore: boolean;
@@ -94,12 +107,18 @@ export interface StudentOption {
   level: DefenseLevel | null;
   advisor: PersonRef | null;
   co_advisor: PersonRef | null;
+  /** Como entram numa vaga da banca (ausentes em rascunhos antigos). */
+  advisors?: MemberValue[];
+  co_advisors?: MemberValue[];
   is_mine: boolean;
 }
 
-/** Sugestão de membro de banca: docente do PGCOMP ou externo de uma banca anterior. */
+/** Desde esta versão o orientador ocupa vaga de titular; antes ele era implícito. */
+export const ADVISOR_SLOT_VERSION = 4;
+
+/** Sugestão de membro de banca: docente do PGCOMP, externo do cadastro ou de uma banca anterior. */
 export interface MemberOption extends MemberValue {
-  source: "pgcomp" | "previous";
+  source: "pgcomp" | "external" | "previous";
 }
 
 /*
@@ -133,7 +152,7 @@ export const STAGE_LABEL: Record<DefenseStage, string> = { qualification: "Quali
 
 /** Mínimos da banca em uma linha (cards e resumo do tipo no wizard). */
 export const compositionSummary = ({ composition: c }: DefenseForm) =>
-  `${c.min_nominees}+ indicados · ${c.titulares + 1}+ titulares com o orientador` +
+  `${c.min_nominees}+ indicados além do orientador · ${c.titulares}+ titulares` +
   (c.externos ? ` · ${c.externos}+ externo${c.externos > 1 ? "s" : ""}` : "");
 
 /** Externo ao PGCOMP: não é docente do portal e a afiliação não é o PGCOMP (igual à API). */

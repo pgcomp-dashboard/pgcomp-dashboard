@@ -9,6 +9,7 @@ import {
   useArchivedDefenseRequests,
   useDefenseRequestForms,
   useMyDefenseRequests,
+  useOpenForReview,
   useStudentLookup,
 } from "@/features/defense-requests/hooks/useDefenseRequests";
 import { clearDraft, draftTime, loadDraft } from "@/features/defense-requests/draft";
@@ -63,6 +64,9 @@ export default function DefenseRequestsPage() {
     setWizard({ reviewing, nonce: 0, initial });
     setTab("new");
   };
+
+  // A revisão abre com o registro completo (a lista não traz CPF/Passaporte).
+  const openReview = useOpenForReview((request) => openWizard(request));
 
   const pending = requests.filter((r) => r.can_review);
   const selfMissing = persona === "student" && self.isSuccess && (self.data?.length ?? 0) === 0;
@@ -128,8 +132,8 @@ export default function DefenseRequestsPage() {
                   </p>
                   <p className="text-muted-foreground">{(r.answers.title as string) || "Sem título"}</p>
                 </div>
-                <Button size="sm" onClick={() => openWizard(r)}>
-                  Revisar e enviar
+                <Button size="sm" onClick={() => openReview.mutate(r.id)} disabled={openReview.isPending}>
+                  {openReview.isPending && openReview.variables === r.id ? "Abrindo…" : "Revisar e enviar"}
                 </Button>
               </li>
             ))}

@@ -41,7 +41,7 @@ class DefenseRequestTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '14:30',
                 'confirm' => true,
-                'member' => ['name' => "Pessoa {$field['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1234567890123456'],
+                'member' => ['name' => "Pessoa {$field['key']}", 'affiliation' => $field['key'] === 'member_1' ? 'PGCOMP/UFBA' : 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1234567890123456', 'email' => "{$field['key']}@example.org"],
             };
         }
 
@@ -57,11 +57,11 @@ class DefenseRequestTest extends TestCase
             ['masters_qualification', 'masters_defense', 'doctoral_qualification', 'doctoral_defense'],
             $types->pluck('type')->all(),
         );
-        // Resolução nº 05/2026: 5 titulares + 4 suplentes, palavras-chave e as declarações novas.
-        $this->assertSame([21, 25, 21, 25], $types->map(fn ($t) => count($t['fields']))->all());
+        // Resolução nº 05/2026: 6 titulares + 4 suplentes, palavras-chave e as declarações novas.
+        $this->assertSame([22, 26, 22, 26], $types->map(fn ($t) => count($t['fields']))->all());
         $this->assertContains('keywords', collect($types->firstWhere('type', 'masters_qualification')['fields'])->pluck('key'));
         $this->assertSame(
-            ['titulares' => 3, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
+            ['titulares' => 4, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
             $types->firstWhere('type', 'doctoral_defense')['composition'],
         );
         $this->assertSame(['level' => 'doutorado', 'stage' => 'defense'], collect($types->firstWhere('type', 'doctoral_defense'))->only(['level', 'stage'])->all());
@@ -87,7 +87,7 @@ class DefenseRequestTest extends TestCase
                 // Nomes vêm do cadastro, não do texto enviado.
                 ->assertJsonPath('data.answers.student_name', $student->name)
                 ->assertJsonPath('data.answers.advisor', $professor->name)
-                ->assertJsonPath('data.answers.member_1.affiliation', 'UFPE');
+                ->assertJsonPath('data.answers.member_2.affiliation', 'UFPE');
         }
 
         $this->assertDatabaseCount('defense_requests', 4);
