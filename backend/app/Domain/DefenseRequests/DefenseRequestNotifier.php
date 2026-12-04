@@ -5,9 +5,10 @@ namespace App\Domain\DefenseRequests;
 use App\Mail\DefenseRequestMail;
 use App\Models\DefenseRequest;
 use App\Models\User;
+use App\Enums\DefenseRequestStatus;
+use Closure;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Closure;
 use Throwable;
 
 /**
@@ -16,9 +17,11 @@ use Throwable;
  * ninguém, e falha de e-mail não desfaz a transição.
  *
  *   opened    (aguardando) → orientadores atuais do discente
- *   submitted (enviada)    → discente + coordenação (PGCOMP_COORDINATION_EMAIL)
+ *   submitted (enviada)    → discente + coordenação (PGCOMP_COORDINATION_EMAIL); orientadores, se
+ *                            quem enviou foi a coordenação. O e-mail à lista é do DefenseRequestListMailer.
  *   archived / restored / deleted → quem abriu, discente e orientadores atuais
  *
+ * Rascunho não avisa ninguém (nem arquivado ou apagado).
  * Quem fez a ação não recebe o próprio aviso.
  */
 class DefenseRequestNotifier
@@ -55,11 +58,14 @@ class DefenseRequestNotifier
     /** @return list<string> */
     public function recipients(string $event, DefenseRequest $request, User $actor): array
     {
+        if ($request->status === DefenseRequestStatus::DRAFT) {
+            return [];
+        }
         $student = $request->student;
         $advisors = $student ? $student->advisors()->get() : collect();
         $people = match ($event) {
             self::OPENED => $advisors,
-            self::SUBMITTED => collect([$student]),
+            self::SUBMITTED => collect([$student])->concat($advisors->contains('id', $actor->id) ? [] : $advisors),
             default => collect([$request->user, $student])->concat($advisors),
         };
 

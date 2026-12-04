@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Domain\DefenseRequests\DefenseRequestForms;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\Telescope;
@@ -40,6 +41,11 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      */
     protected function hideSensitiveRequestDetails()
     {
+        // CPF/Passaporte dos membros de banca: em qualquer ambiente.
+        $members = DefenseRequestForms::memberKeys();
+        Telescope::hideRequestParameters(array_map(fn ($key) => "data.{$key}.document", $members));
+        Telescope::hideResponseParameters(array_map(fn ($key) => "data.answers.{$key}.document", $members));
+
         if ($this->app->environment('local')) {
             return;
         }

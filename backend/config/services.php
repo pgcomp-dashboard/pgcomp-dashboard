@@ -36,6 +36,8 @@ return [
     // E-mail da coordenação que recebe as solicitações de banca enviadas (vazio = ninguém).
     'pgcomp' => [
         'coordination_email' => env('PGCOMP_COORDINATION_EMAIL'),
+        // Lista que recebe cada solicitação no envio (vazio = grava e avisa na tela).
+        'defense_list_email' => env('PGCOMP_DEFENSE_LIST_EMAIL'),
     ],
 
 ];

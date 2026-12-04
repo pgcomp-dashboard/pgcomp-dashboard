@@ -7,6 +7,8 @@ import {
   groupBySection,
   isMember,
 } from "@/features/defense-requests/types";
+import { MemberLinks } from "@/features/defense-requests/components/MemberLinks";
+import { normalizeName } from "@/features/defense-requests/member";
 import { Pencil } from "lucide-react";
 
 interface AnswersSummaryProps {
@@ -18,10 +20,14 @@ interface AnswersSummaryProps {
   onEditSection?: (section: string) => void;
   /** Esconde campos opcionais vazios. */
   hideEmptyOptional?: boolean;
+  /** Frases das confirmações marcadas em versão antiga do formulário. */
+  labels?: Record<string, string>;
+  /** Enviada: confirmação que não existia quando foi enviada não aparece como "Não". */
+  sent?: boolean;
 }
 
 /** Respostas de uma solicitação, agrupadas por seção, com os rótulos do formulário. */
-export function AnswersSummary({ form, answers, skipSections = [], onEditSection, hideEmptyOptional = false }: AnswersSummaryProps) {
+export function AnswersSummary({ form, answers, skipSections = [], onEditSection, hideEmptyOptional = false, labels = {}, sent = false }: AnswersSummaryProps) {
   const isEmpty = (field: DefenseFormField) => {
     const value = answers[field.key];
     return value === null || value === undefined || value === "" || value === false;
@@ -32,7 +38,8 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
       {groupBySection(form.fields)
         .filter(([section]) => !skipSections.includes(section))
         .map(([section, fields]) => {
-          const shown = fields.filter((f) => !(hideEmptyOptional && !f.required && isEmpty(f)));
+          const shown = fields.filter((f) => !(hideEmptyOptional && !f.required && isEmpty(f)) && !(sent && f.type === "confirm" && !(f.key in answers)));
+          if (shown.length === 0) return null;
           return (
             <section key={section} className="space-y-2" aria-label={section}>
               <div className="flex items-center justify-between border-b pb-1">
@@ -46,9 +53,9 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
               <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
                 {shown.map((field) => (
                   <div key={field.key} className={field.type === "textarea" || field.type === "confirm" ? "sm:col-span-2" : undefined}>
-                    <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                    <dd className="whitespace-pre-wrap text-sm">
-                      <AnswerValue field={field} value={answers[field.key]} />
+                    <dt className="text-xs text-muted-foreground">{labels[field.key] ?? field.label}</dt>
+                    <dd className={`whitespace-pre-wrap text-sm ${field.type === "textarea" ? "text-justify" : ""}`}>
+                      <AnswerValue field={field} value={answers[field.key]} advisor={answers.advisor} />
                     </dd>
                   </div>
                 ))}
@@ -60,7 +67,7 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
   );
 }
 
-function AnswerValue({ field, value }: { field: DefenseFormField; value: DefenseAnswers[string] | undefined }) {
+function AnswerValue({ field, value, advisor }: { field: DefenseFormField; value: DefenseAnswers[string] | undefined; advisor?: DefenseAnswers[string] }) {
   if (field.type === "confirm") return <>{value ? "Sim" : "Não"}</>;
   if (field.type === "date") return <>{formatDate(value as string)}</>;
   if (field.type === "member") {
@@ -68,15 +75,11 @@ function AnswerValue({ field, value }: { field: DefenseFormField; value: Defense
     return (
       <span>
         <span className="font-medium">{value.name}</span>
+        {typeof advisor === "string" && normalizeName(advisor) === normalizeName(value.name) && <span className="text-muted-foreground"> (orientador)</span>}
         <span className="text-muted-foreground"> · {value.affiliation || "sem afiliação"}</span>
-        {value.lattes && (
-          <>
-            {" · "}
-            <a href={value.lattes} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">
-              Lattes
-            </a>
-          </>
-        )}
+        <MemberLinks member={value} />
+        {value.email && <span className="block break-all text-muted-foreground">{value.email}</span>}
+        {value.document && <span className="block text-muted-foreground">CPF/Passaporte: {value.document}</span>}
       </span>
     );
   }

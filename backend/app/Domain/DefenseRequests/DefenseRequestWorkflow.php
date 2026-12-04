@@ -3,9 +3,9 @@
 namespace App\Domain\DefenseRequests;
 
 use App\Enums\DefenseRequestStatus;
-use App\Enums\UserType;
 use App\Models\DefenseRequest;
 use App\Models\User;
+use App\Policies\DefenseRequestPolicy;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,64 +19,140 @@ use Illuminate\Validation\ValidationException;
  */
 class DefenseRequestWorkflow
 {
-    public function __construct(private DefenseRequestNotifier $notifier) {}
+    public function __construct(private DefenseRequestNotifier $notifier, private DefenseRequestListMailer $listMailer) {}
 
     /**
-     * Discente abre → aguarda o orientador; docente abre para o orientando → já enviada.
+     * Nova: rascunho; ou discente → aguarda o orientador; ou orientador/coordenação → já enviada.
      *
-     * @param  Closure(User $advisor): array  $answers  monta as respostas com o orientador resolvido aqui dentro
+     * @param  Closure(?User $advisor, ?DefenseRequest $locked): array  $answers  monta as respostas com o orientador resolvido aqui dentro
      */
-    public function open(User $actor, User $student, string $type, Closure $answers, array $rawData): DefenseRequest
+    public function open(User $actor, User $student, string $type, Closure $answers, array $rawData, bool $draft = false): DefenseRequest
     {
-        return $this->run(function (Closure $notify) use ($actor, $student, $type, $answers, $rawData) {
+        return $this->run(function (Closure $notify) use ($actor, $student, $type, $answers, $rawData, $draft) {
             $student = $this->lockStudent($student->id);
-            DefenseRequestRules::assert(DefenseRequestRules::forOpen($actor, $student, $type, $rawData));
+            DefenseRequestRules::assert($draft
+                ? DefenseRequestRules::forDraft($actor, $student, $type)
+                : DefenseRequestRules::forOpen($actor, $student, $type, $rawData));
             $this->assertNoOtherInProgress($student, $type);
 
-            $submitted = $actor->type !== UserType::STUDENT;
-            // Discente: o orientador atual do cadastro, lido dentro do lock (nunca nulo: a regra acima garante).
-            $advisor = $submitted ? $actor : $student->advisors()->orderBy('users.id')->firstOrFail();
+            $status = match (true) {
+                $draft => DefenseRequestStatus::DRAFT,
+                $actor->id === $student->id => DefenseRequestStatus::AWAITING_ADVISOR,
+                default => DefenseRequestStatus::SUBMITTED,
+            };
+            // O orientador atual do cadastro, lido dentro do lock (nulo só em rascunho: a regra acima garante).
+            $advisor = $this->advisorFor($actor, $student);
 
             $request = DefenseRequest::create([
                 'user_id' => $actor->id,
                 'student_user_id' => $student->id,
-                'advisor_user_id' => $advisor->id,
+                'advisor_user_id' => $advisor?->id,
                 'type' => $type,
                 'data' => $answers($advisor),
                 'schema_version' => DefenseRequestForms::VERSION,
-                'status' => $submitted ? DefenseRequestStatus::SUBMITTED : DefenseRequestStatus::AWAITING_ADVISOR,
-                'submitted_at' => $submitted ? now() : null,
+                'confirmations_version' => DefenseRequestForms::VERSION,
+                'updated_by_user_id' => $actor->id,
+                'status' => $status,
+                ...$this->submission($status, $actor),
             ]);
-            // Docente que abre direto já envia: o aviso é o de "enviada", não o de "para revisar".
-            $notify($submitted ? DefenseRequestNotifier::SUBMITTED : DefenseRequestNotifier::OPENED, $request, $actor);
+            // Quem abre e já envia: o aviso é o de "enviada", não o de "para revisar".
+            $notify($status->isSubmitted() ? DefenseRequestNotifier::SUBMITTED : DefenseRequestNotifier::OPENED, $request, $actor);
 
             return $request;
         });
     }
 
-    /** Orientador atual revisa o que o orientando abriu e envia à coordenação. */
-    public function submit(DefenseRequest $request, User $advisor, string $type, Closure $answers, array $rawData): DefenseRequest
+    /**
+     * Enviar uma já gravada: o discente entrega o rascunho ao orientador; o orientador atual ou
+     * a coordenação envia à coordenação e à lista.
+     */
+    public function submit(DefenseRequest $request, User $actor, string $type, Closure $answers, array $rawData, ?int $version = null): DefenseRequest
     {
-        return $this->run(function (Closure $notify) use ($request, $advisor, $type, $answers, $rawData) {
+        return $this->run(function (Closure $notify) use ($request, $actor, $type, $answers, $rawData, $version) {
             [$student, $locked] = $this->lock($request);
+            DefenseRequestConflict::assertVersion($locked, $version);
             if (! $locked->status->canTransitionTo(DefenseRequestStatus::SUBMITTED)) {
                 throw new DefenseRequestConflict('Esta solicitação já foi enviada à coordenação.');
             }
-            $this->authorize($advisor, 'review', $locked);
+            $this->authorize($actor, 'send', $locked);
+            $handsOver = DefenseRequestPolicy::role($actor, $locked) === DefenseRequestPolicy::STUDENT;
             if ($student) {
+                DefenseRequestRules::assert(DefenseRequestRules::hasAdvisor($actor, $student));
                 DefenseRequestRules::assert(DefenseRequestRules::forReview($student, $type, $rawData));
                 $this->assertNoOtherInProgress($student, $type, except: $locked->id);
             }
+            $advisor = $student ? $this->advisorFor($actor, $student, $locked) : $actor;
+            $status = $handsOver ? DefenseRequestStatus::AWAITING_ADVISOR : DefenseRequestStatus::SUBMITTED;
 
             $locked->update([
-                'type' => $type,
-                'data' => $answers($advisor),
-                'schema_version' => DefenseRequestForms::VERSION,
-                'advisor_user_id' => $advisor->id,
-                'status' => DefenseRequestStatus::SUBMITTED,
-                'submitted_at' => now(),
+                ...$this->content($locked, $actor, $type, $answers($advisor, $locked), $advisor),
+                'confirmations_version' => DefenseRequestForms::VERSION,
+                'status' => $status,
+                ...$this->submission($status, $actor),
             ]);
-            $notify(DefenseRequestNotifier::SUBMITTED, $locked, $advisor);
+            $notify($handsOver ? DefenseRequestNotifier::OPENED : DefenseRequestNotifier::SUBMITTED, $locked, $actor);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Gravar sem mudar de estado nem avisar ninguém: incompleta ($draft) ou completa. Depois de
+     * enviada, quem alterou, quando e o quê fica em `edits`; as confirmações do orientador só
+     * mudam pelo orientador ou pela coordenação.
+     */
+    public function save(DefenseRequest $request, User $actor, string $type, Closure $answers, array $rawData, bool $draft, ?int $version = null): DefenseRequest
+    {
+        return $this->run(function () use ($request, $actor, $type, $answers, $rawData, $draft, $version) {
+            [$student, $locked] = $this->lock($request);
+            DefenseRequestConflict::assertVersion($locked, $version);
+            $this->authorize($actor, $draft ? 'saveDraft' : 'saveChanges', $locked);
+            $role = DefenseRequestPolicy::role($actor, $locked);
+            $submitted = $locked->status->isSubmitted();
+            if ($submitted && $role === DefenseRequestPolicy::STUDENT && $type !== $locked->type) {
+                throw ValidationException::withMessages(['type' => 'Depois de enviada, só o orientador ou a coordenação troca o tipo de banca (o novo tipo pede outras confirmações).']);
+            }
+            if ($student) {
+                DefenseRequestRules::assert($draft
+                    ? DefenseRequestRules::level($student, $type)
+                    : DefenseRequestRules::forReview($student, $type, $rawData, $submitted ? ($locked->data['date'] ?? null) : null));
+                $this->assertNoOtherInProgress($student, $type, except: $locked->id);
+            }
+            // Enviada: continua o orientador que confirmou, a não ser que o orientador atual a altere.
+            $advisor = match (true) {
+                ! $student => $locked->advisor,
+                $submitted && $role !== DefenseRequestPolicy::ADVISOR => $locked->advisor,
+                default => $this->advisorFor($actor, $student, $locked),
+            };
+            $content = $this->content($locked, $actor, $type, $answers($advisor, $locked), $advisor);
+            $content['confirmations_version'] = $role === DefenseRequestPolicy::STUDENT
+                ? ($locked->confirmations_version ?? $locked->schema_version)
+                : DefenseRequestForms::VERSION;
+            if ($submitted && ($fields = DefenseRequestChanges::between($locked, $type, $content['data'])) !== []) {
+                $content['edits'] = [...($locked->edits ?? []), [
+                    'user_id' => $actor->id,
+                    'name' => $actor->name,
+                    'role' => $role,
+                    'at' => now()->toIso8601String(),
+                    'fields' => $fields,
+                ]];
+            }
+            $locked->update($content);
+
+            return $locked;
+        });
+    }
+
+    /** Repetir o e-mail à lista que falhou (ou que não tinha destino). Nunca duas vezes. */
+    public function notifyList(DefenseRequest $request, User $actor): DefenseRequest
+    {
+        return $this->run(function () use ($request, $actor) {
+            [, $locked] = $this->lock($request);
+            $this->authorize($actor, 'notifyList', $locked);
+            if ($refusal = DefenseRequestListMailer::refusal($locked)) {
+                throw new DefenseRequestConflict($refusal);
+            }
+            $locked->update(DefenseRequestListMailer::claim());
 
             return $locked;
         });
@@ -135,7 +211,8 @@ class DefenseRequestWorkflow
 
     /**
      * Roda a transição numa transação; o aviso preparado lá dentro (via $notify) só é
-     * enviado se ela terminar sem erro.
+     * enviado se ela terminar sem erro. O mesmo vale para o e-mail à lista, quando a
+     * transição o reservou (list_notification = sending).
      */
     private function run(Closure $transition): mixed
     {
@@ -147,8 +224,42 @@ class DefenseRequestWorkflow
             });
         });
         $pending?->__invoke();
+        if ($result instanceof DefenseRequest && $result->list_notification === DefenseRequestListMailer::SENDING
+            && ($result->wasRecentlyCreated || $result->wasChanged(['list_notification', 'list_attempted_at']))) {
+            $this->listMailer->deliver($result);
+        }
 
         return $result;
+    }
+
+    /** O que muda ao passar a "enviada": data, quem enviou e a reserva do e-mail à lista. */
+    private function submission(DefenseRequestStatus $status, User $actor): array
+    {
+        return $status->isSubmitted()
+            ? ['submitted_at' => now(), 'sent_by_user_id' => $actor->id] + DefenseRequestListMailer::claim()
+            : [];
+    }
+
+    private function content(DefenseRequest $locked, User $actor, string $type, array $data, ?User $advisor): array
+    {
+        return [
+            'type' => $type,
+            'data' => $data,
+            'schema_version' => DefenseRequestForms::VERSION,
+            'advisor_user_id' => $advisor?->id,
+            'updated_by_user_id' => $actor->id,
+            'version' => $locked->version + 1,
+        ];
+    }
+
+    /** Quem age, se orienta o discente; senão o já gravado, se ainda orienta; senão o primeiro do cadastro. */
+    private function advisorFor(User $actor, User $student, ?DefenseRequest $request = null): ?User
+    {
+        $advisors = $student->advisors()->orderBy('users.id')->get();
+
+        return $advisors->firstWhere('id', $actor->id)
+            ?? $advisors->firstWhere('id', $request?->advisor_user_id)
+            ?? $advisors->first();
     }
 
     private function lockStudent(int $id): User
@@ -179,18 +290,20 @@ class DefenseRequestWorkflow
     private function assertNoOtherInProgress(User $student, string $type, ?int $except = null, bool $restoring = false): void
     {
         // Arquivadas ficam de fora (SoftDeletes).
-        $exists = DefenseRequest::query()
+        $other = DefenseRequest::query()
             ->where('student_user_id', $student->id)
             ->where('type', $type)
             ->whereIn('status', DefenseRequestStatus::inProgress())
             ->when($except, fn ($q) => $q->whereKeyNot($except))
-            ->exists();
+            ->first();
 
-        if ($exists) {
+        if ($other) {
             $label = DefenseRequestForms::get($type)['label'];
-            $message = $restoring
-                ? "Já existe outra solicitação de {$label} em andamento para este discente. Arquive aquela antes de restaurar esta."
-                : "Já existe uma solicitação de {$label} em andamento para este discente. Se o Colegiado a indeferiu, arquive-a e envie uma nova, ajustada (Art. 2º, § 3º da ".DefenseRequestForms::RESOLUTION.').';
+            $message = match (true) {
+                $restoring => "Já existe outra solicitação de {$label} em andamento para este discente. Arquive aquela antes de restaurar esta.",
+                $other->status === DefenseRequestStatus::DRAFT => "Já existe um rascunho de {$label} para este discente. Continue por ele, em Acompanhar.",
+                default => "Já existe uma solicitação de {$label} em andamento para este discente. Se o Colegiado a indeferiu, arquive-a e envie uma nova, ajustada.",
+            };
 
             throw ValidationException::withMessages(['type' => $message]);
         }

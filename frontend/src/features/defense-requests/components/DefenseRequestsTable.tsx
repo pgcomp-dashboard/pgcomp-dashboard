@@ -2,7 +2,7 @@ import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
-import { DefenseRequest, formatDate, STATUS_LABEL, STATUS_TONE } from "@/features/defense-requests/types";
+import { DefenseRequest, formatDate, lastEditText, STATUS_LABEL, STATUS_TONE } from "@/features/defense-requests/types";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { Eye } from "lucide-react";
 
@@ -56,6 +56,7 @@ export function DefenseRequestsTable({ requests, isLoading, onView, showSubmitte
                 Arquivada
               </Badge>
             )}
+            {lastEditText(info.row.original) && <span className="w-full text-xs text-muted-foreground">{lastEditText(info.row.original)}</span>}
           </span>
         );
       },
@@ -87,5 +88,31 @@ export function DefenseRequestsTable({ requests, isLoading, onView, showSubmitte
       </ErrorNotice>
     );
   }
-  return <DataTable columns={columns} data={requests} isLoading={isLoading} emptyMessage={emptyMessage} />;
+  return (
+    <DataTable
+      columns={columns}
+      data={requests}
+      isLoading={isLoading}
+      emptyMessage={emptyMessage}
+      // No celular o DataTable não mostra a tabela: sem isto, o cartão sai vazio.
+      renderMobileCard={({ original: r }) => (
+        <button type="button" className="flex w-full flex-col items-start gap-1 text-left text-sm" aria-label={`Ver solicitação: ${r.type_label}`} onClick={() => onView(r)}>
+          <span className="font-medium">{r.type_label}</span>
+          <span>{(r.answers.student_name as string) ?? "—"}</span>
+          <span className="text-muted-foreground">
+            {formatDate(r.answers.date as string)} {(r.answers.time as string) ?? ""}
+          </span>
+          <span className="text-muted-foreground">Orientador: {r.advisor?.name ?? ((r.answers.advisor as string) || "—")}</span>
+          {showSubmitter && <span className="text-muted-foreground">Aberta por {r.submitted_by?.name ?? "—"}</span>}
+          <span className="mt-1 flex flex-wrap gap-1">
+            <Badge variant="outline" className={STATUS_TONE[r.status]}>
+              {STATUS_LABEL[r.status]}
+            </Badge>
+            {r.archived_at && <Badge variant="outline">Arquivada</Badge>}
+            {lastEditText(r) && <span className="w-full text-xs text-muted-foreground">{lastEditText(r)}</span>}
+          </span>
+        </button>
+      )}
+    />
+  );
 }
