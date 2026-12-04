@@ -37,6 +37,10 @@ class UserController extends Controller
             'data' => [
                 ...$user->toArray(),
                 'secondary_email' => $user->secondaryEmail?->email,
+                'ano_ingresso' => $user->ano_ingresso,
+                'ano_limite' => $user->ano_limite,
+                'status_prazo' => $user->status_prazo?->value,
+                'is_atrasado' => $user->is_atrasado,
             ],
         ]);
     }
@@ -64,6 +68,10 @@ class UserController extends Controller
             'data' => [
                 ...$user->toArray(),
                 'secondary_email' => $user->secondaryEmail?->email,
+                'ano_ingresso' => $user->ano_ingresso,
+                'ano_limite' => $user->ano_limite,
+                'status_prazo' => $user->status_prazo?->value,
+                'is_atrasado' => $user->is_atrasado,
             ],
         ], 200);
     }

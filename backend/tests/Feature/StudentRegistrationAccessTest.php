@@ -9,6 +9,7 @@ use App\Mail\StudentRegistrationVerificationMail;
 use App\Models\Course;
 use App\Models\Area;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
@@ -216,6 +217,30 @@ class StudentRegistrationAccessTest extends TestCase
             'enrollment_year' => 2024,
             'enrollment_semester' => 2,
         ]);
+    }
+
+    public function test_current_user_response_includes_deadline_assessment(): void
+    {
+        $course = Course::firstOrCreate(['name' => 'Mestrado']);
+        $student = User::factory()->create([
+            'type' => UserType::STUDENT,
+            'course_id' => $course->id,
+            'registration' => 2024121388,
+            'enrollment_semester' => null,
+        ]);
+
+        Carbon::setTestNow('2026-06-01');
+        try {
+            $this->actingAs($student)
+                ->getJson('/api/user')
+                ->assertOk()
+                ->assertJsonPath('data.ano_ingresso', 2024)
+                ->assertJsonPath('data.ano_limite', 2026)
+                ->assertJsonPath('data.status_prazo', 'ANO_LIMITE')
+                ->assertJsonPath('data.is_atrasado', false);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_profile_rejects_invalid_enrollment_semester(): void

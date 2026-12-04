@@ -47,7 +47,7 @@ class SyncStudentEnrollmentDataTest extends TestCase
         ]);
         $unrecognized = User::factory()->create([
             'type' => UserType::STUDENT,
-            'registration' => 3000000000,
+            'registration' => 317219134,
         ]);
 
         $this->artisan('students:sync-enrollment-data')

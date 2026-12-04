@@ -20,5 +20,11 @@ export const normalizeUser = (data: any): User => {
     secondary_email: data.secondary_email ?? null,
     is_approved: data.is_approved === true || data.is_approved === 1,
     productions_count: data.writer_of_count,
+    enrollment_year: data.enrollment_year ?? null,
+    enrollment_semester: data.enrollment_semester ?? null,
+    ano_ingresso: data.ano_ingresso ?? null,
+    ano_limite: data.ano_limite ?? null,
+    status_prazo: data.status_prazo ?? null,
+    is_atrasado: data.is_atrasado === true || data.is_atrasado === 1,
   };
 };

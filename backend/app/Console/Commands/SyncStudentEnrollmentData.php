@@ -23,7 +23,7 @@ class SyncStudentEnrollmentData extends Command
             ->chunkById(200, function ($students) use (&$updated, &$unrecognized) {
                 foreach ($students as $student) {
                     if ($student->enrollment_year === null) {
-                        $student->enrollment_year = $this->yearFromRegistration($student->registration);
+                        $student->enrollment_year = User::extractEnrollmentYear($student->registration);
                     }
 
                     if ($student->enrollment_year === null) {
@@ -45,20 +45,4 @@ class SyncStudentEnrollmentData extends Command
         return self::SUCCESS;
     }
 
-    private function yearFromRegistration(int|string|null $registration): ?int
-    {
-        $registration = (string) $registration;
-
-        if (preg_match('/^20\d{2}/', $registration) === 1) {
-            return (int) substr($registration, 0, 4);
-        }
-
-        if (preg_match('/^([12])(\d{2})/', $registration, $matches) === 1) {
-            $century = $matches[1] === '1' ? 1900 : 2000;
-
-            return $century + (int) $matches[2];
-        }
-
-        return null;
-    }
 }

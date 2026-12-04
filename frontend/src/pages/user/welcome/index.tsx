@@ -9,6 +9,10 @@ import { AlertTriangle, Clock, CalendarDays, CalendarIcon, Flag, RefreshCcw } fr
 export default function WelcomePage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const defenseStatus =
+    auth?.user?.type === 'student' ? auth.user.status_prazo : null;
+  const isLate =
+    auth?.user?.type === 'student' && auth.user.is_atrasado === true;
 
   const { data: configurations } = useQuery({
     queryKey: ["configurations"],
@@ -42,7 +46,12 @@ export default function WelcomePage() {
   );
 
   useEffect(() => {
-    if (auth?.isAuthenticated && !auth?.isAdmin && (auth?.user?.productions_count ?? 0) > 0) {
+    if (
+      auth?.isAuthenticated
+      && !auth?.isAdmin
+      && auth?.user?.type !== 'student'
+      && (auth?.user?.productions_count ?? 0) > 0
+    ) {
       navigate('/portal/productions');
     }
   }, [auth, navigate]);
@@ -61,6 +70,36 @@ export default function WelcomePage() {
             </h2>
             <p className="text-amber-800">
               Estamos realizando manutenção no sistema. O portal estará disponível em breve. Agradecemos a compreensão.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {(isLate
+        || defenseStatus === 'ANO_LIMITE'
+        || defenseStatus === 'INDEFINIDO') && (
+        <div
+          role="alert"
+          className="flex items-start gap-4 rounded-xl border-2 border-amber-200 bg-amber-50 p-5 text-amber-950 shadow-sm"
+        >
+          <AlertTriangle className="mt-1 h-6 w-6 shrink-0 text-amber-600" />
+          <div className="space-y-2">
+            <h2 className="text-lg font-semibold">
+              {isLate
+                ? 'Atenção ao prazo de defesa'
+                : defenseStatus === 'ANO_LIMITE'
+                  ? 'Você está no ano limite para defesa'
+                  : 'Não foi possível definir seu prazo de defesa'}
+            </h2>
+            <p>
+              {isLate
+                ? `Pela matrícula, seu ano limite para defesa foi ${auth?.user?.ano_limite}.`
+                : defenseStatus === 'ANO_LIMITE'
+                  ? `Pela matrícula, ${auth?.user?.ano_ingresso} é seu ano de ingresso e ${auth?.user?.ano_limite} é o ano limite previsto para defesa.`
+                  : 'Não foi possível identificar um ano de ingresso válido pela sua matrícula. Solicite à coordenação a revisão do seu cadastro.'}
+            </p>
+            <p className="text-sm">
+              Caso já tenha defendido, ignore este aviso; os dados serão atualizados em breve.
             </p>
           </div>
         </div>
