@@ -11,7 +11,6 @@ import { StudentPicker } from "@/features/defense-requests/components/StudentPic
 import { identities, isOneOf, memberProblems, normalizeName } from "@/features/defense-requests/member";
 import {
   ADVISOR_SLOT_VERSION,
-  compositionSummary,
   DefenseAnswers,
   DefenseForm,
   DefenseFormField,
@@ -21,12 +20,10 @@ import {
   DefenseStage,
   isExternalMember,
   isMember,
-  LEVEL_LABEL,
   MemberOption,
   MemberValue,
   MIN_DAYS_AHEAD,
   PersonRef,
-  STATUS_LABEL,
   StudentOption,
 } from "@/features/defense-requests/types";
 import { clearDraft, DefenseDraft, draftTime, loadDraft, saveDraft, withDocuments } from "@/features/defense-requests/draft";
@@ -34,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { parseApiError } from "@/services/http-client";
 import { DefenseIntent, DefenseRequestInput } from "@/services/modules/defense-request.service";
 import { ApiError } from "@/types/common";
-import { Check, ChevronLeft, ChevronRight, Info, Plus, Save, Send } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Plus, Save, Send } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 interface DefenseRequestWizardProps {
@@ -46,8 +43,6 @@ interface DefenseRequestWizardProps {
   self?: StudentOption | null;
   /** Solicitação já gravada (rascunho, aguardando ou enviada), com CPF/Passaporte. */
   reviewing?: DefenseRequest | null;
-  /** Tipo escolhido no card da página: o wizard abre com nível e etapa já marcados. */
-  initial?: { level: DefenseLevel; stage: DefenseStage } | null;
   isSubmitting: boolean;
   onSave: (input: DefenseRequestInput, id: number | null) => Promise<DefenseRequest>;
   /** Edição simultânea: abrir a versão gravada no servidor (o digitado aqui se perde). */
@@ -95,7 +90,6 @@ export function DefenseRequestWizard({
   me,
   self,
   reviewing,
-  initial,
   isSubmitting,
   onSave,
   onReload,
@@ -136,8 +130,8 @@ export function DefenseRequestWizard({
     }
     return persona === "student" ? (self ?? null) : null;
   });
-  const [level, setLevel] = useState<DefenseLevel | null>(restored ? restored.level : (reviewForm?.level ?? self?.level ?? initial?.level ?? null));
-  const [stage, setStage] = useState<DefenseStage | null>(restored ? restored.stage : (reviewForm?.stage ?? initial?.stage ?? null));
+  const [level, setLevel] = useState<DefenseLevel | null>(restored ? restored.level : (reviewForm?.level ?? self?.level ?? null));
+  const [stage, setStage] = useState<DefenseStage | null>(restored ? restored.stage : (reviewForm?.stage ?? null));
   const [answers, setAnswers] = useState<DefenseAnswers>(() =>
     restored ? (reviewing ? withDocuments(restored.answers, reviewing.answers) : restored.answers) : reviewing ? reviewAnswers(reviewing, persona, me) : initialAnswers(persona, me, self),
   );
@@ -165,9 +159,6 @@ export function DefenseRequestWizard({
   // Só guarda rascunho depois que a pessoa mexeu em algo (abrir e fechar não deixa rascunho).
   const dirty = useRef(!!restored);
   const [editCoAdvisor, setEditCoAdvisor] = useState(false);
-
-  // "Trocar tipo" volta aos cards com o wizard montado (nada se perde). Rascunho sem tipo começa por eles.
-  const [choosingType, setChoosingType] = useState(!level || !stage);
 
   const form = useMemo(() => forms.find((f) => f.level === level && f.stage === stage), [forms, level, stage]);
   const fieldsOf = (section: string) => form?.fields.filter((f) => f.section === section) ?? [];
@@ -201,10 +192,6 @@ export function DefenseRequestWizard({
     [existing, form, student, record?.id],
   );
 
-  // O nível vem do curso e a API confere: card de um nível com discente de outro precisa de correção.
-  const levelMismatch = !!student?.level && !!level && student.level !== level;
-  const matchingForm = levelMismatch ? forms.find((f) => f.level === student.level && f.stage === stage) : undefined;
-
   /*
    * Trocar nível/etapa troca o formulário: as etapas seguintes passam a ser outras, então o
    * que já tinha sido "alcançado" e as vagas opcionais abertas deixam de valer. As respostas
@@ -227,6 +214,8 @@ export function DefenseRequestWizard({
     // Coordenação trocando o discente: o orientador sugerido era o do anterior.
     const replace = persona === "admin" && !!student && isMember(answers.member_1) && isOneOf(answers.member_1, student.advisors ?? []);
     setStudent(s);
+    // O nível é o do curso: os tipos oferecidos são só os do discente.
+    if (s.level) changeForm(s.level, stage);
     setAnswers((prev) => ({
       ...prev,
       student_name: s.name,
@@ -247,8 +236,7 @@ export function DefenseRequestWizard({
 
     if (stepDef.id === "student") {
       if (!student) next.student = { advisor: "Escolha o orientando.", admin: "Escolha o discente.", student: "Seu cadastro não foi encontrado." }[persona];
-      if (!form) next.stage = "Escolha o tipo de banca.";
-      if (levelMismatch) next.level = "O tipo escolhido não é do curso deste discente.";
+      if (student && !form) next.stage = "Escolha o tipo.";
       if (student && !answers.advisor) next.advisor = persona === "student" ? "Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular." : "O discente está sem orientador vinculado no cadastro.";
       if (duplicate) next.stage = "Já existe uma solicitação deste tipo em andamento.";
     } else {
@@ -397,36 +385,6 @@ export function DefenseRequestWizard({
   const current = STEPS[step];
   const isLast = step === STEPS.length - 1;
 
-  if (choosingType) {
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold">Trocar tipo de banca</h2>
-            <p className="text-sm text-muted-foreground">O que você já preencheu continua; só muda o que o novo tipo pede.</p>
-          </div>
-          <Button type="button" variant="outline" onClick={form ? () => setChoosingType(false) : onCancel}>
-            <ChevronLeft className="h-4 w-4" /> {form ? "Voltar sem trocar" : "Fechar"}
-          </Button>
-        </div>
-        <DefenseTypeCards
-          forms={forms}
-          // Discente e revisão: a pessoa é fixa, o nível também. O orientador ainda pode trocar o discente.
-          studentLevel={persona === "student" || record ? student?.level : null}
-          lockedLabel={persona === "student" ? undefined : "O discente é de"}
-          inProgress={student ? (f) => existing.find((r) => r.type === f.type && r.student_user_id === student.id && r.id !== record?.id) : undefined}
-          current={form}
-          changing
-          onOpen={(f) => {
-            changeForm(f.level, f.stage);
-            setChoosingType(false);
-          }}
-          onView={onViewExisting}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <Stepper step={step} reached={reached} onGo={goTo} />
@@ -434,21 +392,18 @@ export function DefenseRequestWizard({
       {restored && (
         <ErrorNotice
           tone="warning"
-          title={`Recuperamos o que você tinha preenchido neste navegador (às ${draftTime(restored)}).`}
+          title={`Recuperamos o que você preencheu às ${draftTime(restored)}.`}
           actions={
             <Button type="button" size="sm" variant="outline" onClick={onDiscardDraft}>
-              {record ? "Descartar e voltar ao que está salvo" : "Descartar e recomeçar"}
+              Descartar
             </Button>
           }
         >
-          <p className="text-muted-foreground">Ainda não foi salvo no servidor. CPF/Passaporte digitado e não salvo precisa ser digitado de novo.</p>
         </ErrorNotice>
       )}
 
       {outdated && (
-        <ErrorNotice tone="warning" title="A solicitação mudou no servidor desde a sua última edição neste navegador.">
-          <p className="text-muted-foreground">Abrimos a versão do servidor; o que não tinha sido salvo foi descartado.</p>
-        </ErrorNotice>
+        <ErrorNotice tone="warning" title="Outra pessoa alterou esta solicitação. Você está vendo a versão atual." />
       )}
 
       {notice && openItems.length > 0 && (
@@ -497,94 +452,58 @@ export function DefenseRequestWizard({
       <div className="min-h-[280px] space-y-5">
         <div>
           <h2 className="text-lg font-semibold">{current.title}</h2>
-          {form && step > 0 && <p className="text-sm text-muted-foreground">{form.title} · {answers.student_name as string}</p>}
+          {form && step > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {form.label}
+              {persona !== "student" && ` · ${answers.student_name as string}`}
+            </p>
+          )}
         </div>
 
         {current.id === "student" && (
           <div className="space-y-6">
-            {form && (
-              <section aria-label="Tipo de banca" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
-                <div className="min-w-0">
-                  <p className="font-semibold">{form.label}</p>
-                  <p className="text-xs text-muted-foreground">{compositionSummary(form)}</p>
-                </div>
-                {!(submitted && persona === "student") && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setChoosingType(true)}>
-                    Trocar tipo
-                  </Button>
-                )}
-              </section>
-            )}
-
             {persona !== "student" && !record && (
               <div className="space-y-2">
-                <Label htmlFor="defense-student">Discente *</Label>
+                <Label htmlFor="defense-student">Discente</Label>
                 <StudentPicker value={student} onChange={chooseStudent} scope={persona === "admin" ? "admin" : "portal"} />
                 {errors.student && <p className="text-xs font-medium text-destructive">{errors.student}</p>}
               </div>
             )}
 
             {student && (
-              <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-sm sm:grid-cols-3" aria-label="Dados do cadastro">
-                <Fact label={persona === "student" ? "Discente (você)" : "Discente"} value={student.name} />
-                <Fact
-                  label="Orientador"
-                  value={(answers.advisor as string) || "—"}
-                  hint={persona === "advisor" ? "você" : "do cadastro"}
-                  error={errors.advisor}
-                />
-                <div>
-                  <p className="text-xs text-muted-foreground">Coorientador</p>
-                  {editCoAdvisor ? (
-                    <Input aria-label="Coorientador" className="mt-1 h-8" value={(answers.co_advisor as string) ?? ""} onChange={(e) => set("co_advisor", e.target.value)} />
-                  ) : (
-                    <p className="font-medium">
-                      {(answers.co_advisor as string) || "Nenhum"}{" "}
-                      <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => setEditCoAdvisor(true)}>
-                        alterar
-                      </button>
-                    </p>
-                  )}
+              <>
+                <div className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3" aria-label="Dados do cadastro">
+                  {(persona === "student" || record) && <Fact label="Discente" value={student.name} />}
+                  <Fact label="Orientador" value={(answers.advisor as string) || "—"} error={errors.advisor} />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Coorientador</p>
+                    {editCoAdvisor ? (
+                      <Input aria-label="Coorientador" className="mt-1 h-8" value={(answers.co_advisor as string) ?? ""} onChange={(e) => set("co_advisor", e.target.value)} />
+                    ) : (
+                      <p className="font-medium">
+                        {(answers.co_advisor as string) || "Nenhum"}{" "}
+                        <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => setEditCoAdvisor(true)}>
+                          alterar
+                        </button>
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
 
-            {levelMismatch && form ? (
-              <ErrorNotice
-                tone={errors.level ? "error" : "warning"}
-                title={`${student.name} é discente de ${LEVEL_LABEL[student.level!].toLowerCase()}, e o tipo escolhido é ${form.label}.`}
-                actions={
-                  matchingForm && (
-                    <Button type="button" size="sm" onClick={() => changeForm(matchingForm.level, matchingForm.stage)}>
-                      Usar {matchingForm.label}
-                    </Button>
-                  )
-                }
-              >
-                <p className="text-muted-foreground">
-                  {persona !== "student" && !record
-                    ? `Use o tipo do curso do discente ou escolha acima um discente de ${LEVEL_LABEL[form.level].toLowerCase()}.`
-                    : "Use o tipo do curso do discente."}
-                </p>
-              </ErrorNotice>
-            ) : (
-              errors.level && <p className="text-xs font-medium text-destructive">{errors.level}</p>
-            )}
-
-            {duplicate ? (
-              <ErrorNotice
-                tone={errors.stage ? "error" : "warning"}
-                title={`Já existe ${duplicate.status === "draft" ? "um rascunho de" : "uma"} ${form?.label ?? "solicitação deste tipo"} ${persona === "student" ? "sua" : "para este discente"} (${STATUS_LABEL[duplicate.status]}).`}
-                actions={
-                  <Button type="button" size="sm" variant="outline" onClick={() => onViewExisting(duplicate)}>
-                    {duplicate.status === "draft" ? "Continuar o rascunho existente" : "Ver solicitação existente"}
-                  </Button>
-                }
-              >
-                <p className="text-muted-foreground">Só pode haver uma de cada tipo em andamento. Acompanhe a existente ou troque o tipo.</p>
-              </ErrorNotice>
-            ) : (
-              errors.stage && <p className="text-xs font-medium text-destructive">{errors.stage}</p>
+                <div className="space-y-2">
+                  <Label>Tipo</Label>
+                  <DefenseTypeCards
+                    forms={forms}
+                    level={student.level}
+                    value={form}
+                    disabled={submitted && persona === "student"}
+                    onChange={(f) => changeForm(f.level, f.stage)}
+                    inProgress={(f) => existing.find((r) => r.type === f.type && r.student_user_id === student.id && r.id !== record?.id)}
+                    onView={onViewExisting}
+                  />
+                  {errors.stage && <p className="text-xs font-medium text-destructive">{errors.stage}</p>}
+                </div>
+              </>
             )}
           </div>
         )}
@@ -626,10 +545,10 @@ export function DefenseRequestWizard({
               <section className="space-y-3" aria-label="Confirmações do orientador">
                 <h3 className="border-b pb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Confirmações do orientador</h3>
                 {persona === "admin" && (
-                  <p className="text-sm text-muted-foreground">São declarações do orientador ({(answers.advisor as string) || "—"}). Marque só com a concordância dele; fica registrado que foi a coordenação.</p>
+                  <p className="text-sm text-muted-foreground">Em nome de {(answers.advisor as string) || "—"}.</p>
                 )}
                 {reviewing && reviewing.confirmations_version < ADVISOR_SLOT_VERSION && submitted && (
-                  <p className="text-sm text-amber-700 dark:text-amber-400">A confirmação sobre afiliação e e-mail mudou desde o envio: leia e marque de novo.</p>
+                  <p className="text-sm text-amber-700 dark:text-amber-400">Uma confirmação mudou. Marque de novo.</p>
                 )}
                 {fieldsOf(SECTION.confirmations).map((field) => (
                   <div key={field.key} className={cn("flex items-start gap-3 rounded-md border p-3", errors[field.key] && "border-destructive/60")}>
@@ -649,31 +568,15 @@ export function DefenseRequestWizard({
                   </div>
                 ))}
                 {Object.keys(errors).some((k) => k.startsWith("confirm_")) && (
-                  <p className="text-xs font-medium text-destructive">Marque as confirmações obrigatórias para {submitted ? "salvar" : "enviar"}.</p>
+                  <p className="text-xs font-medium text-destructive">Marque todas as confirmações.</p>
                 )}
               </section>
             ) : (
-              <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                <p>
-                  {submitted ? (
-                    <>
-                      As confirmações do orientador continuam valendo. A sua alteração fica registrada para o orientador e a coordenação, e nenhum
-                      e-mail é reenviado.
-                    </>
-                  ) : handedOver ? (
-                    <>
-                      A solicitação já está com <strong>{(answers.advisor as string) || "seu orientador"}</strong>, que marca as confirmações e envia
-                      para a lista. Salvar não avisa ninguém.
-                    </>
-                  ) : (
-                    <>
-                      Este ainda não é o envio final: a solicitação vai para <strong>{(answers.advisor as string) || "seu orientador"}</strong>, que
-                      revisa, marca as confirmações (proficiência, pendências, egresso) e envia para a lista.
-                    </>
-                  )}
+              !onlySaves && (
+                <p className="text-sm text-muted-foreground">
+                  Próximo passo: <strong className="text-foreground">{(answers.advisor as string) || "seu orientador"}</strong> revisa e envia.
                 </p>
-              </div>
+              )
             )}
           </div>
         )}
@@ -873,7 +776,6 @@ function TextField({ field, value, onChange, error }: { field: DefenseFormField;
       {field.type === "textarea" ? (
         <>
           <Textarea id={id} name={field.key} rows={field.key === "abstract" ? 6 : 3} value={value} onChange={(e) => onChange(e.target.value)} />
-          <p className="text-right text-xs text-muted-foreground">{value.length} caracteres</p>
         </>
       ) : (
         <Input id={id} name={field.key} value={value} onChange={(e) => onChange(e.target.value)} />
@@ -905,42 +807,13 @@ function compositionProblems(form: DefenseForm, answers: DefenseAnswers, advisor
   const c = form.composition;
   const n = compositionCount(form, answers, advisors);
   const problems: string[] = [];
-  if (n.nominees < c.min_nominees)
-    problems.push(`Indique pelo menos ${c.min_nominees} pessoas além do orientador (titulares + suplentes); falta(m) ${c.min_nominees - n.nominees}.`);
-  if (n.substitutes < c.min_substitutes) problems.push(`Indique pelo menos ${c.min_substitutes} suplentes.`);
-  if (n.titulares < c.titulares) problems.push(`Esta banca precisa de pelo menos ${c.titulares} titulares; há ${n.titulares}.`);
-  if (n.externos < c.externos) problems.push(`Esta banca precisa de pelo menos ${c.externos} titular(es) externo(s) ao PGCOMP; há ${n.externos}.`);
-  if (n.titulares === n.externos) problems.push("Sem o orientador na banca, inclua pelo menos 1 titular do PGCOMP.");
+  const missing = c.min_nominees - n.nominees;
+  if (missing > 0) problems.push(`Falta${missing > 1 ? "m" : ""} ${missing} indicado${missing > 1 ? "s" : ""} (mínimo ${c.min_nominees}, fora o orientador).`);
+  if (n.substitutes < c.min_substitutes) problems.push(`Mínimo de ${c.min_substitutes} suplentes.`);
+  if (n.titulares < c.titulares) problems.push(`Mínimo de ${c.titulares} titulares.`);
+  if (n.externos < c.externos) problems.push(`Mínimo de ${c.externos} titular${c.externos > 1 ? "es" : ""} externo${c.externos > 1 ? "s" : ""} ao PGCOMP.`);
+  if (n.titulares === n.externos) problems.push("Inclua 1 titular do PGCOMP.");
   return problems;
-}
-
-function CompositionPanel({ form, answers, advisors, error }: { form: DefenseForm; answers: DefenseAnswers; advisors: MemberValue[]; error?: string }) {
-  const c = form.composition;
-  const n = compositionCount(form, answers, advisors);
-  const items: [string, number, number][] = [
-    ["Indicados além do orientador (titulares + suplentes)", n.nominees, c.min_nominees],
-    ["Suplentes", n.substitutes, c.min_substitutes],
-    [n.hasAdvisor ? "Titulares, com o orientador" : "Titulares, sem o orientador", n.titulares, c.titulares],
-    ...(c.externos > 0 ? [["Titulares externos ao PGCOMP", n.externos, c.externos] as [string, number, number]] : []),
-    ...(n.hasAdvisor ? [] : [["Titulares do PGCOMP", n.titulares - n.externos, 1] as [string, number, number]]),
-  ];
-  return (
-    <section aria-label="Composição mínima" className={cn("space-y-2 rounded-lg border bg-muted/30 p-4 text-sm", error && "border-destructive/60")}>
-      <p className="font-medium">Composição mínima</p>
-      <p className="text-muted-foreground">
-        O orientador vem como Titular 1 e pode ser trocado por outra pessoa. Ele não conta entre os {c.min_nominees} indicados. O Colegiado respeita a ordem de indicação; quem não for alocado como titular vira suplente.
-      </p>
-      <ul className="grid gap-1 sm:grid-cols-2">
-        {items.map(([label, have, need]) => (
-          <li key={label} className={cn("flex items-center gap-2", have >= need ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400")}>
-            {have >= need ? <Check className="h-3.5 w-3.5" /> : <Info className="h-3.5 w-3.5" />}
-            {label}: {have} de {need}
-          </li>
-        ))}
-      </ul>
-      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
-    </section>
-  );
 }
 
 const daysFromToday = (iso: string) => {
@@ -961,12 +834,12 @@ const daysLabel = (days: number) => (days === 0 ? "hoje" : `daqui a ${days} dia$
 
 function ShortNoticeWarning({ date }: { date: string | null | undefined }) {
   if (!date || !isShortNotice(date)) return null;
+  const days = daysFromToday(date);
   return (
-    <ErrorNotice tone="warning" title={`A data prevista é ${daysLabel(daysFromToday(date))}.`}>
-      <p className="text-muted-foreground">
-        A sessão só pode ocorrer ao menos {MIN_DAYS_AHEAD} dias depois da homologação pelo Colegiado. Você pode enviar assim mesmo.
-      </p>
-    </ErrorNotice>
+    <p role="alert" className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+      {days === 0 ? "A data é hoje." : `Faltam ${days} dia${days === 1 ? "" : "s"}.`} O usual é {MIN_DAYS_AHEAD} ou mais.
+    </p>
   );
 }
 
@@ -1017,56 +890,83 @@ function CommitteeStep({
   };
   const hasValue = (f: DefenseFormField) => isMember(answers[f.key]) && !!(answers[f.key] as MemberValue).name;
 
-  const renderGroup = (title: string, group: DefenseFormField[]) => {
+  // A regra pede mais indicados do que as vagas obrigatórias somam: as que faltam já vêm abertas.
+  const requiredSlots = fields.filter((f) => f.required).length;
+  const extraSlots = form ? Math.max(0, form.composition.min_nominees + 1 - requiredSlots) : 0;
+  const count = form ? compositionCount(form, answers, people.advisors) : null;
+
+  const renderGroup = (title: string, hint: string | null, group: DefenseFormField[], auto: number, status: [string, boolean][]) => {
     const required = group.filter((f) => f.required);
     // Vagas opcionais ficam escondidas até o usuário pedir (ou já terem valor).
     const optional = group.filter((f) => !f.required);
-    const shownOptional = optional.filter((f) => openOptional.includes(f.key) || hasValue(f));
+    const shownOptional = optional.filter((f, i) => i < auto || openOptional.includes(f.key) || hasValue(f));
     const nextOptional = optional.find((f) => !shownOptional.includes(f));
     if (!group.length) return null;
 
     return (
-      <section className="space-y-3" aria-label={title}>
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{title}</h3>
-        <div className="grid gap-3 lg:grid-cols-2">
-          {[...required, ...shownOptional].map((field) => (
-            <MemberSlot
-              key={field.key}
-              field={field}
-              value={isMember(answers[field.key]) ? (answers[field.key] as MemberValue) : null}
-              onChange={(v) => onChange(field.key, v)}
-              error={errors[field.key]}
-              isTaken={isTaken(field)}
-              isAdvisor={isMember(answers[field.key]) && isOneOf(answers[field.key] as MemberValue, people.advisors)}
-              onRemove={
-                field.required
-                  ? undefined
-                  : () => {
-                      onChange(field.key, null);
-                      setOpenOptional((prev) => prev.filter((k) => k !== field.key));
-                    }
-              }
-            />
-          ))}
+      <section className="space-y-2" aria-label={title}>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+          <span className="ml-auto flex gap-3 text-xs">
+            {status.map(([label, ok]) => (
+              <span key={label} className={cn("flex items-center gap-1", ok ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
+                {ok && <Check className="h-3 w-3" aria-hidden />}
+                {label}
+              </span>
+            ))}
+          </span>
+        </div>
+        <div className="space-y-2">
+          {[...required, ...shownOptional].map((field) => {
+            const optionalOpen = !field.required && optional.indexOf(field) >= auto;
+            return (
+              <MemberSlot
+                key={field.key}
+                field={field}
+                value={isMember(answers[field.key]) ? (answers[field.key] as MemberValue) : null}
+                onChange={(v) => onChange(field.key, v)}
+                error={errors[field.key]}
+                isTaken={isTaken(field)}
+                isAdvisor={isMember(answers[field.key]) && isOneOf(answers[field.key] as MemberValue, people.advisors)}
+                onRemove={
+                  optionalOpen
+                    ? () => {
+                        onChange(field.key, null);
+                        setOpenOptional((prev) => prev.filter((k) => k !== field.key));
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
         </div>
         {nextOptional && (
-          <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setOpenOptional((prev) => [...prev, nextOptional.key])}>
-            <Plus className="h-4 w-4" /> Adicionar {nextOptional.substitute ? "suplente" : "titular"} opcional
+          <Button type="button" variant="ghost" size="sm" className="ml-[5.25rem] gap-1 text-muted-foreground" onClick={() => setOpenOptional((prev) => [...prev, nextOptional.key])}>
+            <Plus className="h-4 w-4" /> {nextOptional.substitute ? "Suplente" : "Titular"}
           </Button>
         )}
       </section>
     );
   };
 
+  const c = form?.composition;
+  const emptyRequired = fields.some((f) => errors[f.key] && !hasValue(f));
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">
-        Busque pelo nome: docentes do PGCOMP e membros externos já cadastrados vêm com os dados preenchidos. Quem você cadastrar aqui fica
-        salvo para as próximas bancas.
-      </p>
-      {form && <CompositionPanel form={form} answers={answers} advisors={people.advisors} error={errors.committee} />}
-      {renderGroup("Titulares (em ordem de preferência)", fields.filter((f) => !f.substitute))}
-      {renderGroup("Suplentes", fields.filter((f) => f.substitute))}
+    <div className="max-w-3xl space-y-6">
+      {(emptyRequired || errors.committee) && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {emptyRequired ? "Preencha as vagas em vermelho." : errors.committee}
+        </p>
+      )}
+      {renderGroup(
+        "Titulares",
+        "em ordem de preferência",
+        fields.filter((f) => !f.substitute),
+        extraSlots,
+        c && count && c.externos > 0 ? [[`Externos: ${count.externos} de ${c.externos}`, count.externos >= c.externos]] : [],
+      )}
+      {renderGroup("Suplentes", null, fields.filter((f) => f.substitute), 0, [])}
     </div>
   );
 }
@@ -1109,8 +1009,7 @@ function ScheduleStep({
               onChange={(e) => onChange(field.key, e.target.value)}
             />
             {field.type === "date" && hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-            {/* O aviso de prazo já diz o mesmo que a dica da data. */}
-            {field.hint && !(field.type === "date" && shortNotice) && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+            {field.hint && field.type !== "date" && <p className="text-xs text-muted-foreground">{field.hint}</p>}
             {errors[field.key] && <p className="text-xs font-medium text-destructive">{errors[field.key]}</p>}
           </div>
         ))}
