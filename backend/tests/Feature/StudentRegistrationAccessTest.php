@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Fortify\CreateNewUser;
 use App\Enums\UserType;
 use App\Mail\AdminMail;
 use App\Mail\RegistrationMail;
@@ -38,6 +39,7 @@ class StudentRegistrationAccessTest extends TestCase
             'degree' => 'mestrado',
             'advisor_id' => $advisor->id,
             'is_external' => true,
+            'orcid' => '0000-0002-1825-0097',
         ]);
 
         $response->assertCreated()
@@ -53,6 +55,7 @@ class StudentRegistrationAccessTest extends TestCase
         $this->assertSame($secondaryEmail, $student->secondaryEmail->email);
         $this->assertSame($email, $student->email);
         $this->assertTrue($student->is_external);
+        $this->assertSame('0000-0002-1825-0097', $student->orcid);
         $this->assertTrue($student->advisors->contains($advisor));
         $this->withToken($response->json('token'))
             ->getJson('/api/portal/user')
@@ -71,6 +74,30 @@ class StudentRegistrationAccessTest extends TestCase
         $user->save();
 
         $this->assertTrue($user->fresh()->is_external);
+    }
+
+    public function test_professor_registration_accepts_optional_orcid(): void
+    {
+        Mail::fake();
+        $action = app(CreateNewUser::class);
+        $professor = $action->create([
+            'name' => 'Docente de Teste',
+            'email' => 'professor-'.uniqid().'@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'type' => UserType::PROFESSOR->value,
+            'orcid' => '0000-0002-1825-0097',
+        ]);
+        $professorWithoutOrcid = $action->create([
+            'name' => 'Docente sem ORCID',
+            'email' => 'professor-'.uniqid().'@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'type' => UserType::PROFESSOR->value,
+        ]);
+
+        $this->assertSame('0000-0002-1825-0097', $professor->fresh()->orcid);
+        $this->assertNull($professorWithoutOrcid->fresh()->orcid);
     }
 
     public function test_unapproved_students_can_access_portal_but_unapproved_professors_cannot(): void
@@ -107,13 +134,15 @@ class StudentRegistrationAccessTest extends TestCase
             'email' => 'student-'.uniqid().'@ufba.br',
             'secondary_email' => 'student-alt-'.uniqid().'@example.com',
             'is_external' => true,
+            'orcid' => '0000-0002-1825-0097',
         ])->assertOk();
 
         Mail::assertSent(
             StudentRegistrationVerificationMail::class,
             fn (StudentRegistrationVerificationMail $mail) =>
                 str_contains($mail->verificationUrl, 'secondary_email=student-alt-')
-                && str_contains($mail->verificationUrl, 'is_external=1'),
+                && str_contains($mail->verificationUrl, 'is_external=1')
+                && str_contains($mail->verificationUrl, 'orcid=0000-0002-1825-0097'),
         );
     }
 
@@ -138,11 +167,13 @@ class StudentRegistrationAccessTest extends TestCase
             'password' => 'password123',
             'password_confirmation' => 'password123',
             'is_external' => true,
+            'orcid' => '0000-0002-1825-0097',
         ]);
 
         $response->assertOk()
             ->assertJsonStructure(['token', 'name', 'role', 'type', 'is_approved']);
         $this->assertTrue($student->fresh()->is_external);
+        $this->assertSame('0000-0002-1825-0097', $student->fresh()->orcid);
         $this->assertDatabaseHas('user_email', [
             'user_id' => $student->id,
             'email' => $secondaryEmail,

@@ -47,6 +47,7 @@ interface RegistrationValues {
   registration: string;
   advisor_id: string;
   is_external: boolean;
+  orcid: string;
 }
 
 interface StudentOptions {
@@ -62,6 +63,7 @@ const initialValues: RegistrationValues = {
   registration: "",
   advisor_id: "",
   is_external: false,
+  orcid: "",
 };
 
 const strengthMap = [
@@ -78,6 +80,7 @@ const professorFormSchema = z
     password: z.string(),
     password_confirmation: z.string(),
     is_external: z.boolean(),
+    orcid: z.string().max(255, "O ORCID deve ter no máximo 255 caracteres."),
   })
   .superRefine((data, context) => {
     if (!data.name.trim()) {
@@ -175,6 +178,7 @@ export default function RegisterPage() {
           email: values.email,
           secondary_email: values.secondary_email,
           is_external: values.is_external,
+          orcid: values.orcid.trim() || null,
         });
         navigate("/student-registration-sent", {
           state: { email: values.email },
@@ -252,6 +256,7 @@ export default function RegisterPage() {
           degree: studentDegree,
           advisor_id: Number(values.advisor_id),
           is_external: values.is_external,
+          orcid: values.orcid.trim() || null,
         });
         auth?.login(response.token, response);
         toast.success("Cadastro realizado. Você já pode acessar o sistema.");
@@ -381,6 +386,17 @@ export default function RegisterPage() {
                   onChange={(event) =>
                     updateValue("secondary_email", event.target.value)
                   }
+                />
+              </label>
+            )}
+            {(step === "student-lookup" || step === "student-new") && (
+              <label className="grid gap-2 text-sm font-medium">
+                ORCID (opcional)
+                <Input
+                  type="text"
+                  placeholder="0000-0000-0000-0000"
+                  value={values.orcid}
+                  onChange={(event) => updateValue("orcid", event.target.value)}
                 />
               </label>
             )}
@@ -556,6 +572,7 @@ function ProfessorRegistrationForm({
       password: "",
       password_confirmation: "",
       is_external: false,
+      orcid: "",
     },
   });
   const passwordValue = useWatch({
@@ -569,7 +586,11 @@ function ProfessorRegistrationForm({
 
   async function onSubmit(values: ProfessorFormValues) {
     try {
-      await authService.register({ ...values, type: "professor" });
+      await authService.register({
+        ...values,
+        orcid: values.orcid.trim() || null,
+        type: "professor",
+      });
       onSuccess();
     } catch (error) {
       toast.error(parseApiError(error));
@@ -597,6 +618,24 @@ function ProfessorRegistrationForm({
                 <FormControl>
                   <Input placeholder="Seu nome" {...field} />
                 </FormControl>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="orcid"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>ORCID (opcional)</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="0000-0000-0000-0000"
+                    {...field}
+                  />
+                </FormControl>
+                <FormDescription>
+                  Se você tiver um identificador ORCID, informe-o aqui.
+                </FormDescription>
               </FormItem>
             )}
           />

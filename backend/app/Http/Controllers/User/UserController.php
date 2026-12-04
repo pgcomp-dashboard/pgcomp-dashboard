@@ -114,6 +114,7 @@ class UserController extends Controller
         ]);
         $validated = $request->validate([
             'is_external' => ['sometimes', 'boolean'],
+            'orcid' => ['sometimes', 'nullable', 'string', 'max:255'],
             'email' => [
                 'required',
                 'email:rfc',
@@ -156,6 +157,9 @@ class UserController extends Controller
         ];
         if (array_key_exists('is_external', $validated)) {
             $verificationParams['is_external'] = $validated['is_external'];
+        }
+        if (array_key_exists('orcid', $validated)) {
+            $verificationParams['orcid'] = $validated['orcid'];
         }
         $verificationUrl = config('app.front_url') . '/student-set-password?' . http_build_query($verificationParams);
 
@@ -205,6 +209,7 @@ class UserController extends Controller
             'degree' => ['required', Rule::in(['mestrado', 'doutorado'])],
             'advisor_id' => ['required', Rule::exists('users', 'id')->where('type', UserType::PROFESSOR->value)],
             'is_external' => ['sometimes', 'boolean'],
+            'orcid' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -226,6 +231,7 @@ class UserController extends Controller
                 'type' => UserType::STUDENT,
                 'course_id' => $course->id,
                 'is_external' => $validated['is_external'] ?? false,
+                'orcid' => $validated['orcid'] ?? null,
             ]);
             $user->is_approved = true;
             $user->save();
@@ -283,6 +289,7 @@ class UserController extends Controller
             'token' => ['required', 'string'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'is_external' => ['sometimes', 'boolean'],
+            'orcid' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -323,6 +330,9 @@ class UserController extends Controller
             ];
             if (array_key_exists('is_external', $validated)) {
                 $userData['is_external'] = $validated['is_external'];
+            }
+            if (array_key_exists('orcid', $validated)) {
+                $userData['orcid'] = $validated['orcid'];
             }
             $user->forceFill($userData)->save();
             $user->secondaryEmail()->create([
