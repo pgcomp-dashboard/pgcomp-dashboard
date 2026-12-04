@@ -252,6 +252,46 @@ class DefenseRequestForms
         return $rules;
     }
 
+    /** Rascunho: nada é obrigatório; só o formato (tamanho e tipo) é conferido. */
+    public static function draftRules(string $type): array
+    {
+        $rules = [];
+        foreach (self::get($type)['fields'] ?? [] as $field) {
+            $key = 'data.'.$field['key'];
+            if ($field['type'] === 'member') {
+                $rules[$key] = ['nullable', 'array'];
+                foreach (['name', 'affiliation', 'email', 'orcid'] as $part) {
+                    $rules["$key.$part"] = ['nullable', 'string', 'max:255'];
+                }
+                $rules["$key.lattes"] = ['nullable', 'string', 'max:500'];
+                $rules["$key.document"] = ['nullable', 'string', 'max:40'];
+                $rules["$key.user_id"] = $rules["$key.external_member_id"] = ['nullable', 'integer'];
+
+                continue;
+            }
+            $rules[$key] = ['nullable', ...match ($field['type']) {
+                'text' => ['string', 'max:500'],
+                'textarea' => ['string', 'max:10000'],
+                'confirm' => ['boolean'],
+                default => ['string', 'max:20'],
+            }];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * Frases das confirmações que mudaram desde a versão em que foram marcadas: quem abre uma
+     * solicitação já enviada vê o que o orientador declarou na época. (Na v2 a frase terminava
+     * com a citação do artigo, que não é mais exibida.)
+     */
+    public static function confirmationLabels(int $version): array
+    {
+        return $version >= 4 ? [] : [
+            'confirm_affiliations' => 'Confirmo que informei a afiliação institucional e o Lattes de todos os indicados (ou ORCID/perfil institucional, para estrangeiros ou sem Lattes).',
+        ];
+    }
+
     /** Nomes legíveis para as mensagens de erro. */
     public static function attributes(string $type): array
     {
@@ -287,14 +327,14 @@ class DefenseRequestForms
      * Mantém só as chaves do schema (descarta qualquer campo extra enviado).
      * Sem $withConfirmations (discente), as confirmações ficam desmarcadas: são do orientador.
      */
-    public static function only(string $type, array $data, bool $withConfirmations = true): array
+    public static function only(string $type, array $data, bool $withConfirmations = true, bool $draft = false): array
     {
         $result = [];
         foreach (self::get($type)['fields'] ?? [] as $field) {
             $value = $data[$field['key']] ?? null;
             $result[$field['key']] = match ($field['type']) {
                 'confirm' => $withConfirmations && filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                'member' => CommitteeMember::toStore($value),
+                'member' => $draft ? CommitteeMember::toDraft($value) : CommitteeMember::toStore($value),
                 default => $value,
             };
         }

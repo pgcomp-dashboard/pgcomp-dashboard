@@ -5,8 +5,10 @@ namespace App\Http\Resources;
 use App\Domain\DefenseRequests\CommitteeMember;
 use App\Domain\DefenseRequests\DefenseRequestDenied;
 use App\Domain\DefenseRequests\DefenseRequestForms;
+use App\Domain\DefenseRequests\DefenseRequestListMailer;
 use App\Enums\DefenseRequestStatus;
 use App\Models\DefenseRequest;
+use App\Policies\DefenseRequestPolicy;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Gate;
 
@@ -54,12 +56,27 @@ class DefenseRequestResource extends JsonResource
                 'name' => $this->user->name,
                 'email' => $this->user->email,
             ] : null),
-            // Aguardando: quem revisa é o orientador atual do cadastro. Enviada: quem enviou.
-            'advisor' => $this->whenLoaded('advisor', fn () => $this->status === DefenseRequestStatus::AWAITING_ADVISOR && $this->student
+            // Rascunho e aguardando: quem revisa é o orientador atual do cadastro. Enviada: quem enviou.
+            'advisor' => $this->whenLoaded('advisor', fn () => $this->status !== DefenseRequestStatus::SUBMITTED && $this->student
                 ? $person($this->student->advisors->sortBy('id')->first())
                 : $person($this->advisor)),
             'archived_at' => $this->deleted_at,
             'archived_by' => $this->whenLoaded('archivedBy', fn () => $person($this->archivedBy)),
+            'version' => $this->version,
+            'updated_by' => $this->whenLoaded('updatedBy', fn () => $person($this->updatedBy)),
+            'updated_at' => $this->updated_at,
+            'sent_by' => $this->whenLoaded('sentBy', fn () => $person($this->sentBy)),
+            // Alterações depois do envio (quem, quando e quais campos).
+            'edits' => $this->edits ?? [],
+            // Enviada em versão antiga: a frase que o orientador marcou na época.
+            'confirmations_version' => $this->confirmations_version ?? $this->schema_version,
+            'confirmation_labels' => (object) ($this->status->isSubmitted() ? DefenseRequestForms::confirmationLabels($this->confirmations_version ?? $this->schema_version) : []),
+            'list_notification' => $this->list_notification,
+            'list_notified_at' => $this->list_notified_at,
+            'my_role' => $viewer ? DefenseRequestPolicy::role($viewer, $this->resource) : null,
+            'can_update' => $can('update'),
+            'can_send' => $can('send'),
+            'can_notify_list' => $can('notifyList') && DefenseRequestListMailer::refusal($this->resource) === null,
             'can_review' => $can('review'),
             'can_archive' => $can('archive'),
             'can_restore' => $can('restore'),
