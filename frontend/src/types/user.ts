@@ -25,6 +25,8 @@ export type Student = UserBase & {
   type: "student";
   email?: string;
   registration: number;
+  enrollment_year?: number | null;
+  enrollment_semester?: 1 | 2 | null;
   area_id: number;
   course_id: number;
   lattes_url?: string;

@@ -190,6 +190,68 @@ class StudentRegistrationAccessTest extends TestCase
         ]);
     }
 
+    public function test_student_can_update_enrollment_year_and_semester_from_profile(): void
+    {
+        $student = User::factory()->create([
+            'type' => UserType::STUDENT,
+            'email' => 'student-'.uniqid().'@ufba.br',
+        ]);
+        $primaryEmail = 'student-'.uniqid().'@ufba.br';
+        $secondaryEmail = 'secondary-'.uniqid().'@example.com';
+
+        $this->actingAs($student)
+            ->putJson('/api/portal/user', [
+                'name' => $student->name,
+                'email' => $primaryEmail,
+                'secondary_email' => $secondaryEmail,
+                'enrollment_year' => 2024,
+                'enrollment_semester' => 2,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.enrollment_year', 2024)
+            ->assertJsonPath('data.enrollment_semester', 2);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $student->id,
+            'enrollment_year' => 2024,
+            'enrollment_semester' => 2,
+        ]);
+    }
+
+    public function test_profile_rejects_invalid_enrollment_semester(): void
+    {
+        $student = User::factory()->create([
+            'type' => UserType::STUDENT,
+            'email' => 'student-'.uniqid().'@ufba.br',
+        ]);
+
+        $this->actingAs($student)
+            ->putJson('/api/portal/user', [
+                'name' => $student->name,
+                'email' => $student->email,
+                'secondary_email' => 'secondary-'.uniqid().'@example.com',
+                'enrollment_semester' => 3,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('enrollment_semester');
+    }
+
+    public function test_non_students_cannot_update_enrollment_fields_from_profile(): void
+    {
+        $professor = User::factory()->create([
+            'type' => UserType::PROFESSOR,
+            'is_approved' => true,
+        ]);
+
+        $this->actingAs($professor)
+            ->putJson('/api/portal/user', [
+                'enrollment_year' => 2024,
+                'enrollment_semester' => 1,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['enrollment_year', 'enrollment_semester']);
+    }
+
     public function test_student_primary_email_cannot_match_another_users_secondary_email(): void
     {
         $owner = User::factory()->create(['type' => UserType::STUDENT]);

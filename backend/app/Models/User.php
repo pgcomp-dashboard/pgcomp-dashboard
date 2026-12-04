@@ -116,6 +116,8 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
 
     protected $fillable = [
         'registration',
+        'enrollment_year',
+        'enrollment_semester',
         'siape',
         'name',
         'type',
@@ -148,6 +150,8 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'type' => UserType::class,
         'siape' => 'int',
         'course_id' => 'int',
+        'enrollment_year' => 'int',
+        'enrollment_semester' => 'int',
         'pq' => 'boolean',
         'is_approved' => 'boolean',
         'is_senior' => 'boolean',

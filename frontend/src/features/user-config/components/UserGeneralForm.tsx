@@ -7,6 +7,13 @@ import {
   FormLabel,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useFormErrorToast } from '@/hooks/useFormErrorToast';
 import { UseFormReturn } from 'react-hook-form';
@@ -130,6 +137,58 @@ export function UserGeneralForm({
             )}
           />
         </div>
+        {isStudent && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="enrollment_year"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Ano de ingresso:</FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      type="number"
+                      min={1900}
+                      max={2100}
+                      value={field.value ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        field.onChange(value === '' ? null : Number(value));
+                      }}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="enrollment_semester"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Semestre de ingresso:</FormLabel>
+                  <Select
+                    value={field.value == null ? 'none' : String(field.value)}
+                    onValueChange={(value) => {
+                      field.onChange(value === 'none' ? null : Number(value));
+                    }}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione o semestre" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="none">Não informado</SelectItem>
+                      <SelectItem value="1">1º semestre</SelectItem>
+                      <SelectItem value="2">2º semestre</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FormItem>
+              )}
+            />
+          </div>
+        )}
         <FormField
           control={form.control}
           name="lattes_url"

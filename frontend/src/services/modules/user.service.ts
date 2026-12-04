@@ -1,6 +1,6 @@
 import { Ranking } from "@/types/academic";
 import { PaginatedResponse, RequestBodyType } from "@/types/common";
-import { AdminUser, AdminUserUpdate, Professor, User } from "@/types/user";
+import { AdminUser, AdminUserUpdate, User } from "@/types/user";
 import { apiClient } from "../http-client";
 
 export const userService = {
@@ -24,7 +24,7 @@ export const userService = {
   },
 
   async updateUser(body: RequestBodyType) {
-    return await apiClient.put<{ status: number; data: Professor }>(
+    return await apiClient.put<{ status: number; data: User }>(
       "/api/portal/user",
       body,
     );

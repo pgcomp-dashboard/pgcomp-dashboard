@@ -47,6 +47,8 @@ export function useUserConfig() {
       email: '',
       secondary_email: '',
       registration: '',
+      enrollment_year: null,
+      enrollment_semester: null,
       siape: 0,
       lattes_url: '',
       pq: false,
@@ -58,6 +60,8 @@ export function useUserConfig() {
         email: userInfo.email ?? '',
         secondary_email: userInfo.secondary_email ?? '',
         registration: userInfo.type === 'student' ? String(userInfo.registration) : '',
+        enrollment_year: userInfo.type === 'student' ? userInfo.enrollment_year ?? null : null,
+        enrollment_semester: userInfo.type === 'student' ? userInfo.enrollment_semester ?? null : null,
         siape: userInfo.type === 'professor' ? userInfo.siape : 0,
         lattes_url: userInfo.type !== 'manager' ? (userInfo.lattes_url ?? '') : '',
         pq: userInfo.type === 'professor' ? userInfo.pq : false,
@@ -79,13 +83,24 @@ export function useUserConfig() {
 
   const onGeneralSubmit = async (values: UserConfigFormValues) => {
     try {
-      await userService.updateUser(values);
+      const payload = { ...values };
+      if (userInfo?.type !== 'student') {
+        delete payload.enrollment_year;
+        delete payload.enrollment_semester;
+      }
+      await userService.updateUser(payload);
       setUserInfo((current) =>
         current
           ? {
             ...current,
             email: values.email,
             secondary_email: values.secondary_email ?? null,
+            ...(current.type === 'student'
+              ? {
+                enrollment_year: values.enrollment_year ?? null,
+                enrollment_semester: values.enrollment_semester ?? null,
+              }
+              : {}),
           }
           : current,
       );
