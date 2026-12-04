@@ -25,7 +25,7 @@ class StudentRegistrationAccessTest extends TestCase
             'type' => UserType::PROFESSOR,
             'is_approved' => true,
         ]);
-        $registration = random_int(3000000000, 9000000000);
+        $registration = (int) ('2026'.str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT));
         $email = 'student-'.uniqid().'@ufba.br';
         $secondaryEmail = 'student-alt-'.uniqid().'@example.com';
 
@@ -55,6 +55,7 @@ class StudentRegistrationAccessTest extends TestCase
         $this->assertSame($secondaryEmail, $student->secondaryEmail->email);
         $this->assertSame($email, $student->email);
         $this->assertTrue($student->is_external);
+        $this->assertSame(2026, $student->enrollment_year);
         $this->assertSame('0000-0002-1825-0097', $student->orcid);
         $this->assertTrue($student->advisors->contains($advisor));
         $this->withToken($response->json('token'))

@@ -11,6 +11,21 @@ class SyncStudentEnrollmentDataTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_new_students_get_enrollment_year_from_registration_immediately(): void
+    {
+        $modern = User::factory()->create([
+            'type' => UserType::STUDENT,
+            'registration' => 2026100766,
+        ]);
+        $legacy = User::factory()->create([
+            'type' => UserType::STUDENT,
+            'registration' => 218222089,
+        ]);
+
+        $this->assertSame(2026, $modern->enrollment_year);
+        $this->assertSame(2018, $legacy->enrollment_year);
+    }
+
     public function test_infers_year_from_both_formats_and_preserves_semester_values(): void
     {
         $legacy = User::factory()->create([

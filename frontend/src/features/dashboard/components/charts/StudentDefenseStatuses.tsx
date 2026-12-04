@@ -1,7 +1,7 @@
 import { ChartContainer } from '@/components/ui/chart';
 import { dashboardService } from '@/services/modules/dashboard.service';
 import { useQuery } from '@tanstack/react-query';
-import { Cell, Legend, Pie, PieChart, Tooltip } from 'recharts';
+import { Cell, LabelList, Legend, Pie, PieChart, Tooltip } from 'recharts';
 
 const DEFENSE_STATUSES = [
   {
@@ -51,6 +51,11 @@ export default function StudentDefenseStatusesChart() {
     count: counts.get(status) ?? 0,
     color,
   }));
+  const totalCount = chartData.reduce((total, entry) => total + entry.count, 0);
+  const chartDataWithPercentages = chartData.map((entry) => ({
+    ...entry,
+    percentage: totalCount > 0 ? (entry.count / totalCount) * 100 : 0,
+  }));
 
   return (
     <div className="space-y-4">
@@ -60,13 +65,26 @@ export default function StudentDefenseStatusesChart() {
       >
         <PieChart>
           <Pie
-            data={chartData}
+            data={chartDataWithPercentages}
             dataKey="count"
             nameKey="name"
             cx="50%"
             cy="45%"
             outerRadius={120}
           >
+            <LabelList
+              dataKey="percentage"
+              position="inside"
+              formatter={(value: number) =>
+                value > 0 && value < 1 ? '<1%' : `${value.toFixed(0)}%`
+              }
+              fill="#fff"
+              stroke="#1f2937"
+              strokeWidth={3}
+              paintOrder="stroke"
+              fontSize={14}
+              fontWeight={700}
+            />
             {chartData.map((entry) => (
               <Cell key={entry.name} fill={entry.color} />
             ))}

@@ -171,6 +171,15 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'is_external' => false,
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            if ($user->type === UserType::STUDENT && $user->enrollment_year === null) {
+                $user->enrollment_year = self::extractEnrollmentYear($user->registration);
+            }
+        });
+    }
+
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
