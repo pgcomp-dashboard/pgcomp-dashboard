@@ -2,7 +2,7 @@ import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
-import { DefenseRequest, formatDate, STATUS_LABEL, STATUS_TONE } from "@/features/defense-requests/types";
+import { DefenseRequest, formatDate, lastEditText, STATUS_LABEL, STATUS_TONE } from "@/features/defense-requests/types";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { Eye } from "lucide-react";
 
@@ -56,6 +56,7 @@ export function DefenseRequestsTable({ requests, isLoading, onView, showSubmitte
                 Arquivada
               </Badge>
             )}
+            {lastEditText(info.row.original) && <span className="w-full text-xs text-muted-foreground">{lastEditText(info.row.original)}</span>}
           </span>
         );
       },
@@ -108,6 +109,7 @@ export function DefenseRequestsTable({ requests, isLoading, onView, showSubmitte
               {STATUS_LABEL[r.status]}
             </Badge>
             {r.archived_at && <Badge variant="outline">Arquivada</Badge>}
+            {lastEditText(r) && <span className="w-full text-xs text-muted-foreground">{lastEditText(r)}</span>}
           </span>
         </button>
       )}

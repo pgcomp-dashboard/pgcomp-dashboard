@@ -4,19 +4,23 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useStudentLookup } from "@/features/defense-requests/hooks/useDefenseRequests";
 import { LEVEL_LABEL, StudentOption } from "@/features/defense-requests/types";
+import { DefenseScope } from "@/services/modules/defense-request.service";
 import { ChevronsUpDown, GraduationCap } from "lucide-react";
 import { useState } from "react";
 
 interface StudentPickerProps {
   value: StudentOption | null;
   onChange: (student: StudentOption) => void;
+  /** admin: qualquer discente ativo. */
+  scope?: DefenseScope;
 }
 
-/** Orientador escolhe o discente entre os orientandos dele (a API só aceita orientando). */
-export function StudentPicker({ value, onChange }: StudentPickerProps) {
+/** Orientador escolhe entre os orientandos dele; coordenação, entre todos (a API confere). */
+export function StudentPicker({ value, onChange, scope = "portal" }: StudentPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const lookup = useStudentLookup(query, open);
+  const lookup = useStudentLookup(query, open, scope);
+  const all = scope === "admin";
   const students = lookup.data ?? [];
 
   return (
@@ -30,13 +34,13 @@ export function StudentPicker({ value, onChange }: StudentPickerProps) {
     >
       <PopoverTrigger asChild>
         <Button id="defense-student" type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal sm:max-w-md">
-          {value ? value.name : <span className="text-muted-foreground">Escolha o orientando…</span>}
+          {value ? value.name : <span className="text-muted-foreground">{all ? "Escolha o discente…" : "Escolha o orientando…"}</span>}
           <ChevronsUpDown className="h-4 w-4 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-[320px] p-0" align="start">
         <Command shouldFilter={false}>
-          <CommandInput placeholder="Buscar entre seus orientandos…" value={query} onValueChange={setQuery} />
+          <CommandInput placeholder={all ? "Buscar discente…" : "Buscar entre seus orientandos…"} value={query} onValueChange={setQuery} />
           <CommandList>
             <CommandEmpty>
               {lookup.isFetching ? (
@@ -44,11 +48,11 @@ export function StudentPicker({ value, onChange }: StudentPickerProps) {
               ) : lookup.isError ? (
                 <LookupFailed onRetry={() => lookup.refetch()} />
               ) : (
-                "Nenhum orientando encontrado."
+                all ? "Nenhum discente encontrado." : "Nenhum orientando encontrado."
               )}
             </CommandEmpty>
             {students.length > 0 && (
-              <CommandGroup heading="Seus orientandos">
+              <CommandGroup heading={all ? "Discentes" : "Seus orientandos"}>
                 {students.map((s) => (
                   <CommandItem
                     key={s.id}

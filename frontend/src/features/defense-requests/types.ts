@@ -65,7 +65,7 @@ export type ExternalMemberOutcome = "created" | "updated" | "kept" | "professor"
 export type DefenseAnswerValue = string | boolean | MemberValue | null;
 export type DefenseAnswers = Record<string, DefenseAnswerValue>;
 
-export type DefenseStatus = "awaiting_advisor" | "submitted";
+export type DefenseStatus = "draft" | "awaiting_advisor" | "submitted";
 
 export interface PersonRef {
   id: number;
@@ -90,6 +90,26 @@ export interface DefenseRequest {
   /** Só quando aberta para editar (GET /{id}): como entram numa vaga. */
   advisors?: MemberValue[];
   co_advisors?: MemberValue[];
+  /** Sobe a cada gravação; volta no PUT (409 se mudou). */
+  version: number;
+  updated_by?: PersonRef | null;
+  updated_at: string;
+  sent_by?: PersonRef | null;
+  /** Alterações depois do envio. */
+  edits: DefenseEdit[];
+  /** Versão do formulário em que as confirmações foram marcadas. */
+  confirmations_version: number;
+  /** Enviada em versão antiga: a frase marcada na época, por campo. */
+  confirmation_labels: Record<string, string>;
+  /** E-mail à lista; nulo = não enviada, ou enviada antes de existir a lista. */
+  list_notification: "sending" | "sent" | "failed" | "not_configured" | null;
+  list_notified_at: string | null;
+  /** Papel de quem está vendo nesta solicitação. */
+  my_role: DefensePersona | null;
+  can_update: boolean;
+  /** Enviar (discente: ao orientador; orientador e coordenação: à lista). */
+  can_send: boolean;
+  can_notify_list: boolean;
   can_review: boolean;
   can_archive: boolean;
   can_restore: boolean;
@@ -97,6 +117,20 @@ export interface DefenseRequest {
   can_delete: boolean;
   submitted_at: string | null;
   created_at: string;
+}
+
+/** Quem preenche: o discente da defesa, o orientador atual ou a coordenação. */
+export type DefensePersona = "student" | "advisor" | "admin";
+
+export const ROLE_LABEL: Record<DefensePersona, string> = { student: "discente", advisor: "orientador", admin: "coordenação" };
+
+export interface DefenseEdit {
+  user_id: number;
+  name: string;
+  role: DefensePersona;
+  at: string;
+  /** Rótulos dos campos alterados. */
+  fields: string[];
 }
 
 /** Discente vindo do cadastro: nível pelo curso, orientador e coorientador vinculados. */
@@ -126,22 +160,31 @@ export interface MemberOption extends MemberValue {
  * um status novo no tipo faz o TypeScript cobrar rótulo, cor e mensagem (nada cai num "else").
  */
 export const STATUS_LABEL: Record<DefenseStatus, string> = {
+  draft: "Rascunho",
   awaiting_advisor: "Aguardando orientador",
   submitted: "Enviada à coordenação",
 };
 
 export const STATUS_TONE: Record<DefenseStatus, string> = {
+  draft: "border-sky-500/50 text-sky-700 dark:text-sky-400",
   awaiting_advisor: "border-amber-500/50 text-amber-700 dark:text-amber-400",
   submitted: "border-emerald-500/50 text-emerald-700 dark:text-emerald-400",
 };
 
-/** Mensagem depois de abrir a solicitação, conforme o estado em que ela nasceu. */
-export const STATUS_CREATED_MESSAGE: Record<DefenseStatus, (request: DefenseRequest) => string> = {
-  awaiting_advisor: (r) => `Solicitação enviada para ${r.advisor?.name ?? "seu orientador"} revisar.`,
-  submitted: () => "Solicitação de banca enviada à coordenação!",
+/** Enviada, mas a lista não recebeu: a tela mostra o motivo e deixa repetir. */
+export const listPending = (r: DefenseRequest) => r.list_notification === "failed" || r.list_notification === "not_configured" || r.list_notification === "sending";
+
+/** 2026-12-03T14:05:00Z → 03/12/2026, 11:05 (horário da pessoa). */
+export const formatDateTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
+
+/** "Alterada depois do envio em … por …" (última alteração). */
+export const lastEditText = (r: DefenseRequest) => {
+  const edit = r.edits.at(-1);
+  return edit ? `Alterada depois do envio em ${formatDateTime(edit.at)} por ${edit.name} (${ROLE_LABEL[edit.role]})` : null;
 };
 
-/** Papel no fluxo de banca (espelha DefenseRequestPolicy::create). A coordenação só acompanha pelo /admin. */
+/** Papel no fluxo de banca (espelha DefenseRequestPolicy::create). A coordenação trabalha pelo /admin. */
 export type DefenseRole = "student" | "advisor" | "coordination";
 
 export const defenseRole = (userType: string | undefined): DefenseRole =>

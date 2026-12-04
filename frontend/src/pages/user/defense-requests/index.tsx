@@ -3,17 +3,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice";
 import { DefenseTypeCards } from "@/features/defense-requests/components/DefenseTypeCards";
 import { DefenseRequestDetailsDialog } from "@/features/defense-requests/components/DefenseRequestDetailsDialog";
-import { DefensePersona, DefenseRequestWizard } from "@/features/defense-requests/components/DefenseRequestWizard";
+import { DefenseRequestWizard } from "@/features/defense-requests/components/DefenseRequestWizard";
 import { DefenseRequestsTable } from "@/features/defense-requests/components/DefenseRequestsTable";
 import {
   useArchivedDefenseRequests,
   useDefenseRequestForms,
   useMyDefenseRequests,
-  useOpenForReview,
+  useOpenForEditing,
+  useSaveDefenseRequest,
   useStudentLookup,
 } from "@/features/defense-requests/hooks/useDefenseRequests";
 import { clearDraft, draftTime, loadDraft } from "@/features/defense-requests/draft";
-import { DefenseForm, DefenseRequest, defenseRole } from "@/features/defense-requests/types";
+import { DefenseForm, DefensePersona, DefenseRequest, defenseRole, formatDateTime, listPending } from "@/features/defense-requests/types";
 import useAuth from "@/hooks/auth";
 import { ClipboardCheck, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -22,19 +23,21 @@ import { toast } from "sonner";
 
 /**
  * Solicitação de banca.
- * - Discente: abre para si; vai para o orientador revisar.
- * - Orientador: revisa o que os orientandos abriram, ou abre direto para um deles.
+ * - Discente: preenche para si e envia ao orientador.
+ * - Orientador: revisa e envia para a lista, ou abre direto para um orientando.
+ * Os dois salvam rascunho no servidor e editam também depois do envio.
  */
 export default function DefenseRequestsPage() {
   const auth = useAuth();
-  // A coordenação só acompanha (pelo /admin); quem abre é o discente ou o orientador.
+  // A coordenação cadastra e edita pelo /admin.
   const role = defenseRole(auth?.user?.type);
   const isCoordination = role === "coordination";
   const persona: DefensePersona = role === "student" ? "student" : "advisor";
   const me = { id: auth?.user?.id ?? 0, name: auth?.user?.name ?? "" };
 
   const forms = useDefenseRequestForms();
-  const { requests, isLoading, isError, refetch, create, review, refresh } = useMyDefenseRequests();
+  const { requests, isLoading, isError, refetch, refresh } = useMyDefenseRequests();
+  const save = useSaveDefenseRequest("portal");
   // O discente recebe só a si mesmo, com curso e orientador do cadastro.
   const self = useStudentLookup("", persona === "student");
 
@@ -65,10 +68,21 @@ export default function DefenseRequestsPage() {
     setTab("new");
   };
 
-  // A revisão abre com o registro completo (a lista não traz CPF/Passaporte).
-  const openReview = useOpenForReview((request) => openWizard(request));
+  // A edição abre com o registro completo (a lista não traz CPF/Passaporte).
+  const openEdit = useOpenForEditing("portal", (request) => openWizard(request));
+  const view = (request: DefenseRequest) => {
+    setWizard(null);
+    setChoosing(false);
+    if (request.status === "draft" && request.can_update) {
+      openEdit.mutate(request.id);
+      return;
+    }
+    showInList();
+    setViewing(request);
+  };
 
-  const pending = requests.filter((r) => r.can_review);
+  const pending = requests.filter((r) => r.can_review && r.status === "awaiting_advisor");
+  const drafts = requests.filter((r) => r.status === "draft" && r.can_update);
   const selfMissing = persona === "student" && self.isSuccess && (self.data?.length ?? 0) === 0;
   const ready = !!forms.data && (persona === "advisor" || !!self.data?.length);
   // Abertura que ficou pela metade (ex.: a sessão expirou): oferece continuar.
@@ -113,7 +127,7 @@ export default function DefenseRequestsPage() {
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Bancas</h1>
         <p className="text-muted-foreground">
           {persona === "student"
-            ? "Abra a solicitação da sua qualificação ou defesa. Seu orientador revisa, confirma e envia à coordenação."
+            ? "Preencha a solicitação da sua qualificação ou defesa e envie ao orientador, que revisa, confirma e envia para a lista."
             : "Revise as solicitações dos seus orientandos ou abra uma nova. Depois de enviada, a coordenação leva à reunião colegiada."}
         </p>
       </header>
@@ -132,8 +146,8 @@ export default function DefenseRequestsPage() {
                   </p>
                   <p className="text-muted-foreground">{(r.answers.title as string) || "Sem título"}</p>
                 </div>
-                <Button size="sm" onClick={() => openReview.mutate(r.id)} disabled={openReview.isPending}>
-                  {openReview.isPending && openReview.variables === r.id ? "Abrindo…" : "Revisar e enviar"}
+                <Button size="sm" onClick={() => openEdit.mutate(r.id)} disabled={openEdit.isPending}>
+                  {openEdit.isPending && openEdit.variables === r.id ? "Abrindo…" : "Revisar e enviar"}
                 </Button>
               </li>
             ))}
@@ -144,11 +158,11 @@ export default function DefenseRequestsPage() {
       {isCoordination ? (
         <>
           <section className="rounded-lg border p-4 text-sm sm:p-6">
-            A coordenação acompanha todas as solicitações em{" "}
+            A coordenação cadastra, edita e acompanha todas as solicitações em{" "}
             <Link to="/admin/defense-requests" className="font-medium text-primary hover:underline">
               Solicitações de Banca
             </Link>
-            . Quem abre é o discente ou o orientador.
+            .
           </section>
           {list}
         </>
@@ -156,7 +170,7 @@ export default function DefenseRequestsPage() {
         <Tabs value={tab} onValueChange={(v) => setTab(v as "new" | "track")} className="gap-4">
           <TabsList className="h-auto">
             <TabsTrigger value="new" className="px-3">
-              {wizard?.reviewing ? "Revisão" : "Nova solicitação"}
+              {wizard?.reviewing ? (wizard.reviewing.status === "draft" ? "Rascunho" : wizard.reviewing.can_review ? "Revisão" : "Edição") : "Nova solicitação"}
             </TabsTrigger>
             <TabsTrigger value="track" className="px-3">
               Acompanhar{requests.length > 0 && ` (${requests.length})`}
@@ -167,22 +181,19 @@ export default function DefenseRequestsPage() {
             <section className="rounded-lg border p-4 sm:p-6">
               {wizard && forms.data ? (
                 <DefenseRequestWizard
-                  key={`${wizard.reviewing?.id ?? "new"}:${wizard.nonce}`}
+                  key={`${wizard.reviewing?.id ?? "new"}:${wizard.reviewing?.version ?? 0}:${wizard.nonce}`}
                   forms={forms.data}
-                  persona={persona}
+                  persona={wizard.reviewing?.my_role ?? persona}
                   me={me}
                   // A consulta divide o cache com o seletor do orientador: para ele, self.data são os orientandos.
                   self={persona === "student" ? (self.data?.[0] ?? null) : null}
                   reviewing={wizard.reviewing}
                   initial={wizard.initial}
-                  isSubmitting={create.isPending || review.isPending}
+                  isSubmitting={save.isPending}
                   onCancel={() => setWizard(null)}
                   existing={requests}
-                  onViewExisting={(r) => {
-                    setWizard(null);
-                    showInList();
-                    setViewing(r);
-                  }}
+                  onViewExisting={view}
+                  onReload={(id) => openEdit.mutate(id)}
                   onStale={(message) => {
                     setWizard(null);
                     showInList();
@@ -197,17 +208,21 @@ export default function DefenseRequestsPage() {
                       setChoosing(true);
                     } else setWizard({ ...wizard, nonce: wizard.nonce + 1 });
                   }}
-                  onSubmit={async (input) => {
-                    if (wizard.reviewing) await review.mutateAsync({ id: wizard.reviewing.id, ...input });
-                    else await create.mutateAsync(input);
-                    setWizard(null);
-                    showInList();
+                  onSave={async (input, id) => {
+                    const saved = await save.mutateAsync({ id, ...input });
+                    if (input.intent !== "draft") {
+                      setWizard(null);
+                      showInList();
+                      // A lista não recebeu: o motivo e o "enviar de novo" ficam nos detalhes.
+                      if (input.intent === "send" && listPending(saved)) setViewing(saved);
+                    }
+                    return saved;
                   }}
                 />
               ) : newDraft ? (
                 <ErrorNotice
                   tone="warning"
-                  title={`Você tem uma solicitação não enviada (salva às ${draftTime(newDraft)}).`}
+                  title={`Você tem um preenchimento não salvo neste navegador (às ${draftTime(newDraft)}).`}
                   actions={
                     <>
                       <Button size="sm" onClick={() => openWizard(null)} disabled={!ready}>
@@ -228,6 +243,29 @@ export default function DefenseRequestsPage() {
                 />
               ) : (
                 <div className="space-y-4">
+                  {drafts.length > 0 && !choosing && (
+                    <section aria-label="Rascunhos salvos" className="space-y-2 rounded-lg border border-sky-500/40 bg-sky-500/5 p-4">
+                      <h2 className="font-semibold">Rascunhos salvos ({drafts.length})</h2>
+                      <ul className="divide-y">
+                        {drafts.map((r) => (
+                          <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                            <div>
+                              <p className="font-medium">
+                                {r.type_label} · {r.answers.student_name as string}
+                              </p>
+                              <p className="text-muted-foreground">
+                                {(r.answers.title as string) || "Sem título"} · salvo em {formatDateTime(r.updated_at)}
+                                {r.updated_by && ` por ${r.updated_by.name}`}
+                              </p>
+                            </div>
+                            <Button size="sm" onClick={() => openEdit.mutate(r.id)} disabled={openEdit.isPending || !ready}>
+                              Continuar preenchendo
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                   <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h2 className="font-semibold">Nova solicitação</h2>
@@ -266,11 +304,7 @@ export default function DefenseRequestsPage() {
                       }
                       disabled={!ready}
                       onOpen={(form) => openWizard(null, { level: form.level, stage: form.stage })}
-                      onView={(request) => {
-                        setChoosing(false);
-                        showInList();
-                        setViewing(request);
-                      }}
+                      onView={view}
                     />
                   )}
                 </div>
@@ -306,7 +340,16 @@ export default function DefenseRequestsPage() {
         </Tabs>
       )}
 
-      <DefenseRequestDetailsDialog request={viewing} forms={forms.data ?? []} onOpenChange={(open) => !open && setViewing(null)} />
+      <DefenseRequestDetailsDialog
+        // Da lista, para acompanhar o que mudar com o diálogo aberto (e-mail à lista, por exemplo).
+        request={viewing && ([...requests, ...archived.requests].find((r) => r.id === viewing.id) ?? viewing)}
+        forms={forms.data ?? []}
+        onOpenChange={(open) => !open && setViewing(null)}
+        onEdit={(r) => {
+          setViewing(null);
+          openEdit.mutate(r.id);
+        }}
+      />
     </div>
   );
 }

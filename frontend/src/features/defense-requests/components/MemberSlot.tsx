@@ -55,7 +55,8 @@ const OUTCOME: Record<ExternalMemberOutcome, (name: string) => [string, string?]
 export function MemberSlot({ field, value, onChange, error, isTaken, isAdvisor, onRemove }: MemberSlotProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [manual, setManual] = useState(false);
+  // Rascunho sem nome (só e-mail, por exemplo) reabre em edição: senão o digitado ficaria escondido.
+  const [manual, setManual] = useState(!!value && !value.name);
   // Como a pessoa estava ao abrir a edição: sem mudança, "Pronto" não mexe no cadastro.
   const [before, setBefore] = useState<MemberValue | null>(null);
   const [problems, setProblems] = useState<Partial<Record<MemberKey, string>>>({});
