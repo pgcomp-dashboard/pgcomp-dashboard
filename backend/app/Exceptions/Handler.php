@@ -5,6 +5,7 @@ namespace App\Exceptions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Validation\ValidationException;
 use Log;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -93,6 +94,14 @@ class Handler extends ExceptionHandler
                     ['description' => 'Não autorizado'],
                 ]],
                 403,
+            );
+        });
+
+        $this->renderable(function (ThrottleRequestsException $e) {
+            return response()->json(
+                ['errors' => [['description' => 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente de novo.']]],
+                429,
+                $e->getHeaders(),
             );
         });
 
