@@ -9,6 +9,7 @@ use App\Policies\DefenseRequestPolicy;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -289,6 +290,12 @@ class DefenseRequestWorkflow
 
     private function assertNoOtherInProgress(User $student, string $type, ?int $except = null, bool $restoring = false): void
     {
+        if (Schema::hasTable('historical_board_placement') &&
+            DB::table('classified_historical_requests')->where('bucket', 'active')
+                ->where('student_id', $student->id)->where('kind', $type)->exists()) {
+            throw ValidationException::withMessages(['type' => 'Já existe uma banca em andamento para este discente e tipo. Consulte a aba Ativas.']);
+        }
+
         // Arquivadas ficam de fora (SoftDeletes).
         $other = DefenseRequest::query()
             ->where('student_user_id', $student->id)

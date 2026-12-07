@@ -45,14 +45,9 @@ class DefenseRequestController extends Controller
     public function index(Request $request)
     {
         $me = $request->user();
-        $advisees = $me->advisedes()->pluck('users.id');
         $requests = DefenseRequest::with(['user', 'advisor', 'archivedBy', 'updatedBy', 'sentBy', 'student.advisors'])
             ->when($request->boolean('archived'), fn ($q) => $q->onlyTrashed())
-            // Quem abriu e deixou de orientar acompanha a enviada, mas não o rascunho de outra pessoa.
-            ->where(fn ($q) => $q->where(fn ($q) => $q->where('user_id', $me->id)
-                ->where(fn ($q) => $q->where('status', DefenseRequestStatus::SUBMITTED)->orWhereNull('student_user_id')))
-                ->orWhere('student_user_id', $me->id)
-                ->orWhereIn('student_user_id', $advisees))
+            ->visibleTo($me)
             ->orderByDesc('id')
             ->get();
 

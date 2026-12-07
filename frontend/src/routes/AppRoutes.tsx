@@ -1,55 +1,56 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router";
+import { lazy, Suspense } from 'react';
+import { Navigate, Outlet, Route, Routes } from 'react-router';
 
-import { LoadingSpinner } from "@/components/LoadingSpinner";
-import AdminLayout from "@/layouts/admin/admin-layout";
-import CredenciamentoPage from "@/pages/admin/accreditation";
-import AreasPage from "@/pages/admin/areas";
-import AwardsPage from "@/pages/admin/awards";
-import FeaturedProductionsPage from "@/pages/admin/featured-productions";
-import DefenseRequestsAdminPage from "@/pages/admin/defense-requests";
-import InternationalizationAdminPage from "@/pages/admin/internationalization";
-import LattesUploadsPage from "@/pages/admin/lattes-uploads";
-import OrientacoesPage from "@/pages/admin/orientacoes";
-import ProfessorsPage from "@/pages/admin/professors";
-import ProjectDashboardPage from "@/pages/admin/projects-dashboard";
-import PublishersPage from "@/pages/admin/publishers";
-import QualisPage from "@/pages/admin/qualis/index";
-import StudentRankingPage from "@/pages/admin/student-ranking";
-import StudentRequestsPage from "@/pages/admin/student/requests";
-import StudentRulesPage from "@/pages/admin/student/rules";
-import StudentsPage from "@/pages/admin/students";
-import AdminRequestsPage from "@/pages/admin/admin-requests";
-import SystemConfigPage from "@/pages/admin/system-config";
-import SystemFunctionsPage from "@/pages/admin/system-functions";
-import AdminUsersPage from "@/pages/admin/users";
-import ForgotPasswordPage from "@/pages/auth/forgot-password";
-import LoginPage from "@/pages/auth/login";
-import RegisterPage from "@/pages/auth/register";
-import ResetPasswordPage from "@/pages/auth/reset-password";
-import StudentRegistrationSentPage from "@/pages/auth/student-registration-sent";
-import StudentSetPasswordPage from "@/pages/auth/student-set-password";
-import WaitingApprovalPage from "@/pages/auth/waiting-approval";
-import NotFoundPage from "@/pages/not-found";
-import MyAwardsPage from "@/pages/user/awards";
-import DefenseRequestsPage from "@/pages/user/defense-requests";
-import MyInternationalizationPage from "@/pages/user/internationalization";
-import PublicAwardsPage from "@/pages/public/awards";
-import PublicInternationalizationPage from "@/pages/public/internationalization";
-import ProductionsPage from "@/pages/user/productions";
-import ProfilePage from "@/pages/user/profile";
-import ProjectsPage from "@/pages/user/projects";
-import WelcomePage from "@/pages/user/welcome";
+import { LoadingSpinner } from '@/components/LoadingSpinner';
+import AdminLayout from '@/layouts/admin/admin-layout';
+import CredenciamentoPage from '@/pages/admin/accreditation';
+import AreasPage from '@/pages/admin/areas';
+import AwardsPage from '@/pages/admin/awards';
+import FeaturedProductionsPage from '@/pages/admin/featured-productions';
+import BoardDetailPage from '@/pages/admin/defense-requests/board-detail';
+import DefenseRequestsAdminPage from '@/pages/admin/defense-requests';
+import InternationalizationAdminPage from '@/pages/admin/internationalization';
+import LattesUploadsPage from '@/pages/admin/lattes-uploads';
+import OrientacoesPage from '@/pages/admin/orientacoes';
+import ProfessorsPage from '@/pages/admin/professors';
+import ProjectDashboardPage from '@/pages/admin/projects-dashboard';
+import PublishersPage from '@/pages/admin/publishers';
+import QualisPage from '@/pages/admin/qualis/index';
+import StudentRankingPage from '@/pages/admin/student-ranking';
+import StudentRequestsPage from '@/pages/admin/student/requests';
+import StudentRulesPage from '@/pages/admin/student/rules';
+import StudentsPage from '@/pages/admin/students';
+import AdminRequestsPage from '@/pages/admin/admin-requests';
+import SystemConfigPage from '@/pages/admin/system-config';
+import SystemFunctionsPage from '@/pages/admin/system-functions';
+import AdminUsersPage from '@/pages/admin/users';
+import ForgotPasswordPage from '@/pages/auth/forgot-password';
+import LoginPage from '@/pages/auth/login';
+import RegisterPage from '@/pages/auth/register';
+import ResetPasswordPage from '@/pages/auth/reset-password';
+import StudentRegistrationSentPage from '@/pages/auth/student-registration-sent';
+import StudentSetPasswordPage from '@/pages/auth/student-set-password';
+import WaitingApprovalPage from '@/pages/auth/waiting-approval';
+import NotFoundPage from '@/pages/not-found';
+import MyAwardsPage from '@/pages/user/awards';
+import DefenseRequestsPage from '@/pages/user/defense-requests';
+import MyInternationalizationPage from '@/pages/user/internationalization';
+import PublicAwardsPage from '@/pages/public/awards';
+import PublicInternationalizationPage from '@/pages/public/internationalization';
+import ProductionsPage from '@/pages/user/productions';
+import ProfilePage from '@/pages/user/profile';
+import ProjectsPage from '@/pages/user/projects';
+import WelcomePage from '@/pages/user/welcome';
 
-import RulesPage from "@/pages/admin/rules";
-import { EnsureAdmin } from "./guards/EnsureAdmin";
-import { EnsureAuthenticated } from "./guards/EnsureAuthenticated";
-import { EnsureIsApproved } from "./guards/EnsureIsApproved";
-import { EnsureManager } from "./guards/EnsureManager";
+import RulesPage from '@/pages/admin/rules';
+import { EnsureAdmin } from './guards/EnsureAdmin';
+import { EnsureAuthenticated } from './guards/EnsureAuthenticated';
+import { EnsureIsApproved } from './guards/EnsureIsApproved';
+import { EnsureManager } from './guards/EnsureManager';
 
-const DashboardPage = lazy(() => import("@/pages/admin/dashboard"));
+const DashboardPage = lazy(() => import('@/pages/admin/dashboard'));
 const ComparativeAnalysisPage = lazy(
-  () => import("@/pages/admin/comparative-analysis"),
+  () => import('@/pages/admin/comparative-analysis'),
 );
 
 export function AppRoutes() {
@@ -114,6 +115,7 @@ export function AppRoutes() {
               <Route path="student/rules" element={<StudentRulesPage />} />
               <Route path="awards" element={<AwardsPage />} />
               <Route path="defense-requests" element={<DefenseRequestsAdminPage />} />
+              <Route path="defense-requests/:family/:ref" element={<BoardDetailPage />} />
               <Route
                 path="internationalization"
                 element={<InternationalizationAdminPage />}

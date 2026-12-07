@@ -36,7 +36,12 @@ class DefenseRequestResource extends JsonResource
         // can_* = mesmas regras das rotas (DefenseRequestPolicy).
         $can = fn (string $ability) => $viewer !== null && Gate::forUser($viewer)->allows($ability, $this->resource);
 
+        $source = $this->editing && \Illuminate\Support\Facades\Schema::hasTable('board_portal_sources')
+            ? \Illuminate\Support\Facades\DB::table('board_portal_sources')->where('request_id', $this->id)->first()
+            : null;
         return [
+            'date_evidence' => $source ? ['form' => $source->form_date, 'portal' => $source->portal_date,
+                'kind' => $source->kind, 'stamp' => $source->submitted_at] : null,
             'id' => $this->id,
             'type' => $this->type,
             'type_label' => DefenseRequestForms::get($this->type)['label'] ?? $this->type,

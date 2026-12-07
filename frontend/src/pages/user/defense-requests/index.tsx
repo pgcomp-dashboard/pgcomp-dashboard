@@ -1,9 +1,10 @@
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice";
-import { DefenseRequestDetailsDialog } from "@/features/defense-requests/components/DefenseRequestDetailsDialog";
-import { DefenseRequestWizard } from "@/features/defense-requests/components/DefenseRequestWizard";
-import { DefenseRequestsTable } from "@/features/defense-requests/components/DefenseRequestsTable";
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ErrorNotice } from '@/features/defense-requests/components/ErrorNotice';
+import { DefenseRequestDetailsDialog } from '@/features/defense-requests/components/DefenseRequestDetailsDialog';
+import { DefenseRequestWizard } from '@/features/defense-requests/components/DefenseRequestWizard';
+import BoardRegister from '@/pages/admin/defense-requests/board-register';
+import { useSearchParams } from 'react-router';
 import {
   useArchivedDefenseRequests,
   useDefenseRequestForms,
@@ -11,14 +12,14 @@ import {
   useOpenForEditing,
   useSaveDefenseRequest,
   useStudentLookup,
-} from "@/features/defense-requests/hooks/useDefenseRequests";
-import { clearDraft, draftTime, loadDraft } from "@/features/defense-requests/draft";
-import { DefensePersona, DefenseRequest, defenseRole, listPending } from "@/features/defense-requests/types";
-import useAuth from "@/hooks/auth";
-import { ChevronLeft, ClipboardCheck, Plus } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
-import { toast } from "sonner";
+} from '@/features/defense-requests/hooks/useDefenseRequests';
+import { clearDraft, draftTime, loadDraft } from '@/features/defense-requests/draft';
+import { DefensePersona, DefenseRequest, defenseRole, listPending } from '@/features/defense-requests/types';
+import useAuth from '@/hooks/auth';
+import { ChevronLeft, ClipboardCheck, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { toast } from 'sonner';
 
 /**
  * Solicitação de banca.
@@ -30,33 +31,35 @@ export default function DefenseRequestsPage() {
   const auth = useAuth();
   // A coordenação cadastra e edita pelo /admin.
   const role = defenseRole(auth?.user?.type);
-  const isCoordination = role === "coordination";
-  const persona: DefensePersona = role === "student" ? "student" : "advisor";
-  const me = { id: auth?.user?.id ?? 0, name: auth?.user?.name ?? "" };
+  const isCoordination = role === 'coordination';
+  const persona: DefensePersona = role === 'student' ? 'student' : 'advisor';
+  const me = { id: auth?.user?.id ?? 0, name: auth?.user?.name ?? '' };
 
   const forms = useDefenseRequestForms();
-  const { requests, isLoading, isError, refetch, refresh } = useMyDefenseRequests();
-  const save = useSaveDefenseRequest("portal");
+  const { requests, refetch, refresh } = useMyDefenseRequests();
+  const save = useSaveDefenseRequest('portal');
   // O discente recebe só a si mesmo, com curso e orientador do cadastro.
-  const self = useStudentLookup("", persona === "student");
+  const self = useStudentLookup('', persona === 'student');
 
   // Lista por padrão; "Nova banca" troca a tela pelo wizard. nonce: "Descartar" remonta o wizard limpo.
-  const [wizard, setWizard] = useState<{ reviewing: DefenseRequest | null; nonce: number } | null>(null);
-  const [viewing, setViewing] = useState<DefenseRequest | null>(null);
-  const [listTab, setListTab] = useState<"active" | "archived">("active");
-  const archived = useArchivedDefenseRequests("portal", listTab === "archived");
-  const [, setDraftTick] = useState(0);
+  const [ wizard, setWizard ] = useState<{ reviewing: DefenseRequest | null; nonce: number } | null>(null);
+  const [ viewing, setViewing ] = useState<DefenseRequest | null>(null);
+  const [ params,setParams ]=useSearchParams();
+  const listTab=params.get('tab')==='archived' ? 'archived' : 'active';
+  const setListTab=(tab:string) => setParams({ tab });
+  const archived = useArchivedDefenseRequests('portal', listTab === 'archived');
+  const [ , setDraftTick ] = useState(0);
   const openWizard = (reviewing: DefenseRequest | null) => setWizard({ reviewing, nonce: 0 });
   const closeWizard = () => {
     setWizard(null);
-    setListTab("active");
+    setListTab('active');
   };
 
   // A edição abre com o registro completo (a lista não traz CPF/Passaporte).
-  const openEdit = useOpenForEditing("portal", (request) => openWizard(request));
+  const openEdit = useOpenForEditing('portal', (request) => openWizard(request));
   // Rascunho abre para continuar; o resto abre os detalhes.
   const view = (request: DefenseRequest) => {
-    if (request.status === "draft" && request.can_update) {
+    if (request.status === 'draft' && request.can_update) {
       openEdit.mutate(request.id);
       return;
     }
@@ -64,15 +67,15 @@ export default function DefenseRequestsPage() {
     setViewing(request);
   };
 
-  const pending = requests.filter((r) => r.can_review && r.status === "awaiting_advisor");
-  const selfMissing = persona === "student" && self.isSuccess && (self.data?.length ?? 0) === 0;
-  const ready = !!forms.data && (persona === "advisor" || !!self.data?.length);
+  const pending = requests.filter((r) => r.can_review && r.status === 'awaiting_advisor');
+  const selfMissing = persona === 'student' && self.isSuccess && (self.data?.length ?? 0) === 0;
+  const ready = !!forms.data && (persona === 'advisor' || !!self.data?.length);
   // Abertura que ficou pela metade (ex.: a sessão expirou): oferece continuar.
   const newDraft = !wizard && !isCoordination && me.id ? loadDraft(me.id, null) : null;
 
   const list = (
     <section className="space-y-3">
-      <Tabs value={listTab} onValueChange={(v) => setListTab(v as "active" | "archived")}>
+      <Tabs value={listTab} onValueChange={(v) => setListTab(v as 'active' | 'archived')}>
         <div className="flex flex-wrap items-center gap-3">
           <TabsList className="h-auto">
             <TabsTrigger value="active">Ativas</TabsTrigger>
@@ -80,35 +83,22 @@ export default function DefenseRequestsPage() {
           </TabsList>
         </div>
       </Tabs>
-      {listTab === "active" ? (
-        <DefenseRequestsTable
-          requests={requests}
-          isLoading={isLoading}
-          onView={view}
-          emptyMessage="Nenhuma banca ainda."
-          isError={isError}
-          onRetry={() => refetch()}
-        />
-      ) : (
-        <DefenseRequestsTable
-          requests={archived.requests}
-          isLoading={archived.isLoading}
-          onView={view}
-          emptyMessage="Nenhuma banca arquivada."
-          isError={archived.isError}
-          onRetry={() => archived.refetch()}
-        />
-      )}
+      <BoardRegister key={listTab} bucket={listTab} viewerId={me.id} onNative={async id => {
+        let row=(listTab==='active'?requests:archived.requests).find(r => r.id===id);
+        if(!row) row=(await (listTab==='active'?refetch():archived.refetch())).data?.find(r => r.id===id);
+        if(row)view(row);
+        else toast.error('A lista mudou. Atualize a página para abrir a solicitação.');
+      }} />
     </section>
   );
 
   const title = wizard?.reviewing
-    ? wizard.reviewing.status === "draft"
-      ? "Rascunho de banca"
+    ? wizard.reviewing.status === 'draft'
+      ? 'Rascunho de banca'
       : wizard.reviewing.can_review
-        ? "Revisar banca"
-        : "Editar banca"
-    : "Nova banca";
+        ? 'Revisar banca'
+        : 'Editar banca'
+    : 'Nova banca';
 
   return (
     <div className="space-y-6">
@@ -122,12 +112,12 @@ export default function DefenseRequestsPage() {
           </header>
           <section className="rounded-lg border p-4 sm:p-6">
             <DefenseRequestWizard
-              key={`${wizard.reviewing?.id ?? "new"}:${wizard.reviewing?.version ?? 0}:${wizard.nonce}`}
+              key={`${wizard.reviewing?.id ?? 'new'}:${wizard.reviewing?.version ?? 0}:${wizard.nonce}`}
               forms={forms.data}
               persona={wizard.reviewing?.my_role ?? persona}
               me={me}
               // A consulta divide o cache com o seletor do orientador: para ele, self.data são os orientandos.
-              self={persona === "student" ? (self.data?.[0] ?? null) : null}
+              self={persona === 'student' ? (self.data?.[0] ?? null) : null}
               reviewing={wizard.reviewing}
               isSubmitting={save.isPending}
               onCancel={closeWizard}
@@ -145,10 +135,10 @@ export default function DefenseRequestsPage() {
               }}
               onSave={async (input, id) => {
                 const saved = await save.mutateAsync({ id, ...input });
-                if (input.intent !== "draft") {
+                if (input.intent !== 'draft') {
                   closeWizard();
                   // A lista não recebeu: o motivo e o "enviar de novo" ficam nos detalhes.
-                  if (input.intent === "send" && listPending(saved)) setViewing(saved);
+                  if (input.intent === 'send' && listPending(saved)) setViewing(saved);
                 }
                 return saved;
               }}
@@ -168,7 +158,7 @@ export default function DefenseRequestsPage() {
 
           {isCoordination && (
             <p className="text-sm">
-              A coordenação usa{" "}
+              A coordenação usa{' '}
               <Link to="/admin/defense-requests" className="font-medium text-primary hover:underline">
                 Solicitações de Banca
               </Link>
@@ -200,7 +190,7 @@ export default function DefenseRequestsPage() {
             />
           )}
 
-          {persona === "advisor" && pending.length > 0 && (
+          {persona === 'advisor' && pending.length > 0 && (
             <section className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4" aria-label="Aguardando sua revisão">
               <h2 className="flex items-center gap-2 text-sm font-semibold">
                 <ClipboardCheck className="h-4 w-4 text-amber-600" /> Aguardando sua revisão ({pending.length})
@@ -213,7 +203,7 @@ export default function DefenseRequestsPage() {
                       <span className="text-muted-foreground"> · {r.type_label}</span>
                     </p>
                     <Button size="sm" onClick={() => openEdit.mutate(r.id)} disabled={openEdit.isPending}>
-                      {openEdit.isPending && openEdit.variables === r.id ? "Abrindo…" : "Revisar"}
+                      {openEdit.isPending && openEdit.variables === r.id ? 'Abrindo…' : 'Revisar'}
                     </Button>
                   </li>
                 ))}
@@ -221,9 +211,9 @@ export default function DefenseRequestsPage() {
             </section>
           )}
 
-          {(forms.isError || (persona === "student" && self.isError)) && (
+          {(forms.isError || (persona === 'student' && self.isError)) && (
             <ErrorNotice
-              title={forms.isError ? "Não foi possível carregar os formulários." : "Não foi possível carregar o seu cadastro."}
+              title={forms.isError ? 'Não foi possível carregar os formulários.' : 'Não foi possível carregar o seu cadastro.'}
               actions={
                 <Button
                   size="sm"
@@ -246,7 +236,7 @@ export default function DefenseRequestsPage() {
 
       <DefenseRequestDetailsDialog
         // Da lista, para acompanhar o que mudar com o diálogo aberto (e-mail à lista, por exemplo).
-        request={viewing && ([...requests, ...archived.requests].find((r) => r.id === viewing.id) ?? viewing)}
+        request={viewing && ([ ...requests, ...archived.requests ].find((r) => r.id === viewing.id) ?? viewing)}
         forms={forms.data ?? []}
         onOpenChange={(open) => !open && setViewing(null)}
         onEdit={(r) => {

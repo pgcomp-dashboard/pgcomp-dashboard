@@ -57,6 +57,14 @@ class DefenseRequest extends Model
         });
     }
 
+    public function scopeVisibleTo($query, User $viewer)
+    {
+        return $query->where(fn ($q) => $q->where(fn ($q) => $q->where('user_id', $viewer->id)
+            ->where(fn ($q) => $q->where('status', DefenseRequestStatus::SUBMITTED)->orWhereNull('student_user_id')))
+            ->orWhere('student_user_id', $viewer->id)
+            ->orWhereIn('student_user_id', $viewer->advisedes()->select('users.id')));
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
