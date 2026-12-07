@@ -12,6 +12,8 @@ use App\Http\Controllers\Admin\AwardCategoryController;
 use App\Http\Controllers\Admin\AwardController;
 use App\Http\Controllers\Admin\DefenseRequestController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\AlumniSurveyController;
+use App\Http\Controllers\Admin\AlumniResponseController;
 use App\Http\Controllers\Admin\AwardDashboardController;
 use App\Http\Controllers\Admin\InternationalizationActionController;
 use App\Http\Controllers\Admin\InternationalizationCategoryController;
@@ -68,6 +70,7 @@ Route::get('healthcheck', function (Request $request) {
 Route::prefix('public')->middleware('throttle:60,1')->group(function () {
     Route::get('awards', [PublicController::class, 'awards']);
     Route::get('internationalization-actions', [PublicController::class, 'internationalization']);
+
 });
 
 // Public auth routes
@@ -93,6 +96,10 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 Route::group(['middleware' => ['auth:sanctum']], function () {
     // Ações de internacionalização do próprio usuário, disponíveis a qualquer usuário autenticado.
     Route::group(['as' => 'portal.', 'prefix' => 'portal'], function () {
+        // Formulário de egressos: responde quem tem conta; o portal já traz o que sabe da pessoa.
+        Route::get('alumni-form', [AlumniSurveyController::class, 'form']);
+        Route::get('alumni-prefill', [AlumniSurveyController::class, 'prefill']);
+        Route::post('alumni-responses', [AlumniSurveyController::class, 'store'])->middleware('throttle:alumni-survey');
         Route::get('internationalization-categories', [UserInternationalizationActionController::class, 'categories']);
         Route::get('internationalization-actions/{internationalization_action}/files/{slot}', [UserInternationalizationActionController::class, 'file']);
         // Atualização via POST: multipart não é lido em PUT.
@@ -197,6 +204,11 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::apiResource('awards', AwardController::class)->only(['index', 'show', 'destroy']);
 
         // Internacionalização
+        // Egressos: respostas do formulário público
+        Route::get('alumni-dashboard', [AlumniResponseController::class, 'dashboard']);
+        Route::get('alumni-responses/export', [AlumniResponseController::class, 'export']);
+        Route::apiResource('alumni-responses', AlumniResponseController::class)->only(['index', 'show', 'destroy']);
+
         Route::apiResource('internationalization-categories', InternationalizationCategoryController::class)->except(['show']);
         Route::get('internationalization-dashboard', [InternationalizationDashboardController::class, 'summary']);
         Route::get('internationalization-actions/{internationalization_action}/files/{slot}', [InternationalizationActionController::class, 'file']);

@@ -484,6 +484,20 @@ export function AdminSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
+          {/* Formulário de egressos: quem responde é discente (ou ex-discente) */}
+          {auth?.user?.type === "student" && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                isActive={pathname === "/portal/alumni"}
+              >
+                <Link to="/portal/alumni">
+                  <GraduationCap className="h-4 w-4" />
+                  <span>Egressos</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           {/* Produções */}
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -506,6 +520,17 @@ export function AdminSidebar() {
                   <Link to="/admin/defense-requests">
                     <CalendarCheck className="h-4 w-4" />
                     <span>Solicitações de Banca</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/admin/alumni"}
+                >
+                  <Link to="/admin/alumni">
+                    <GraduationCap className="h-4 w-4" />
+                    <span>Egressos</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
