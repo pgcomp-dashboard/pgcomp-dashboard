@@ -1,149 +1,179 @@
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ErrorNotice } from "@/features/defense-requests/components/ErrorNotice";
-import { DefenseTypeCards } from "@/features/defense-requests/components/DefenseTypeCards";
-import { DefenseRequestDetailsDialog } from "@/features/defense-requests/components/DefenseRequestDetailsDialog";
-import { DefensePersona, DefenseRequestWizard } from "@/features/defense-requests/components/DefenseRequestWizard";
-import { DefenseRequestsTable } from "@/features/defense-requests/components/DefenseRequestsTable";
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ErrorNotice } from '@/features/defense-requests/components/ErrorNotice';
+import { DefenseRequestDetailsDialog } from '@/features/defense-requests/components/DefenseRequestDetailsDialog';
+import { DefenseRequestWizard } from '@/features/defense-requests/components/DefenseRequestWizard';
+import BoardRegister from '@/pages/admin/defense-requests/board-register';
+import { useSearchParams } from 'react-router';
 import {
   useArchivedDefenseRequests,
   useDefenseRequestForms,
   useMyDefenseRequests,
+  useOpenForEditing,
+  useSaveDefenseRequest,
   useStudentLookup,
-} from "@/features/defense-requests/hooks/useDefenseRequests";
-import { clearDraft, draftTime, loadDraft } from "@/features/defense-requests/draft";
-import { DefenseForm, DefenseRequest, defenseRole } from "@/features/defense-requests/types";
-import useAuth from "@/hooks/auth";
-import { ClipboardCheck, Plus, X } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
-import { toast } from "sonner";
+} from '@/features/defense-requests/hooks/useDefenseRequests';
+import { clearDraft, draftTime, loadDraft } from '@/features/defense-requests/draft';
+import { DefensePersona, DefenseRequest, defenseRole, listPending } from '@/features/defense-requests/types';
+import useAuth from '@/hooks/auth';
+import { ChevronLeft, ClipboardCheck, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { toast } from 'sonner';
 
 /**
  * Solicitação de banca.
- * - Discente: abre para si; vai para o orientador revisar.
- * - Orientador: revisa o que os orientandos abriram, ou abre direto para um deles.
+ * - Discente: preenche para si e envia ao orientador.
+ * - Orientador: revisa e envia para a lista, ou abre direto para um orientando.
+ * Os dois salvam rascunho no servidor e editam também depois do envio.
  */
 export default function DefenseRequestsPage() {
   const auth = useAuth();
-  // A coordenação só acompanha (pelo /admin); quem abre é o discente ou o orientador.
+  // A coordenação cadastra e edita pelo /admin.
   const role = defenseRole(auth?.user?.type);
-  const isCoordination = role === "coordination";
-  const persona: DefensePersona = role === "student" ? "student" : "advisor";
-  const me = { id: auth?.user?.id ?? 0, name: auth?.user?.name ?? "" };
+  const isCoordination = role === 'coordination';
+  const persona: DefensePersona = role === 'student' ? 'student' : 'advisor';
+  const me = { id: auth?.user?.id ?? 0, name: auth?.user?.name ?? '' };
 
   const forms = useDefenseRequestForms();
-  const { requests, isLoading, isError, refetch, create, review, refresh } = useMyDefenseRequests();
+  const { requests, refetch, refresh } = useMyDefenseRequests();
+  const save = useSaveDefenseRequest('portal');
   // O discente recebe só a si mesmo, com curso e orientador do cadastro.
-  const self = useStudentLookup("", persona === "student");
+  const self = useStudentLookup('', persona === 'student');
 
-  // nonce: "Descartar e recomeçar" remonta o wizard limpo.
-  const [wizard, setWizard] = useState<{
-    reviewing: DefenseRequest | null;
-    nonce: number;
-    initial: Pick<DefenseForm, "level" | "stage"> | null;
-  } | null>(null);
-  const [viewing, setViewing] = useState<DefenseRequest | null>(null);
-  const [tab, setTab] = useState<"active" | "archived">("active");
-  const archived = useArchivedDefenseRequests("portal", tab === "archived");
-  const [, setDraftTick] = useState(0);
-  // Os 4 tipos só aparecem quando a pessoa pede uma nova solicitação.
-  const [choosing, setChoosing] = useState(false);
-  const openWizard = (reviewing: DefenseRequest | null, initial: Pick<DefenseForm, "level" | "stage"> | null = null) =>
-  {
-    setChoosing(false);
-    setWizard({ reviewing, nonce: 0, initial });
+  // Lista por padrão; "Nova banca" troca a tela pelo wizard. nonce: "Descartar" remonta o wizard limpo.
+  const [ wizard, setWizard ] = useState<{ reviewing: DefenseRequest | null; nonce: number } | null>(null);
+  const [ viewing, setViewing ] = useState<DefenseRequest | null>(null);
+  const [ params,setParams ]=useSearchParams();
+  const listTab=params.get('tab')==='archived' ? 'archived' : 'active';
+  const setListTab=(tab:string) => setParams({ tab });
+  const archived = useArchivedDefenseRequests('portal', listTab === 'archived');
+  const [ , setDraftTick ] = useState(0);
+  const openWizard = (reviewing: DefenseRequest | null) => setWizard({ reviewing, nonce: 0 });
+  const closeWizard = () => {
+    setWizard(null);
+    setListTab('active');
   };
 
-  const pending = requests.filter((r) => r.can_review);
-  const selfMissing = persona === "student" && self.isSuccess && (self.data?.length ?? 0) === 0;
-  const ready = !!forms.data && (persona === "advisor" || !!self.data?.length);
+  // A edição abre com o registro completo (a lista não traz CPF/Passaporte).
+  const openEdit = useOpenForEditing('portal', (request) => openWizard(request));
+  // Rascunho abre para continuar; o resto abre os detalhes.
+  const view = (request: DefenseRequest) => {
+    if (request.status === 'draft' && request.can_update) {
+      openEdit.mutate(request.id);
+      return;
+    }
+    setWizard(null);
+    setViewing(request);
+  };
+
+  const pending = requests.filter((r) => r.can_review && r.status === 'awaiting_advisor');
+  const selfMissing = persona === 'student' && self.isSuccess && (self.data?.length ?? 0) === 0;
+  const ready = !!forms.data && (persona === 'advisor' || !!self.data?.length);
   // Abertura que ficou pela metade (ex.: a sessão expirou): oferece continuar.
   const newDraft = !wizard && !isCoordination && me.id ? loadDraft(me.id, null) : null;
 
+  const list = (
+    <section className="space-y-3">
+      <Tabs value={listTab} onValueChange={(v) => setListTab(v as 'active' | 'archived')}>
+        <div className="flex flex-wrap items-center gap-3">
+          <TabsList className="h-auto">
+            <TabsTrigger value="active">Ativas</TabsTrigger>
+            <TabsTrigger value="archived">Arquivadas</TabsTrigger>
+          </TabsList>
+        </div>
+      </Tabs>
+      <BoardRegister key={listTab} bucket={listTab} viewerId={me.id} onNative={async id => {
+        let row=(listTab==='active'?requests:archived.requests).find(r => r.id===id);
+        if(!row) row=(await (listTab==='active'?refetch():archived.refetch())).data?.find(r => r.id===id);
+        if(row)view(row);
+        else toast.error('A lista mudou. Atualize a página para abrir a solicitação.');
+      }} />
+    </section>
+  );
+
+  const title = wizard?.reviewing
+    ? wizard.reviewing.status === 'draft'
+      ? 'Rascunho de banca'
+      : wizard.reviewing.can_review
+        ? 'Revisar banca'
+        : 'Editar banca'
+    : 'Nova banca';
+
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Bancas</h1>
-        <p className="text-muted-foreground">
-          {persona === "student"
-            ? "Abra a solicitação da sua qualificação ou defesa. Seu orientador revisa, confirma e envia à coordenação."
-            : "Revise as solicitações dos seus orientandos ou abra uma nova. Depois de enviada, a coordenação leva à reunião colegiada."}
-        </p>
-      </header>
-
-      {persona === "advisor" && pending.length > 0 && !wizard && (
-        <section className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4" aria-label="Aguardando sua revisão">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <ClipboardCheck className="h-5 w-5 text-amber-600" /> Aguardando sua revisão ({pending.length})
-          </h2>
-          <ul className="divide-y">
-            {pending.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                <div className="text-sm">
-                  <p className="font-medium">
-                    {r.type_label} · {r.answers.student_name as string}
-                  </p>
-                  <p className="text-muted-foreground">{(r.answers.title as string) || "Sem título"}</p>
-                </div>
-                <Button size="sm" onClick={() => openWizard(r)}>
-                  Revisar e enviar
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {isCoordination ? (
-        <section className="rounded-lg border p-4 text-sm sm:p-6">
-          A coordenação acompanha todas as solicitações em{" "}
-          <Link to="/admin/defense-requests" className="font-medium text-primary hover:underline">
-            Solicitações de Banca
-          </Link>
-          . Quem abre é o discente ou o orientador.
-        </section>
-      ) : (
-        <section className="rounded-lg border p-4 sm:p-6">
-          {wizard && forms.data ? (
+    <div className="space-y-6">
+      {wizard && forms.data ? (
+        <>
+          <header className="space-y-1">
+            <button type="button" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" onClick={closeWizard}>
+              <ChevronLeft className="h-4 w-4" /> Bancas
+            </button>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+          </header>
+          <section className="rounded-lg border p-4 sm:p-6">
             <DefenseRequestWizard
-              key={`${wizard.reviewing?.id ?? "new"}:${wizard.nonce}`}
+              key={`${wizard.reviewing?.id ?? 'new'}:${wizard.reviewing?.version ?? 0}:${wizard.nonce}`}
               forms={forms.data}
-              persona={persona}
+              persona={wizard.reviewing?.my_role ?? persona}
               me={me}
-              self={self.data?.[0] ?? null}
+              // A consulta divide o cache com o seletor do orientador: para ele, self.data são os orientandos.
+              self={persona === 'student' ? (self.data?.[0] ?? null) : null}
               reviewing={wizard.reviewing}
-              initial={wizard.initial}
-              isSubmitting={create.isPending || review.isPending}
-              onCancel={() => setWizard(null)}
+              isSubmitting={save.isPending}
+              onCancel={closeWizard}
               existing={requests}
-              onViewExisting={(r) => {
-                setWizard(null);
-                setViewing(r);
-              }}
+              onViewExisting={view}
+              onReload={(id) => openEdit.mutate(id)}
               onStale={(message) => {
-                setWizard(null);
+                closeWizard();
                 refresh();
-                toast.error(message, { description: "A lista foi atualizada com a situação atual." });
+                toast.error(message);
               }}
               onDiscardDraft={() => {
                 clearDraft(me.id, wizard.reviewing?.id);
                 setWizard({ ...wizard, nonce: wizard.nonce + 1 });
               }}
-              onSubmit={async (input) => {
-                if (wizard.reviewing) await review.mutateAsync({ id: wizard.reviewing.id, ...input });
-                else await create.mutateAsync(input);
-                setWizard(null);
+              onSave={async (input, id) => {
+                const saved = await save.mutateAsync({ id, ...input });
+                if (input.intent !== 'draft') {
+                  closeWizard();
+                  // A lista não recebeu: o motivo e o "enviar de novo" ficam nos detalhes.
+                  if (input.intent === 'send' && listPending(saved)) setViewing(saved);
+                }
+                return saved;
               }}
             />
-          ) : newDraft ? (
+          </section>
+        </>
+      ) : (
+        <>
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bancas</h1>
+            {!isCoordination && (
+              <Button onClick={() => openWizard(null)} disabled={!ready}>
+                <Plus className="h-4 w-4" /> Nova banca
+              </Button>
+            )}
+          </header>
+
+          {isCoordination && (
+            <p className="text-sm">
+              A coordenação usa{' '}
+              <Link to="/admin/defense-requests" className="font-medium text-primary hover:underline">
+                Solicitações de Banca
+              </Link>
+              .
+            </p>
+          )}
+
+          {newDraft && (
             <ErrorNotice
               tone="warning"
-              title={`Você tem uma solicitação não enviada (salva às ${draftTime(newDraft)}).`}
+              title={`Você deixou uma banca pela metade às ${draftTime(newDraft)}.`}
               actions={
                 <>
                   <Button size="sm" onClick={() => openWizard(null)} disabled={!ready}>
-                    Continuar preenchendo
+                    Continuar
                   </Button>
                   <Button
                     size="sm"
@@ -158,58 +188,32 @@ export default function DefenseRequestsPage() {
                 </>
               }
             />
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="font-semibold">Nova solicitação</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {choosing
-                      ? "Escolha o tipo de banca."
-                      : "Cinco etapas curtas. Discente, orientação e membros do PGCOMP já vêm do cadastro."}
-                  </p>
-                </div>
-                <Button
-                  variant={choosing ? "outline" : "default"}
-                  aria-expanded={choosing}
-                  aria-controls="defense-type-cards"
-                  onClick={() => setChoosing((open) => !open)}
-                  disabled={!ready}
-                >
-                  {choosing ? (
-                    <>
-                      <X className="h-4 w-4" /> Fechar
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="h-4 w-4" /> Nova solicitação de banca
-                    </>
-                  )}
-                </Button>
-              </div>
-              {choosing && forms.data && (
-                <DefenseTypeCards
-                  forms={forms.data}
-                  studentLevel={persona === "student" ? self.data?.[0]?.level : null}
-                  inProgress={
-                    persona === "student" && self.data?.[0]
-                      ? (form) => requests.find((r) => r.type === form.type && r.student_user_id === self.data![0].id)
-                      : undefined
-                  }
-                  disabled={!ready}
-                  onOpen={(form) => openWizard(null, { level: form.level, stage: form.stage })}
-                  onView={(request) => {
-                    setChoosing(false);
-                    setViewing(request);
-                  }}
-                />
-              )}
-            </div>
           )}
-          {(forms.isError || (persona === "student" && self.isError)) && (
+
+          {persona === 'advisor' && pending.length > 0 && (
+            <section className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-4" aria-label="Aguardando sua revisão">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <ClipboardCheck className="h-4 w-4 text-amber-600" /> Aguardando sua revisão ({pending.length})
+              </h2>
+              <ul className="divide-y">
+                {pending.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                    <p className="text-sm">
+                      <span className="font-medium">{r.answers.student_name as string}</span>
+                      <span className="text-muted-foreground"> · {r.type_label}</span>
+                    </p>
+                    <Button size="sm" onClick={() => openEdit.mutate(r.id)} disabled={openEdit.isPending}>
+                      {openEdit.isPending && openEdit.variables === r.id ? 'Abrindo…' : 'Revisar'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {(forms.isError || (persona === 'student' && self.isError)) && (
             <ErrorNotice
-              className="mt-4"
-              title={forms.isError ? "Não foi possível carregar os formulários." : "Não foi possível carregar o seu cadastro."}
+              title={forms.isError ? 'Não foi possível carregar os formulários.' : 'Não foi possível carregar o seu cadastro.'}
               actions={
                 <Button
                   size="sm"
@@ -222,50 +226,24 @@ export default function DefenseRequestsPage() {
                   Tentar de novo
                 </Button>
               }
-            >
-              <p className="text-muted-foreground">Sem isso não dá para abrir a solicitação. Verifique sua conexão.</p>
-            </ErrorNotice>
+            />
           )}
-          {selfMissing && (
-            <ErrorNotice className="mt-4" title="Seu cadastro de discente não foi encontrado.">
-              <p className="text-muted-foreground">Peça à secretaria do PGCOMP para conferir o seu cadastro (curso e orientador) antes de abrir a solicitação.</p>
-            </ErrorNotice>
-          )}
-        </section>
+          {selfMissing && <ErrorNotice title="Seu cadastro de discente não foi encontrado. Fale com a secretaria do PGCOMP." />}
+
+          {list}
+        </>
       )}
 
-      <section className="space-y-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "active" | "archived")}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">{persona === "student" ? "Minhas solicitações" : "Solicitações minhas e dos meus orientandos"}</h2>
-            <TabsList>
-              <TabsTrigger value="active">Ativas</TabsTrigger>
-              <TabsTrigger value="archived">Arquivadas</TabsTrigger>
-            </TabsList>
-          </div>
-        </Tabs>
-        {tab === "active" ? (
-          <DefenseRequestsTable
-            requests={requests}
-            isLoading={isLoading}
-            onView={setViewing}
-            emptyMessage="Nenhuma solicitação ainda."
-            isError={isError}
-            onRetry={() => refetch()}
-          />
-        ) : (
-          <DefenseRequestsTable
-            requests={archived.requests}
-            isLoading={archived.isLoading}
-            onView={setViewing}
-            emptyMessage="Nenhuma solicitação arquivada."
-            isError={archived.isError}
-            onRetry={() => archived.refetch()}
-          />
-        )}
-      </section>
-
-      <DefenseRequestDetailsDialog request={viewing} forms={forms.data ?? []} onOpenChange={(open) => !open && setViewing(null)} />
+      <DefenseRequestDetailsDialog
+        // Da lista, para acompanhar o que mudar com o diálogo aberto (e-mail à lista, por exemplo).
+        request={viewing && ([ ...requests, ...archived.requests ].find((r) => r.id === viewing.id) ?? viewing)}
+        forms={forms.data ?? []}
+        onOpenChange={(open) => !open && setViewing(null)}
+        onEdit={(r) => {
+          setViewing(null);
+          openEdit.mutate(r.id);
+        }}
+      />
     </div>
   );
 }

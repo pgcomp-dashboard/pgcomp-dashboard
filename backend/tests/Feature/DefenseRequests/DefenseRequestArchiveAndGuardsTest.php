@@ -65,7 +65,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '10:00',
                 'confirm' => true,
-                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key'])],
+                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => $f['key'] === 'member_1' ? 'PGCOMP/UFBA' : 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key']), 'email' => "{$f['key']}@example.org"],
             };
         }
 
@@ -116,14 +116,14 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
         $id = $this->open($student);
 
         $this->actingAs($this->professor())->deleteJson(self::URL."/{$id}")->assertForbidden()
-            ->assertJsonPath('errors.0.description', 'Só quem abriu, o orientador atual ou a coordenação podem arquivar esta solicitação.');
+            ->assertJsonPath('errors.0.description', 'Só o discente, o orientador atual ou a coordenação podem arquivar esta solicitação.');
         $this->actingAs($advisor)->deleteJson(self::URL."/{$id}")->assertOk();
         $this->actingAs($this->coordination())->postJson(self::ADMIN_URL."/{$id}/restore")->assertOk();
         $this->actingAs($this->coordination())->deleteJson(self::ADMIN_URL."/{$id}")->assertOk();
         $this->actingAs($this->coordination())->getJson(self::ADMIN_URL.'?archived=1')->assertJsonCount(1, 'data');
     }
 
-    public function test_opener_deletes_only_while_awaiting_and_coordination_always(): void
+    public function test_editors_delete_only_before_sending_and_coordination_always(): void
     {
         $advisor = $this->professor();
         $student = $this->advisee($advisor);
@@ -135,7 +135,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
         $sent = $this->actingAs($advisor)->postJson(self::URL, ['type' => 'masters_qualification', 'data' => $this->answers(), 'student_user_id' => $student->id])
             ->assertCreated()->json('data.id');
         $this->actingAs($advisor)->deleteJson(self::URL."/{$sent}/permanent")->assertForbidden()
-            ->assertJsonPath('errors.0.description', 'Só quem abriu pode apagar, e só enquanto aguarda o orientador. Arquive em vez de apagar.');
+            ->assertJsonPath('errors.0.description', 'Depois de enviada, só a coordenação apaga de vez. Arquive em vez de apagar.');
         $this->actingAs($this->coordination())->deleteJson(self::ADMIN_URL."/{$sent}/permanent")->assertNoContent();
         $this->assertDatabaseMissing('defense_requests', ['id' => $sent]);
     }
@@ -147,7 +147,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
         $id = $this->open($student);
         $this->actingAs($student)->deleteJson(self::URL."/{$id}")->assertOk();
 
-        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])->assertNotFound();
+        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])->assertNotFound();
     }
 
     public function test_schema_version_is_recorded(): void
@@ -228,7 +228,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
         $id = $this->open($student);
         $member = $this->professor();
         $data = $this->answers();
-        $data['member_1'] = ['user_id' => $member->id, 'name' => $member->name, 'affiliation' => 'UFBA', 'lattes' => 'http://lattes.cnpq.br/1'];
+        $data['member_1'] = ['user_id' => $member->id, 'name' => $member->name, 'affiliation' => 'UFBA', 'lattes' => 'http://lattes.cnpq.br/1', 'email' => 'm@example.org'];
         $member->coadviseees()->attach($student->id, ['relation_type' => UserRelationType::CO_ADVISOR->value]);
 
         try {
@@ -279,7 +279,7 @@ class DefenseRequestArchiveAndGuardsTest extends TestCase
         Mail::assertSent(DefenseRequestMail::class, fn ($m) => $m->event === 'opened' && $m->hasTo($advisor->email));
         Mail::assertNotSent(DefenseRequestMail::class, fn ($m) => $m->hasTo($student->email));
 
-        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])->assertOk();
+        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])->assertOk();
         Mail::assertSent(DefenseRequestMail::class, fn ($m) => $m->event === 'submitted' && $m->hasTo($student->email));
         Mail::assertSent(DefenseRequestMail::class, fn ($m) => $m->event === 'submitted' && $m->hasTo('coordenacao@pgcomp.example'));
         Mail::assertNotSent(DefenseRequestMail::class, fn ($m) => $m->event === 'submitted' && $m->hasTo($advisor->email));

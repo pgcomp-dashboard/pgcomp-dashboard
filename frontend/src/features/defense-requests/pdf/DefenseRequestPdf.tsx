@@ -3,7 +3,6 @@ import { Heading } from "@/components/pdf/heading/heading";
 import { KeyValue } from "@/components/pdf/key-value/key-value";
 import { PageNumber } from "@/components/pdf/page-number/page-number";
 import { Section } from "@/components/pdf/section/section";
-import { Text } from "@/components/pdf/text/text";
 import { PdfcnThemeProvider } from "@/components/pdf/theme-provider";
 import {
   DefenseAnswers,
@@ -13,10 +12,16 @@ import {
   formatDate,
   groupBySection,
   isMember,
+  lastEditText,
+  MemberValue,
   STATUS_LABEL,
 } from "@/features/defense-requests/types";
+import { memberLinks, normalizeName } from "@/features/defense-requests/member";
+import { PdfHeader } from "@/features/defense-requests/pdf/PdfHeader";
 import { pgcompPdfTheme } from "@/features/defense-requests/pdf/theme";
-import { Document, Page } from "@formepdf/react";
+// Link direto do Forme: o serializador não reconhece um Link embrulhado dentro de Text.
+import { Document, Link, Page } from "@formepdf/react";
+import type { ReactNode } from "react";
 
 const when = (iso: string | null) =>
   iso
@@ -26,18 +31,32 @@ const when = (iso: string | null) =>
       })
     : "—";
 
-export function answerText(
+/** Pessoa da banca no PDF: links clicáveis; CPF/Passaporte nunca entra. */
+function memberValue(member: MemberValue, advisor: unknown): ReactNode[] {
+  const isAdvisor =
+    typeof advisor === "string" &&
+    normalizeName(advisor) === normalizeName(member.name);
+  const head = `${member.name}${isAdvisor ? " (orientador)" : ""} · ${member.affiliation || "sem afiliação"}`;
+  return [
+    member.email ? `${head} · ${member.email}` : head,
+    ...memberLinks(member).flatMap((link) => [
+      ` · ${link.label}: `,
+      <Link key={link.label} href={link.href}>
+        {link.text}
+      </Link>,
+    ]),
+  ];
+}
+
+function answerValue(
   field: DefenseFormField,
-  value: DefenseAnswers[string] | undefined,
-): string {
+  answers: DefenseAnswers,
+): ReactNode {
+  const value = answers[field.key];
   if (field.type === "confirm") return value ? "Sim" : "Não";
   if (field.type === "date") return formatDate(value as string);
-  if (field.type === "member") {
-    if (!isMember(value)) return "—";
-    return [value.name, value.affiliation || "sem afiliação", value.lattes]
-      .filter(Boolean)
-      .join(" · ");
-  }
+  if (field.type === "member")
+    return isMember(value) ? memberValue(value, answers.advisor) : "—";
   return typeof value === "string" && value.trim() ? value : "—";
 }
 
@@ -59,10 +78,11 @@ export function DefenseRequestPdf({
         lang="pt-BR"
       >
         <Page size="A4" margin={48}>
-          <Text variant="xs" color="#6b7280" noMargin>
-            PGCOMP · UFBA · Solicitação de banca
-          </Text>
-          <Heading level={1}>{request.type_label}</Heading>
+          <PdfHeader
+            level={1}
+            title={request.type_label}
+            context="Solicitação de banca"
+          />
           <KeyValue
             divided
             size="sm"
@@ -83,13 +103,22 @@ export function DefenseRequestPdf({
                 key: "Enviada à coordenação",
                 value: when(request.submitted_at),
               },
+              ...(lastEditText(request)
+                ? [{ key: "Alteração", value: lastEditText(request)! }]
+                : []),
             ]}
           />
           {groupBySection(form.fields).map(([section, fields]) => {
             const shown = fields.filter(
               (f) =>
-                f.required ||
-                !["", null, undefined, false].includes(answers[f.key] as never),
+                // Confirmação que não existia quando foi enviada não vira "Não".
+                !(
+                  request.submitted_at &&
+                  f.type === "confirm" &&
+                  !(f.key in answers)
+                ) &&
+                (f.required ||
+                !["", null, undefined, false].includes(answers[f.key] as never)),
             );
             if (shown.length === 0) return null;
             return (
@@ -103,7 +132,14 @@ export function DefenseRequestPdf({
                     size="sm"
                     noWrap
                     items={[
-                      { key: f.label, value: answerText(f, answers[f.key]) },
+                      {
+                        key: request.confirmation_labels[f.key] ?? f.label,
+                        value: answerValue(f, answers),
+                        valueStyle:
+                          f.type === "textarea"
+                            ? { textAlign: "justify" }
+                            : undefined,
+                      },
                     ]}
                   />
                 ))}

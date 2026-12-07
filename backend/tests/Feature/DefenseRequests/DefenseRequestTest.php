@@ -41,7 +41,7 @@ class DefenseRequestTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '14:30',
                 'confirm' => true,
-                'member' => ['name' => "Pessoa {$field['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1234567890123456'],
+                'member' => ['name' => "Pessoa {$field['key']}", 'affiliation' => $field['key'] === 'member_1' ? 'PGCOMP/UFBA' : 'UFPE', 'lattes' => 'http://lattes.cnpq.br/1234567890123456', 'email' => "{$field['key']}@example.org"],
             };
         }
 
@@ -57,12 +57,12 @@ class DefenseRequestTest extends TestCase
             ['masters_qualification', 'masters_defense', 'doctoral_qualification', 'doctoral_defense'],
             $types->pluck('type')->all(),
         );
-        // Resolução nº 05/2026: 5 titulares + 4 suplentes, palavras-chave e as declarações novas.
-        $this->assertSame([23, 27, 23, 27], $types->map(fn ($t) => count($t['fields']))->all());
+        // Resolução nº 05/2026: 6 titulares + 4 suplentes, palavras-chave e as declarações novas.
+        $this->assertSame([22, 26, 22, 26], $types->map(fn ($t) => count($t['fields']))->all());
         $this->assertContains('keywords', collect($types->firstWhere('type', 'masters_qualification')['fields'])->pluck('key'));
         $this->assertSame(
-            ['article' => 'Art. 8º', 'titulares' => 3, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
-            collect($types->firstWhere('type', 'doctoral_defense')['composition'])->except('resolution')->all(),
+            ['titulares' => 4, 'externos' => 2, 'min_nominees' => 5, 'min_substitutes' => 2],
+            $types->firstWhere('type', 'doctoral_defense')['composition'],
         );
         $this->assertSame(['level' => 'doutorado', 'stage' => 'defense'], collect($types->firstWhere('type', 'doctoral_defense'))->only(['level', 'stage'])->all());
         $this->assertSame('Defesa de Doutorado', $types->firstWhere('type', 'doctoral_defense')['label']);
@@ -87,7 +87,7 @@ class DefenseRequestTest extends TestCase
                 // Nomes vêm do cadastro, não do texto enviado.
                 ->assertJsonPath('data.answers.student_name', $student->name)
                 ->assertJsonPath('data.answers.advisor', $professor->name)
-                ->assertJsonPath('data.answers.member_1.affiliation', 'UFPE');
+                ->assertJsonPath('data.answers.member_2.affiliation', 'UFPE');
         }
 
         $this->assertDatabaseCount('defense_requests', 4);
@@ -121,7 +121,7 @@ class DefenseRequestTest extends TestCase
             'sem dados' => ['type' => 'masters_qualification'],
             'data inválida' => ['type' => 'masters_qualification', 'data' => ['date' => '10/12/2026'] + $this->validData('masters_qualification')],
             'hora inválida' => ['type' => 'masters_qualification', 'data' => ['time' => '25:99'] + $this->validData('masters_qualification')],
-            'confirmação não marcada' => ['type' => 'masters_qualification', 'data' => ['confirm_aware' => false] + $this->validData('masters_qualification')],
+            'confirmação não marcada' => ['type' => 'masters_qualification', 'data' => ['confirm_doctors' => false] + $this->validData('masters_qualification')],
             'membro sem afiliação' => ['type' => 'masters_qualification', 'data' => ['member_1' => ['name' => 'X', 'lattes' => 'http://lattes.cnpq.br/1']] + $this->validData('masters_qualification')],
             'docente sem discente' => ['type' => 'masters_qualification', 'student_user_id' => null, 'data' => $this->validData('masters_qualification')],
             'Lattes que não é URL' => ['type' => 'masters_qualification', 'data' => ['member_1' => ['name' => 'X', 'affiliation' => 'UFPE', 'lattes' => 'lattes']] + $this->validData('masters_qualification')],
@@ -170,21 +170,18 @@ class DefenseRequestTest extends TestCase
         // O orientador vê a pendência e pode revisar; outro docente não.
         $this->actingAs($advisor)->getJson('/api/portal/defense-requests')->assertOk()
             ->assertJsonPath('data.0.can_review', true);
-        $this->actingAs($this->professor())->putJson("/api/portal/defense-requests/{$id}", [
-            'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
+        $this->actingAs($this->professor())->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
         ])->assertForbidden();
 
         // Sem as confirmações o orientador não envia; com elas, envia.
-        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['type' => 'masters_qualification', 'data' => $data])
+        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $data])
             ->assertStatus(422);
-        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", [
-            'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
+        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
         ])->assertOk()->assertJsonPath('data.status', 'submitted')->assertJsonPath('data.can_review', false);
 
         $this->assertNotNull(DefenseRequest::find($id)->submitted_at);
         // Depois de enviada, nem o orientador revisa de novo.
-        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", [
-            'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
+        $this->actingAs($advisor)->putJson("/api/portal/defense-requests/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->validData('masters_qualification'),
         ])->assertForbidden();
     }
 

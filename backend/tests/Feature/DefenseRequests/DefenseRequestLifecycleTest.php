@@ -49,7 +49,7 @@ class DefenseRequestLifecycleTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '10:00',
                 'confirm' => true,
-                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key'])],
+                'member' => ['name' => "Pessoa {$f['key']}", 'affiliation' => $f['key'] === 'member_1' ? 'PGCOMP/UFBA' : 'UFPE', 'lattes' => 'http://lattes.cnpq.br/'.crc32($f['key']), 'email' => "{$f['key']}@example.org"],
             };
         }
 
@@ -106,8 +106,8 @@ class DefenseRequestLifecycleTest extends TestCase
         $advisor = $this->professor();
         $id = $this->openByStudent($this->advisee($advisor));
 
-        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])->assertOk();
-        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])
+        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])->assertOk();
+        $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])
             ->assertForbidden()->assertJsonPath('errors.0.description', 'Esta solicitação já foi enviada à coordenação.');
     }
 
@@ -142,11 +142,11 @@ class DefenseRequestLifecycleTest extends TestCase
         $student->advisors()->detach($old->id);
         $new->advisedes()->attach($student->id, ['relation_type' => UserRelationType::ADVISOR->value]);
 
-        $this->actingAs($old)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])->assertForbidden();
+        $this->actingAs($old)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])->assertForbidden();
         $listed = collect($this->actingAs($new)->getJson(self::URL)->json('data'))->firstWhere('id', $id);
         $this->assertTrue($listed['can_review'] ?? false, 'novo orientador não vê a pendência');
 
-        $this->actingAs($new)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])
+        $this->actingAs($new)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])
             ->assertOk()->assertJsonPath('data.advisor.id', $new->id)->assertJsonPath('data.answers.advisor', $new->name);
     }
 
@@ -164,7 +164,7 @@ class DefenseRequestLifecycleTest extends TestCase
         $new->advisedes()->attach($student->id, ['relation_type' => UserRelationType::ADVISOR->value]);
         $this->assertNull(DefenseRequest::findOrFail($id)->advisor_user_id);
 
-        $this->actingAs($new)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers()])
+        $this->actingAs($new)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers()])
             ->assertOk()->assertJsonPath('data.status', DefenseRequestStatus::SUBMITTED->value);
     }
 }

@@ -1,7 +1,7 @@
 import { queryClient } from "@/lib/query-client";
-import { STATUS_CREATED_MESSAGE } from "@/features/defense-requests/types";
+import { DefenseRequest } from "@/features/defense-requests/types";
 import { parseApiError } from "@/services/http-client";
-import { DefenseScope, defenseRequestService } from "@/services/modules/defense-request.service";
+import { DefenseRequestInput, DefenseScope, defenseRequestService } from "@/services/modules/defense-request.service";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -21,30 +21,34 @@ export function useDefenseRequestForms() {
 export function useMyDefenseRequests(archived = false) {
   const list = useQuery({ queryKey: [...MINE_KEY, archived], queryFn: () => defenseRequestService.listMine(archived) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["defense-requests"] });
-  // O wizard mostra o erro no lugar certo; aqui só atualiza a lista (pode ter mudado por fora).
-  const onError = () => refresh();
+  return { requests: list.data ?? [], isLoading: list.isLoading, isError: list.isError, refetch: list.refetch, refresh };
+}
 
-  const create = useMutation({
-    mutationFn: defenseRequestService.create,
+/** Gravar rascunho, enviar ou salvar alterações: diz o que aconteceu, inclusive com o e-mail à lista. */
+export function useSaveDefenseRequest(scope: DefenseScope) {
+  return useMutation({
+    mutationFn: ({ id, ...input }: DefenseRequestInput & { id: number | null }) =>
+      id ? defenseRequestService.update(scope, id, input) : defenseRequestService.create(scope, input),
     meta: { skipGlobalErrorToast: true },
-    onSuccess: (request) => {
-      refresh();
-      toast.success(STATUS_CREATED_MESSAGE[request.status](request));
+    // As respostas levam CPF/Passaporte: não ficam no cache depois de usadas.
+    gcTime: 0,
+    onSuccess: (request, { intent }) => {
+      if (intent === "draft") toast.success("Rascunho salvo.", { description: "Dá para continuar em qualquer navegador, em Acompanhar." });
+      else if (intent === "save")
+        toast.success("Alterações salvas.", { description: request.status === "submitted" ? "Nenhum e-mail foi reenviado." : undefined });
+      else if (request.status === "awaiting_advisor") toast.success(`Solicitação enviada para ${request.advisor?.name ?? "seu orientador"} revisar.`);
+      else listToast(request);
     },
-    onError,
+    // Com erro também: pode ter mudado por fora. O wizard mostra o erro no lugar certo.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["defense-requests"] }),
   });
+}
 
-  const review = useMutation({
-    mutationFn: defenseRequestService.review,
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: () => {
-      refresh();
-      toast.success("Solicitação revisada e enviada à coordenação!");
-    },
-    onError,
-  });
-
-  return { requests: list.data ?? [], isLoading: list.isLoading, isError: list.isError, refetch: list.refetch, create, review, refresh };
+function listToast(request: DefenseRequest) {
+  if (request.list_notification === "sent") toast.success("Solicitação enviada para a lista.");
+  else if (request.list_notification === "not_configured")
+    toast.warning("A solicitação foi gravada, mas a lista ainda não está configurada.", { description: "Nenhum e-mail foi enviado à lista." });
+  else toast.warning("A solicitação foi gravada, mas o e-mail à lista falhou.", { description: "Use “Enviar e-mail à lista” nos detalhes para tentar de novo." });
 }
 
 export function useAllDefenseRequests(archived = false) {
@@ -60,6 +64,39 @@ export function useArchivedDefenseRequests(scope: DefenseScope, enabled: boolean
     enabled,
   });
   return { requests: list.data ?? [], isLoading: list.isLoading, isError: list.isError, refetch: list.refetch };
+}
+
+/** Uma solicitação com CPF/Passaporte (quem edita e a coordenação). Não fica em cache depois de fechar. */
+export function useDefenseRequestForEditing(scope: DefenseScope, id: number | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["defense-requests", "editing", scope, id],
+    queryFn: () => defenseRequestService.show(scope, id!),
+    enabled: enabled && id !== undefined,
+    gcTime: 0,
+  });
+}
+
+/** Abre a solicitação para editar, com CPF/Passaporte; 403 diz o motivo (arquivada, outro orientador). */
+export function useOpenForEditing(scope: DefenseScope, onOpen: (request: DefenseRequest) => void) {
+  return useMutation({
+    mutationFn: (id: number) => defenseRequestService.show(scope, id),
+    meta: { skipGlobalErrorToast: true },
+    gcTime: 0,
+    onSuccess: onOpen,
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ["defense-requests"] });
+      toast.error(parseApiError(error));
+    },
+  });
+}
+
+/** "Pronto": guarda a pessoa no cadastro de externos e a busca passa a trazê-la. */
+export function useSaveExternalMember() {
+  return useMutation({
+    mutationFn: defenseRequestService.saveExternalMember,
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["defense-lookup", "members"] }),
+  });
 }
 
 /** Arquivar, restaurar e apagar de vez (DefenseRequestPolicy decide quem pode). */
@@ -104,7 +141,17 @@ export function useDefenseRequestActions(scope: DefenseScope) {
     onError,
   });
 
-  return { archive, restore, destroy };
+  const notifyList = useMutation({
+    mutationFn: (id: number) => defenseRequestService.notifyList(scope, id),
+    meta,
+    onSuccess: (request) => {
+      refresh();
+      listToast(request);
+    },
+    onError,
+  });
+
+  return { archive, restore, destroy, notifyList };
 }
 
 function useDebounced<T>(value: T, delay = 250) {
@@ -117,11 +164,11 @@ function useDebounced<T>(value: T, delay = 250) {
 }
 
 /** Discentes para o autocompletar (sem busca: os orientandos de quem está logado). */
-export function useStudentLookup(q: string, enabled = true) {
+export function useStudentLookup(q: string, enabled = true, scope: DefenseScope = "portal") {
   const term = useDebounced(q.trim());
   return useQuery({
-    queryKey: ["defense-lookup", "students", term],
-    queryFn: () => defenseRequestService.lookupStudents(term),
+    queryKey: ["defense-lookup", "students", scope, term],
+    queryFn: () => defenseRequestService.lookupStudents(scope, term),
     placeholderData: keepPreviousData,
     enabled,
   });

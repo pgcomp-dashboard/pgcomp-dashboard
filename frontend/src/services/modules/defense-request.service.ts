@@ -3,7 +3,9 @@ import {
   DefenseForm,
   DefenseRequest,
   DefenseRequestType,
+  ExternalMemberOutcome,
   MemberOption,
+  MemberValue,
   StudentOption,
 } from "@/features/defense-requests/types";
 import { apiClient } from "../http-client";
@@ -12,7 +14,13 @@ export interface DefenseRequestInput {
   type: DefenseRequestType;
   data: DefenseAnswers;
   student_user_id?: number | null;
+  intent: DefenseIntent;
+  /** Versão aberta por quem edita (409 se outra pessoa gravou depois). */
+  version?: number;
 }
+
+/** draft = grava incompleta; send = envia (ao orientador ou à lista); save = grava completa sem mudar de estado. */
+export type DefenseIntent = "draft" | "send" | "save";
 
 /** Portal (discente/orientador) ou admin (coordenação): mesmas ações, rotas diferentes. */
 export type DefenseScope = "portal" | "admin";
@@ -45,20 +53,41 @@ export const defenseRequestService = {
     await apiClient.delete(`${base(scope)}/${id}/permanent`);
   },
 
-  async create(input: DefenseRequestInput) {
-    const response = await apiClient.post<{ data: DefenseRequest }>("/api/portal/defense-requests", input);
+  /** Para editar ou conferir: com CPF/Passaporte e os orientadores (403 para quem não edita). */
+  async show(scope: DefenseScope, id: number) {
+    const response = await apiClient.get<{ data: DefenseRequest }>(`${base(scope)}/${id}`);
     return response.data;
   },
 
-  /** Orientador revisa o que o orientando abriu, confirma e envia. */
-  async review({ id, ...input }: DefenseRequestInput & { id: number }) {
-    const response = await apiClient.put<{ data: DefenseRequest }>(`/api/portal/defense-requests/${id}`, input);
+  /** Guarda a pessoa digitada à mão no cadastro de externos (sem CPF/Passaporte). */
+  async saveExternalMember({ name, affiliation, lattes, email, orcid, external_member_id }: MemberValue) {
+    const response = await apiClient.post<{ data: { outcome: ExternalMemberOutcome; external_member_id: number | null } }>(
+      `${base("portal")}/external-members`,
+      { name, affiliation, lattes, email, orcid, external_member_id },
+    );
     return response.data;
   },
 
-  async lookupStudents(q: string) {
+  async create(scope: DefenseScope, input: DefenseRequestInput) {
+    const response = await apiClient.post<{ data: DefenseRequest }>(base(scope), input);
+    return response.data;
+  },
+
+  async update(scope: DefenseScope, id: number, input: DefenseRequestInput) {
+    const response = await apiClient.put<{ data: DefenseRequest }>(`${base(scope)}/${id}`, input);
+    return response.data;
+  },
+
+  /** Repete o e-mail à lista que falhou ou não tinha destino (a API nunca envia duas vezes). */
+  async notifyList(scope: DefenseScope, id: number) {
+    const response = await apiClient.post<{ data: DefenseRequest }>(`${base(scope)}/${id}/notify-list`, {});
+    return response.data;
+  },
+
+  /** Portal: o próprio discente ou os orientandos; admin: qualquer discente ativo. */
+  async lookupStudents(scope: DefenseScope, q: string) {
     const response = await apiClient.get<{ data: StudentOption[] }>(
-      `/api/portal/defense-requests/lookup/students?q=${encodeURIComponent(q)}`,
+      `${base(scope)}/lookup/students?q=${encodeURIComponent(q)}`,
     );
     return response.data;
   },

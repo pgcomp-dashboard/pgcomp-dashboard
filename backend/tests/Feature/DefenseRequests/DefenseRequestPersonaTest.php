@@ -59,7 +59,7 @@ class DefenseRequestPersonaTest extends TestCase
 
     private function member(string $name, string $affiliation = 'UFPE', ?int $userId = null): array
     {
-        return ['user_id' => $userId, 'name' => $name, 'affiliation' => $affiliation, 'lattes' => 'http://lattes.cnpq.br/'.crc32($name)];
+        return ['user_id' => $userId, 'name' => $name, 'affiliation' => $affiliation, 'lattes' => 'http://lattes.cnpq.br/'.crc32($name), 'email' => 'p'.crc32($name).'@example.org'];
     }
 
     /** Respostas válidas de um tipo; sem confirmações quando é o discente quem envia. */
@@ -79,7 +79,7 @@ class DefenseRequestPersonaTest extends TestCase
                 'date' => now()->addDays(45)->format('Y-m-d'),
                 'time' => '14:30',
                 'confirm' => true,
-                'member' => $this->member("Pessoa {$type} {$f['key']}"),
+                'member' => $this->member("Pessoa {$type} {$f['key']}", $f['key'] === 'member_3' ? 'PGCOMP/UFBA' : 'UFPE'),
             };
         }
 
@@ -117,7 +117,7 @@ class DefenseRequestPersonaTest extends TestCase
             $mine = collect($this->actingAs($advisor)->getJson(self::URL)->json('data'))->firstWhere('id', $id);
             $this->assertTrue($mine['can_review'], $type);
 
-            $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['type' => $type, 'data' => $this->answers($type)])
+            $this->actingAs($advisor)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => $type, 'data' => $this->answers($type)])
                 ->assertOk()->assertJsonPath('data.status', DefenseRequestStatus::SUBMITTED->value);
 
             $this->assertContains($id, collect($this->actingAs($admin)->getJson('/api/admin/defense-requests')->json('data'))->pluck('id'));
@@ -141,11 +141,11 @@ class DefenseRequestPersonaTest extends TestCase
         // O discente acompanha a dele, mas não revisa.
         $this->actingAs($student)->getJson(self::URL)->assertOk()
             ->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.can_review', false);
-        $this->actingAs($student)->putJson(self::URL."/{$id}", ['type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
+        $this->actingAs($student)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
             ->assertForbidden();
     }
 
-    /** Só as vagas obrigatórias: 4 indicados não bastam (Art. 2º pede 5); a defesa de doutorado já tem 5. */
+    /** Só as vagas obrigatórias, com o orientador numa delas: 4 indicados não bastam (Art. 2º pede 5); a defesa de doutorado já tem 5. */
     public function test_flow_required_slots_alone_follow_the_five_nominee_minimum(): void
     {
         $advisor = $this->professor();
@@ -153,7 +153,8 @@ class DefenseRequestPersonaTest extends TestCase
             $level = DefenseRequestForms::TYPE_MATRIX[$type]['level'];
             $student = $this->student($advisor, $level === 'doutorado' ? $this->doutorado : $this->mestrado);
             $response = $this->actingAs($advisor)->postJson(self::URL, [
-                'type' => $type, 'student_user_id' => $student->id, 'data' => $this->answers($type, optional: false),
+                'type' => $type, 'student_user_id' => $student->id,
+                'data' => ['member_1' => $this->member($advisor->name, 'PGCOMP/UFBA', $advisor->id)] + $this->answers($type, optional: false),
             ]);
             $type === 'doctoral_defense' ? $response->assertCreated() : $response->assertStatus(422);
         }
@@ -191,8 +192,8 @@ class DefenseRequestPersonaTest extends TestCase
         $count = fn (string $type, bool $substitute) => collect(DefenseRequestForms::get($type)['fields'])
             ->where('type', 'member')->where('required', true)->where('substitute', $substitute)->count();
 
-        // Titulares obrigatórios além do orientador (Arts. 5º a 8º) e 2 suplentes (Art. 2º).
-        $this->assertSame([2, 2, 2, 3], array_map(fn ($t) => $count($t, false), DefenseRequestForms::types()));
+        // Titulares obrigatórios, contando o orientador se ele estiver na banca (Arts. 5º a 8º), e 2 suplentes (Art. 2º).
+        $this->assertSame([3, 3, 3, 4], array_map(fn ($t) => $count($t, false), DefenseRequestForms::types()));
         $this->assertSame([2, 2, 2, 2], array_map(fn ($t) => $count($t, true), DefenseRequestForms::types()));
         // Lattes (ou ORCID/perfil) obrigatório em toda vaga (Art. 1º).
         foreach (DefenseRequestForms::all() as $form) {
@@ -216,7 +217,7 @@ class DefenseRequestPersonaTest extends TestCase
 
         // Outro docente não revisa a solicitação do orientando de Ana.
         $id = DefenseRequest::where('student_user_id', $bruno->id)->value('id');
-        $this->actingAs($carlos)->putJson(self::URL."/{$id}", ['type' => 'masters_qualification', 'data' => $this->answers('masters_qualification')])->assertForbidden();
+        $this->actingAs($carlos)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'masters_qualification', 'data' => $this->answers('masters_qualification')])->assertForbidden();
 
         // Coordenação vê tudo; docente e discente não entram no /admin.
         $this->actingAs($this->coordination())->getJson('/api/admin/defense-requests')->assertOk()->assertJsonCount(2, 'data');
@@ -307,13 +308,17 @@ class DefenseRequestPersonaTest extends TestCase
         );
     }
 
-    /** A coordenação (manager) só lê; não abre solicitação como se fosse orientadora. */
-    public function test_rule_coordination_cannot_create_as_advisor(): void
+    /** A coordenação (is_admin) cadastra para qualquer discente, em nome do orientador do cadastro; manager sem is_admin, não. */
+    public function test_rule_coordination_creates_on_behalf_of_the_registered_advisor(): void
     {
-        $bruno = $this->student($this->professor());
-        $this->actingAs($this->coordination())->postJson(self::URL, [
+        $advisor = $this->professor();
+        $bruno = $this->student($advisor);
+        $this->actingAs(User::factory()->create(['is_approved' => true, 'type' => UserType::MANAGER]))->postJson(self::URL, [
             'type' => 'masters_qualification', 'student_user_id' => $bruno->id, 'data' => $this->answers('masters_qualification'),
         ])->assertForbidden();
+        $this->actingAs($this->coordination())->postJson(self::URL, [
+            'type' => 'masters_qualification', 'student_user_id' => $bruno->id, 'data' => $this->answers('masters_qualification'),
+        ])->assertCreated()->assertJsonPath('data.advisor.id', $advisor->id)->assertJsonPath('data.answers.advisor', $advisor->name);
     }
 
     /** Nome do discente e do orientador vêm do cadastro, não do texto enviado. */
@@ -345,7 +350,7 @@ class DefenseRequestPersonaTest extends TestCase
 
         // Nem o orientador troca o tipo na revisão para outro nível.
         $id = $this->actingAs($bruno)->postJson(self::URL, ['type' => 'masters_defense', 'data' => $this->answers('masters_defense', false)])->json('data.id');
-        $this->actingAs($ana)->putJson(self::URL."/{$id}", ['type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
+        $this->actingAs($ana)->putJson(self::URL."/{$id}", ['version' => DefenseRequest::withTrashed()->find($id)->version, 'type' => 'doctoral_defense', 'data' => $this->answers('doctoral_defense')])
             ->assertStatus(422);
     }
 
@@ -361,13 +366,13 @@ class DefenseRequestPersonaTest extends TestCase
             ->assertStatus(422);
     }
 
-    /** Orientador e coorientador não entram como membros da banca (já presidem/participam). */
-    public function test_rule_advisor_is_not_a_committee_member(): void
+    /** Orientador só ocupa vaga de titular. */
+    public function test_rule_advisor_is_not_a_substitute(): void
     {
         $ana = $this->professor();
         $bruno = $this->student($ana);
         $data = $this->answers('masters_qualification');
-        $data['member_1'] = $this->member($ana->name, 'PGCOMP/UFBA', $ana->id);
+        $data['substitute_1'] = $this->member($ana->name, 'PGCOMP/UFBA', $ana->id);
 
         $this->actingAs($ana)->postJson(self::URL, ['type' => 'masters_qualification', 'student_user_id' => $bruno->id, 'data' => $data])
             ->assertStatus(422);

@@ -4,6 +4,7 @@ namespace App\Domain\DefenseRequests;
 
 use App\Enums\UserType;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -15,19 +16,29 @@ use Illuminate\Validation\ValidationException;
  */
 class DefenseRequestRules
 {
-    /** Discente com orientador; docente só para o próprio orientando. Não vale na revisão. */
-    public static function opening(User $actor, User $student): array
+    /** Discente só para si; docente só para o próprio orientando; coordenação para qualquer um. */
+    public static function access(User $actor, User $student): array
     {
-        if ($actor->type === UserType::STUDENT) {
-            return $student->advisors()->exists() ? [] : [[
-                'student_user_id',
-                'Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular antes de abrir a solicitação.',
-            ]];
+        if ($actor->id === $student->id || $actor->is_admin || $student->advisors()->whereKey($actor->id)->exists()) {
+            return [];
         }
 
-        return $student->advisors()->whereKey($actor->id)->exists() ? [] : [[
+        return [['student_user_id', 'Você só pode abrir solicitação para os seus orientandos.']];
+    }
+
+    /** Para sair do rascunho: o acesso e um orientador no cadastro. Não vale na revisão. */
+    public static function opening(User $actor, User $student): array
+    {
+        return self::access($actor, $student) ?: self::hasAdvisor($actor, $student);
+    }
+
+    public static function hasAdvisor(User $actor, User $student): array
+    {
+        return $student->advisors()->exists() ? [] : [[
             'student_user_id',
-            'Você só pode abrir solicitação para os seus orientandos.',
+            $actor->id === $student->id
+                ? 'Seu cadastro não tem orientador vinculado. Peça à secretaria para vincular antes de abrir a solicitação.'
+                : "{$student->name} está sem orientador vinculado. Vincule um orientador antes de enviar a solicitação.",
         ]];
     }
 
@@ -42,94 +53,132 @@ class DefenseRequestRules
         return [];
     }
 
-    /** Ninguém em duas vagas; orientador e coorientador fora; user_id só de docente. */
+    /**
+     * Ninguém em duas vagas; coorientador fora; orientador no máximo uma vez e só como
+     * titular; user_id só de docente; todo membro com Lattes, ORCID ou perfil.
+     */
     public static function committee(User $student, string $type, array $data): array
     {
         $errors = [];
-        $advisors = $student->advisors()->get()->concat($student->coadvisors()->get());
-        $advisorIds = $advisors->pluck('id')->all();
-        $advisorNames = $advisors->map(fn (User $u) => self::normalize($u->name))->all();
-
-        $members = collect(DefenseRequestForms::get($type)['fields'])
-            ->where('type', 'member')
-            ->filter(fn ($f) => is_array($data[$f['key']] ?? null) && trim((string) ($data[$f['key']]['name'] ?? '')) !== '');
-
-        $professors = User::query()
-            ->whereIn('id', $members->map(fn ($f) => $data[$f['key']]['user_id'] ?? null)->filter()->all())
-            ->get()->keyBy('id');
+        $advisors = $student->advisors()->get();
+        $coAdvisors = $student->coadvisors()->get();
+        $members = self::members($type, $data);
+        $professors = User::query()->whereIn('id', $members->pluck('value.user_id')->filter()->all())->get()->keyBy('id');
 
         $seen = [];
-        foreach ($members as $field) {
-            $value = $data[$field['key']];
-            $userId = isset($value['user_id']) ? (int) $value['user_id'] : null;
-            $person = $userId ? $professors->get($userId) : null;
+        $advisorSlot = null;
+        foreach ($members as ['field' => $field, 'value' => $value]) {
+            $person = empty($value['user_id']) ? null : $professors->get((int) $value['user_id']);
             $attribute = "data.{$field['key']}";
 
-            if ($userId && $person?->type !== UserType::PROFESSOR) {
+            if (! empty($value['user_id']) && $person?->type !== UserType::PROFESSOR) {
                 $errors[] = [$attribute, "{$field['label']}: só docentes do cadastro podem ser escolhidos."];
 
                 continue;
             }
+            if ($person) {
+                $value['name'] = $person->name;
+            }
 
-            $name = self::normalize($person?->name ?? $value['name']);
-            if (($userId && in_array($userId, $advisorIds, true)) || in_array($name, $advisorNames, true)) {
-                $errors[] = [$attribute, "{$field['label']}: orientador e coorientador já participam e não ocupam vaga da banca."];
+            if (CommitteeMember::isOneOf($value, $coAdvisors)) {
+                $errors[] = [$attribute, "{$field['label']}: o coorientador já participa e não ocupa vaga da banca."];
 
                 continue;
             }
 
-            $identity = $userId ? "id:{$userId}" : "nome:{$name}";
-            $other = $seen[$identity] ?? $seen["nome:{$name}"] ?? null;
+            $identities = CommitteeMember::identities($value);
+            $other = collect($identities)->map(fn ($i) => $seen[$i] ?? null)->filter()->first();
             if ($other) {
                 $errors[] = [$attribute, "{$field['label']}: esta pessoa já está em outra vaga ({$other})."];
 
                 continue;
             }
-            $seen[$identity] = $field['label'];
-            $seen["nome:{$name}"] = $field['label'];
+
+            if (CommitteeMember::isOneOf($value, $advisors)) {
+                if ($field['substitute']) {
+                    $errors[] = [$attribute, "{$field['label']}: o orientador só pode ocupar vaga de titular."];
+
+                    continue;
+                }
+                if ($advisorSlot) {
+                    $errors[] = [$attribute, "{$field['label']}: já há orientador na banca ({$advisorSlot})."];
+
+                    continue;
+                }
+                $advisorSlot = $field['label'];
+                // Digitado à mão, o orientador também leva as marcas do cadastro.
+                foreach ($advisors as $advisor) {
+                    if (CommitteeMember::isOneOf($value, collect([$advisor]))) {
+                        $identities = [...$identities, ...CommitteeMember::identities(CommitteeMember::fromUser($advisor))];
+                    }
+                }
+            }
+            $seen += array_fill_keys($identities, $field['label']);
+
+            if (empty($value['lattes']) && ! CommitteeMember::orcid($value)) {
+                $errors[] = ["{$attribute}.lattes", "{$field['label']}: ".CommitteeMember::MISSING_PROFILE];
+            }
         }
 
         return $errors;
     }
 
     /**
-     * Composição mínima da Resolução nº 05/2026 (Art. 2º e 5º a 8º): pelo menos 5 indicados,
-     * 2 deles suplentes, e o mínimo de titulares externos ao PGCOMP de cada banca.
-     * O "ao menos 1 docente do PGCOMP com voto" é o próprio orientador.
+     * Composição mínima da Resolução nº 05/2026 (Art. 2º e 5º a 8º): pelo menos 5 indicados
+     * além do orientador, 2 deles suplentes; o mínimo de titulares (o orientador, quando está
+     * na banca, é um deles) e de externos; e ao menos 1 titular do PGCOMP.
      */
-    public static function composition(string $type, array $data): array
+    public static function composition(User $student, string $type, array $data): array
     {
         $rule = DefenseRequestForms::COMPOSITION[$type];
-        $res = DefenseRequestForms::RESOLUTION;
-        $filled = collect(DefenseRequestForms::get($type)['fields'])
-            ->where('type', 'member')
-            ->filter(fn ($f) => is_array($data[$f['key']] ?? null) && trim((string) ($data[$f['key']]['name'] ?? '')) !== '');
-        $titulares = $filled->where('substitute', false)->map(fn ($f) => $data[$f['key']]);
-        $substitutes = $filled->where('substitute', true)->count();
-        $externos = $titulares->filter(fn ($m) => DefenseRequestForms::isExternal($m))->count();
+        $advisors = $student->advisors()->get();
+        $members = self::members($type, $data)
+            ->map(fn ($m) => $m + ['advisor' => CommitteeMember::isOneOf($m['value'], $advisors)]);
+        $nominees = $members->where('advisor', false);
+        $titulares = $members->where('field.substitute', false);
+        $substitutes = $nominees->where('field.substitute', true)->count();
+        $externos = $titulares->where('advisor', false)->filter(fn ($m) => CommitteeMember::isExternal($m['value']))->count();
 
         $errors = [];
-        if ($filled->count() < DefenseRequestForms::MIN_NOMINEES) {
-            $missing = DefenseRequestForms::MIN_NOMINEES - $filled->count();
-            $errors[] = ['data.committee', "Indique pelo menos ".DefenseRequestForms::MIN_NOMINEES." pessoas (titulares + suplentes); falta(m) {$missing}. Art. 2º da {$res}."];
+        if ($nominees->count() < DefenseRequestForms::MIN_NOMINEES) {
+            $missing = DefenseRequestForms::MIN_NOMINEES - $nominees->count();
+            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_NOMINEES." pessoas além do orientador (titulares + suplentes); falta(m) {$missing}."];
         }
         if ($substitutes < DefenseRequestForms::MIN_SUBSTITUTES) {
-            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_SUBSTITUTES." suplentes (Art. 2º da {$res})."];
+            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_SUBSTITUTES.' suplentes.'];
+        }
+        if ($titulares->count() < $rule['titulares']) {
+            $errors[] = ['data.committee', "Esta banca precisa de pelo menos {$rule['titulares']} titulares; há {$titulares->count()}."];
         }
         if ($externos < $rule['externos']) {
-            $errors[] = ['data.committee', "Esta banca precisa de pelo menos {$rule['externos']} titular(es) externo(s) ao PGCOMP; há {$externos}. {$rule['article']} da {$res}."];
+            $errors[] = ['data.committee', "Esta banca precisa de pelo menos {$rule['externos']} titular(es) externo(s) ao PGCOMP; há {$externos}."];
+        }
+        if ($titulares->count() === $externos) {
+            $errors[] = ['data.committee', 'Sem o orientador na banca, inclua pelo menos 1 titular do PGCOMP.'];
         }
 
         return $errors;
     }
 
-    /** Art. 3º: a data prevista fica a pelo menos 30 dias (a sessão só ocorre 30 dias após a homologação). */
+    /** Vagas preenchidas, na ordem do formulário: [{field, value}]. */
+    private static function members(string $type, array $data): Collection
+    {
+        return collect(DefenseRequestForms::get($type)['fields'])
+            ->where('type', 'member')
+            ->filter(fn ($f) => CommitteeMember::isFilled($data[$f['key']] ?? null))
+            ->map(fn ($f) => ['field' => $f, 'value' => $data[$f['key']]])
+            ->values();
+    }
+
+    /**
+     * Data passada é recusada (hoje vale, no fuso da Bahia). Menos de 30 dias (Art. 3º) não
+     * bloqueia: o wizard avisa e o Colegiado decide.
+     */
     public static function schedule(array $data): array
     {
         $date = $data['date'] ?? null;
-        $min = now()->startOfDay()->addDays(DefenseRequestForms::MIN_DAYS_AHEAD);
-        if (is_string($date) && strtotime($date) !== false && strtotime($date) < $min->getTimestamp()) {
-            return [['data.date', 'A data prevista precisa ser a partir de '.$min->format('d/m/Y').': a sessão só pode ocorrer '.DefenseRequestForms::MIN_DAYS_AHEAD.' dias depois da homologação pelo Colegiado (Art. 3º da '.DefenseRequestForms::RESOLUTION.').']];
+        if (is_string($date) && strtotime($date) !== false && date('Y-m-d', strtotime($date)) < now(DefenseRequestForms::TIMEZONE)->toDateString()) {
+            return [['data.date', 'A data prevista já passou. Escolha hoje ou uma data futura.']];
         }
 
         return [];
@@ -141,19 +190,29 @@ class DefenseRequestRules
         return self::opening($actor, $student) ?: self::content($student, $type, $data);
     }
 
-    /** Revisão pelo orientador: nível e banca (o acesso é da policy). */
-    public static function forReview(User $student, string $type, array $data): array
+    /** Rascunho: acesso e nível; o conteúdo só é conferido ao enviar. */
+    public static function forDraft(User $actor, User $student, string $type): array
     {
-        return self::content($student, $type, $data);
+        return self::access($actor, $student) ?: self::level($student, $type);
     }
 
-    private static function content(User $student, string $type, array $data): array
+    /**
+     * Enviar ou alterar uma já gravada: nível e banca (o acesso é da policy).
+     *
+     * @param  string|null  $keptDate  data já enviada: mantida igual, vale mesmo que já tenha passado
+     */
+    public static function forReview(User $student, string $type, array $data, ?string $keptDate = null): array
+    {
+        return self::content($student, $type, $data, $keptDate);
+    }
+
+    private static function content(User $student, string $type, array $data, ?string $keptDate = null): array
     {
         return [
             ...self::level($student, $type),
             ...self::committee($student, $type, $data),
-            ...self::composition($type, $data),
-            ...self::schedule($data),
+            ...self::composition($student, $type, $data),
+            ...($keptDate !== null && ($data['date'] ?? null) === $keptDate ? [] : self::schedule($data)),
         ];
     }
 
@@ -168,10 +227,5 @@ class DefenseRequestRules
         }
 
         throw ValidationException::withMessages($messages);
-    }
-
-    private static function normalize(string $name): string
-    {
-        return mb_strtolower(preg_replace('/\s+/', ' ', trim($name)));
     }
 }

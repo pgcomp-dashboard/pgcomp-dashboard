@@ -24,6 +24,7 @@ class Handler extends ExceptionHandler
         // Respostas esperadas da solicitação de banca (403/409 com o motivo), não falhas.
         \App\Domain\DefenseRequests\DefenseRequestDenied::class,
         \App\Domain\DefenseRequests\DefenseRequestConflict::class,
+        \App\Domain\DefenseRequests\DefenseRequestUnavailable::class,
     ];
 
     /**
