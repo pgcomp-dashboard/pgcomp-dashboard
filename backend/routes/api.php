@@ -44,6 +44,7 @@ use App\Http\Middleware\IsAdmin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /*
 |--------------------------------------------------------------------------
@@ -88,6 +89,17 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
         'is_atrasado' => $user->is_atrasado,
     ];
 });
+
+// Sobrescreve o /api/logout do Fortify, que só encerra a sessão (guard web) e não
+// invalida o token Bearer usado pelo front. Aqui o token atual é apagado do banco.
+Route::middleware('auth:sanctum')->post('/logout', function (Request $request) {
+    $token = $request->user()->currentAccessToken();
+    if ($token instanceof PersonalAccessToken) {
+        $token->delete();
+    }
+
+    return response()->noContent();
+})->name('api.logout');
 
 // Logged group routes
 Route::group(['middleware' => ['auth:sanctum']], function () {
