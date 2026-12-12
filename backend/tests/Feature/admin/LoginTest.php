@@ -44,4 +44,23 @@ class AuthControllerTest extends TestCase
 
         $response->assertStatus(401);
     }
+
+    public function test_logout_revokes_the_bearer_token()
+    {
+        $user = User::factory()->create(['type' => 'manager']);
+        $token = $user->createToken('login');
+
+        $this->withToken($token->plainTextToken)
+            ->postJson('/api/logout')
+            ->assertNoContent();
+
+        $this->assertModelMissing($token->accessToken);
+
+        // O guard guarda o usuário já resolvido entre requisições do mesmo teste.
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($token->plainTextToken)
+            ->getJson('/api/user')
+            ->assertUnauthorized();
+    }
 }

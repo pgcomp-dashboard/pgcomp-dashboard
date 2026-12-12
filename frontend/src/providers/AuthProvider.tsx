@@ -1,6 +1,7 @@
 import { useUser } from "@/hooks/use-user";
 import { queryClient } from "@/lib/query-client";
 import { apiClient } from "@/services/http-client";
+import { authService } from "@/services/modules/auth.service";
 import { normalizeUser } from "@/utils/auth-utils";
 import React, { createContext, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -86,6 +87,14 @@ export const AuthProvider = ({ children }: { children?: React.ReactNode }) => {
   }
 
   function logout() {
+    // Lê do apiClient (e não do estado) porque o handler de 401 guarda a versão do primeiro render.
+    // Limpa o apiClient antes da chamada: se o token já não vale, o 401 não dispara o handler de novo.
+    const currentToken = apiClient.getAuthToken();
+    apiClient.setAuthToken(undefined);
+    if (currentToken) {
+      authService.logout(currentToken).catch(() => {});
+    }
+
     setToken(undefined);
     queryClient.clear();
   }
