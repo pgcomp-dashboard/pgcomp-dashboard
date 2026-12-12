@@ -37,6 +37,7 @@ use App\Http\Controllers\User\ExternalMemberController;
 use App\Http\Controllers\User\InternationalizationActionController as UserInternationalizationActionController;
 use App\Http\Controllers\User\ProductionController;
 use App\Http\Controllers\Admin\ProductionController as ProductionAdminController;
+use App\Http\Controllers\User\LogoutController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\UsersProductionsController;
 use App\Http\Controllers\User\PublisherController as UserPublisherController;
@@ -44,7 +45,6 @@ use App\Http\Middleware\IsAdmin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Laravel\Sanctum\PersonalAccessToken;
 
 /*
 |--------------------------------------------------------------------------
@@ -90,16 +90,8 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     ];
 });
 
-// Sobrescreve o /api/logout do Fortify, que só encerra a sessão (guard web) e não
-// invalida o token Bearer usado pelo front. Aqui o token atual é apagado do banco.
-Route::middleware('auth:sanctum')->post('/logout', function (Request $request) {
-    $token = $request->user()->currentAccessToken();
-    if ($token instanceof PersonalAccessToken) {
-        $token->delete();
-    }
-
-    return response()->noContent();
-})->name('api.logout');
+// Sobrescreve o /api/logout do Fortify (ver LogoutController).
+Route::middleware('auth:sanctum')->post('/logout', LogoutController::class)->name('api.logout');
 
 // Logged group routes
 Route::group(['middleware' => ['auth:sanctum']], function () {
