@@ -37,6 +37,7 @@ use App\Http\Controllers\User\ExternalMemberController;
 use App\Http\Controllers\User\InternationalizationActionController as UserInternationalizationActionController;
 use App\Http\Controllers\User\ProductionController;
 use App\Http\Controllers\Admin\ProductionController as ProductionAdminController;
+use App\Http\Controllers\User\LogoutController;
 use App\Http\Controllers\User\UserController;
 use App\Http\Controllers\User\UsersProductionsController;
 use App\Http\Controllers\User\PublisherController as UserPublisherController;
@@ -88,6 +89,9 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
         'is_atrasado' => $user->is_atrasado,
     ];
 });
+
+// Sobrescreve o /api/logout do Fortify (ver LogoutController).
+Route::middleware('auth:sanctum')->post('/logout', LogoutController::class)->name('api.logout');
 
 // Logged group routes
 Route::group(['middleware' => ['auth:sanctum']], function () {

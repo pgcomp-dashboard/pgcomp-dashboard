@@ -20,6 +20,13 @@ export const authService = {
     }>("/api/login", { email, password });
   },
 
+  /** Revoga o token no backend. Recebe o token explícito porque o apiClient já foi limpo. */
+  async logout(token: string) {
+    return apiClient.post("/api/logout", undefined, {}, {
+      Authorization: `Bearer ${token}`,
+    });
+  },
+
   async forgotPassword(body: RequestBodyType) {
     return apiClient.post<{ status: string; message: string }>(
       "/api/forgot-password",
