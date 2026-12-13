@@ -10,13 +10,13 @@ import { CategoriesTable } from "@/features/awards/components/CategoriesTable";
 import { CategoryFormDialog } from "@/features/awards/components/CategoryFormDialog";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { useAwards } from "@/features/awards/hooks/useAwards";
-import { Award, AwardCategory, winnerNames } from "@/features/awards/types";
+import { Award, AwardCategory, awardLabel } from "@/features/awards/types";
 import { awardService } from "@/services/modules/award.service";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
 export default function AwardsPage() {
-  const { awards, categories, isLoading, awardActions, categoryActions } =
+  const { awards, categories, categoriesStatus, isLoading, awardActions, categoryActions } =
     useAwards();
 
   const [tab, setTab] = useState("dashboard");
@@ -158,6 +158,7 @@ export default function AwardsPage() {
         onOpenChange={(open) => setAwardForm((s) => ({ ...s, open }))}
         editing={awardForm.editing}
         categories={categories}
+        categoriesStatus={categoriesStatus}
         onSave={async (input) => {
           if (awardForm.editing) {
             await awardActions.update.mutateAsync({ id: awardForm.editing.id, ...input });
@@ -180,7 +181,7 @@ export default function AwardsPage() {
         open={!!awardToDelete}
         onOpenChange={(open) => !open && setAwardToDelete(null)}
         title="Excluir Prêmio"
-        itemLabel={awardToDelete ? winnerNames(awardToDelete) : undefined}
+        itemLabel={awardToDelete ? awardLabel(awardToDelete) : undefined}
         isDeleting={awardActions.remove.isPending}
         onConfirm={async () => {
           if (awardToDelete) {

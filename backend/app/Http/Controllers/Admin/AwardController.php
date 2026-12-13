@@ -40,6 +40,7 @@ class AwardController extends Controller
             $request->safe()->except(['attachment', 'remove_attachment']),
             $request->file('attachment'),
             $request->boolean('remove_attachment'),
+            $request->boolean('confirm_similar'),
         );
 
         return new AwardResource($updated);
@@ -49,7 +50,7 @@ class AwardController extends Controller
     {
         $this->service->delete($award);
 
-        return response()->json(['message' => 'Prêmio excluído com sucesso']);
+        return response()->noContent();
     }
 
     public function attachment(Award $award)

@@ -7,6 +7,7 @@ use App\Enums\UserCategory;
 use App\Enums\UserRelationType;
 use App\Enums\UserType;
 use App\Exceptions\IsProtectedException;
+use App\Services\AwardDuplicateChecker;
 use Database\Factories\UserFactory;
 use Eloquent;
 use Illuminate\Auth\Authenticatable;
@@ -171,11 +172,30 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'is_external' => false,
     ];
 
+    /** Prêmios em que o usuário era premiado vinculado, para recalcular a chave depois da exclusão. */
+    private array $awardIdsToRefreshAfterDelete = [];
+
     protected static function booted(): void
     {
         static::saving(function (User $user): void {
             if ($user->type === UserType::STUDENT && $user->enrollment_year === null) {
                 $user->enrollment_year = self::extractEnrollmentYear($user->registration);
+            }
+        });
+
+        // O banco anula o vínculo do premiado (nullOnDelete) e a identidade dele passa a ser
+        // o nome: a chave de duplicata desses prêmios precisa ser recalculada (ADR 0001).
+        static::deleting(function (User $user): void {
+            $user->awardIdsToRefreshAfterDelete = AwardWinner::query()
+                ->where('user_id', $user->id)
+                ->distinct()
+                ->pluck('award_id')
+                ->all();
+        });
+
+        static::deleted(function (User $user): void {
+            if ($user->awardIdsToRefreshAfterDelete !== []) {
+                app(AwardDuplicateChecker::class)->refreshMany($user->awardIdsToRefreshAfterDelete);
             }
         });
     }

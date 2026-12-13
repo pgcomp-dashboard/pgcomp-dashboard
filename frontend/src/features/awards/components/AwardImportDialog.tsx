@@ -22,6 +22,7 @@ const currentYear = new Date().getFullYear();
 const importSchema = z
   .array(
     z.object({
+      title: z.string().max(255, 'o nome do prêmio deve ter no máximo 255 caracteres').nullable().optional(),
       year: z.number({
         required_error: 'campo obrigatório',
         invalid_type_error: 'informe um ano como número',
@@ -51,6 +52,7 @@ const importSchema = z
 
 const exampleJson = `[
   {
+    "title": "Best Paper – ECRTS 2014",
     "year": 2014,
     "scope": "international",
     "award_category_name": "Best paper",
@@ -66,6 +68,7 @@ const exampleJson = `[
 ]`;
 
 const fieldLabels: Record<string, string> = {
+  title: 'nome do prêmio',
   year: 'ano',
   scope: 'abrangência',
   award_category_name: 'categoria',
@@ -136,7 +139,7 @@ export function AwardImportDialog({
 Regras:
 - Não invente nem deduza dados ausentes. Se faltar uma informação obrigatória ou houver dúvida sobre vencedor, categoria, ano ou abrangência, pergunte antes de montar o JSON.
 - Use somente categorias da lista e copie o nome exatamente como está escrito.
-- Cada objeto deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
+- Cada objeto pode ter title (nome do prêmio; com ele, prêmios já registrados são pulados) e deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
 - Cada vencedor deve conter name (nome completo) e recipient_type ("professor", "student" ou "staff").
 - Retorne somente o array JSON, sem markdown nem explicações.
 

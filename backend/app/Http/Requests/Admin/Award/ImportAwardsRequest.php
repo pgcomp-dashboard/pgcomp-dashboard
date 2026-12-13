@@ -24,6 +24,7 @@ class ImportAwardsRequest extends FormRequest
         return [
             'awards' => ['required', 'array', 'min:1', 'max:500'],
             'awards.*' => ['required', 'array'],
+            'awards.*.title' => ['nullable', 'string', 'max:255'],
             'awards.*.year' => ['required', 'integer', 'min:1900', 'max:' . date('Y')],
             'awards.*.scope' => ['required', Rule::enum(AwardScope::class)],
             'awards.*.award_category_name' => ['required', 'string', 'exists:award_categories,name'],

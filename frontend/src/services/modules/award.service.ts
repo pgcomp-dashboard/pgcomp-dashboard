@@ -2,6 +2,7 @@ import {
   Award,
   AwardCategory,
   AwardInput,
+  AwardPerson,
   AwardsDashboardSummary,
   ImportAwardInput,
   ImportAwardsResult,
@@ -10,7 +11,11 @@ import { apiClient } from "../http-client";
 
 function toFormData(input: AwardInput): FormData {
   const form = new FormData();
+  // Vazio vira null no backend (prêmios antigos e cadastros da coordenação podem não ter nome).
+  form.append("title", input.title ?? "");
   input.winners.forEach((winner, index) => {
+    // Premiado vinculado vai pela conta escolhida, não pelo nome (homônimos).
+    if (winner.user_id) form.append(`winners[${index}][user_id]`, String(winner.user_id));
     form.append(`winners[${index}][name]`, winner.name);
     form.append(`winners[${index}][recipient_type]`, winner.recipient_type);
   });
@@ -22,6 +27,7 @@ function toFormData(input: AwardInput): FormData {
   form.append("url", input.url ?? "");
   if (input.attachment) form.append("attachment", input.attachment);
   if (input.remove_attachment) form.append("remove_attachment", "1");
+  if (input.confirm_similar) form.append("confirm_similar", "1");
   return form;
 }
 
@@ -43,7 +49,7 @@ function awardOperations(base: string) {
     },
 
     async deleteAward(id: number) {
-      return apiClient.delete<{ message: string }>(`${base}/awards/${id}`);
+      await apiClient.delete<void>(`${base}/awards/${id}`);
     },
 
     async downloadAttachment(award: Pick<Award, "id" | "attachment_name">) {
@@ -72,6 +78,43 @@ export const myAwardService = {
       "/api/portal/award-categories",
     );
     return response.data;
+  },
+
+  /** Cria a categoria, ou devolve a existente com nome equivalente. */
+  async createCategory(input: { name: string }) {
+    const response = await apiClient.post<{ data: AwardCategory }>(
+      "/api/portal/award-categories",
+      input,
+    );
+    return response.data;
+  },
+
+  /** Docentes e discentes que podem ser escolhidos como premiados. */
+  async listPeople() {
+    const response = await apiClient.get<{ data: AwardPerson[] }>(
+      "/api/portal/award-people",
+    );
+    return response.data;
+  },
+
+  /** Prêmios com premiado não vinculado que tem o nome do usuário. */
+  async listClaimable() {
+    const response = await apiClient.get<{ data: Award[] }>(
+      "/api/portal/awards/claimable",
+    );
+    return response.data;
+  },
+
+  async claim({ awardId, winnerId }: { awardId: number; winnerId: number }) {
+    const response = await apiClient.post<{ data: Award }>(
+      `/api/portal/awards/${awardId}/winners/${winnerId}/claim`,
+      {},
+    );
+    return response.data;
+  },
+
+  async leave(awardId: number) {
+    await apiClient.post<void>(`/api/portal/awards/${awardId}/leave`, {});
   },
 
   async importAwards(input: ImportAwardInput[]) {
@@ -107,9 +150,7 @@ export const awardService = {
   },
 
   async deleteCategory(id: number) {
-    return apiClient.delete<{ message: string }>(
-      `/api/admin/award-categories/${id}`,
-    );
+    await apiClient.delete<void>(`/api/admin/award-categories/${id}`);
   },
 
   async getDashboard(years?: number[]) {

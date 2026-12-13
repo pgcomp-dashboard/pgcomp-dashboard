@@ -1,0 +1,188 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\AwardDuplicate;
+use App\Models\Award;
+use App\Models\AwardWinner;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Regras de duplicata de prêmio, num lugar só (cadastro, edição, importação,
+ * reivindicação, sair do prêmio, exclusão de usuário e importadores futuros).
+ *
+ * - Duplicata: mesma chave (categoria + ano + nome do prêmio + identidades dos
+ *   premiados). Barrada também pelo índice único em awards.duplicate_key.
+ * - Duplicata parcial: mesma categoria e ano, com premiado em comum, sem ser duplicata.
+ *
+ * Decisão e consequências: docs/adr/0001-chave-de-duplicata-de-premios.md.
+ */
+class AwardDuplicateChecker
+{
+    /** Minúsculas, sem acentos e com espaços colapsados. */
+    public static function normalize(?string $text): string
+    {
+        $ascii = Str::ascii((string) $text);
+
+        return trim((string) preg_replace('/\s+/', ' ', mb_strtolower($ascii)));
+    }
+
+    /** Identidade do premiado: a conta, se vinculado; senão, tipo + nome normalizado. */
+    public static function identity(?int $userId, string $recipientType, string $name): string
+    {
+        return $userId ? "u:{$userId}" : "n:{$recipientType}:" . self::normalize($name);
+    }
+
+    /**
+     * @param iterable<AwardWinner|array{user_id?: int|null, recipient_type: string, name: string}> $winners
+     * @return list<string> identidades únicas e ordenadas
+     */
+    public function identitiesOf(iterable $winners): array
+    {
+        $identities = [];
+        foreach ($winners as $winner) {
+            if ($winner instanceof AwardWinner) {
+                $identities[] = self::identity($winner->user_id, $winner->recipient_type->value, $winner->name);
+            } else {
+                $userId = isset($winner['user_id']) ? (int) $winner['user_id'] : null;
+                $identities[] = self::identity($userId, (string) $winner['recipient_type'], (string) $winner['name']);
+            }
+        }
+
+        $identities = array_values(array_unique($identities));
+        sort($identities);
+
+        return $identities;
+    }
+
+    /** Chave de duplicata. Sem nome do prêmio não há duplicata exata, então a chave é null. */
+    public function keyFor(int $categoryId, int $year, ?string $title, array $identities): ?string
+    {
+        $normalizedTitle = self::normalize($title);
+        if ($normalizedTitle === '') {
+            return null;
+        }
+
+        return hash('sha256', implode("\n", [$categoryId, $year, $normalizedTitle, ...$identities]));
+    }
+
+    /**
+     * Recusa duplicata sempre e duplicata parcial quando não confirmada.
+     *
+     * @throws AwardDuplicate
+     */
+    public function assertAccepted(
+        int $categoryId,
+        int $year,
+        ?string $key,
+        array $identities,
+        ?int $exceptAwardId,
+        bool $confirmSimilar,
+    ): void {
+        if ($key !== null && ($existingId = $this->awardIdWithKey($key, $exceptAwardId))) {
+            throw AwardDuplicate::exact($existingId);
+        }
+
+        if ($confirmSimilar) {
+            return;
+        }
+
+        $similar = $this->similarTo($categoryId, $year, $identities, $exceptAwardId);
+        if ($similar->isNotEmpty()) {
+            throw AwardDuplicate::similar($similar);
+        }
+    }
+
+    public function awardIdWithKey(string $key, ?int $exceptAwardId = null): ?int
+    {
+        return Award::query()
+            ->where('duplicate_key', $key)
+            ->when($exceptAwardId, fn ($q) => $q->whereKeyNot($exceptAwardId))
+            ->value('id');
+    }
+
+    /** @return Collection<int, Award> mesma categoria e ano, com pelo menos um premiado em comum */
+    public function similarTo(int $categoryId, int $year, array $identities, ?int $exceptAwardId = null): Collection
+    {
+        return Award::with('category', 'winners')
+            ->where('award_category_id', $categoryId)
+            ->where('year', $year)
+            ->when($exceptAwardId, fn ($q) => $q->whereKeyNot($exceptAwardId))
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Award $award) => array_intersect($this->identitiesOf($award->winners), $identities) !== [])
+            ->values();
+    }
+
+    public static function isDuplicateKeyViolation(QueryException $e): bool
+    {
+        return ($e->errorInfo[1] ?? null) === 1062 && str_contains($e->getMessage(), 'duplicate_key');
+    }
+
+    /**
+     * Recalcula a chave a partir do que está gravado, quando a identidade de um
+     * premiado mudou sem edição do prêmio (sair, reivindicar, usuário excluído).
+     *
+     * Se a chave nova coincidir com a de outro prêmio, o mais antigo fica com ela
+     * e o mais novo fica sem chave, marcado como possível duplicata do mais antigo.
+     * Depois, reavalia os prêmios que estavam marcados como duplicata deste.
+     */
+    public function refresh(Award $award): void
+    {
+        DB::transaction(function () use ($award) {
+            $this->refreshOne($award);
+
+            Award::query()
+                ->where('possible_duplicate_of', $award->id)
+                ->get()
+                ->each(fn (Award $dependent) => $this->refreshOne($dependent));
+        });
+    }
+
+    /** Reavalia os prêmios marcados como possível duplicata do prêmio informado. */
+    public function refreshDependentsOf(int $awardId): void
+    {
+        Award::query()
+            ->where('possible_duplicate_of', $awardId)
+            ->get()
+            ->each(fn (Award $dependent) => $this->refreshOne($dependent));
+    }
+
+    /** @param iterable<int> $awardIds */
+    public function refreshMany(iterable $awardIds): void
+    {
+        Award::query()->whereKey(collect($awardIds)->all())->orderBy('id')->get()
+            ->each(fn (Award $award) => $this->refresh($award));
+    }
+
+    private function refreshOne(Award $award): void
+    {
+        $award->load('winners');
+        $key = $this->keyFor(
+            $award->award_category_id,
+            $award->year,
+            $award->title,
+            $this->identitiesOf($award->winners),
+        );
+
+        $holder = $key === null
+            ? null
+            : Award::query()->where('duplicate_key', $key)->whereKeyNot($award->id)->first();
+
+        if ($holder && $holder->id < $award->id) {
+            $award->forceFill(['duplicate_key' => null, 'possible_duplicate_of' => $holder->id])->save();
+
+            return;
+        }
+
+        if ($holder) {
+            // Este é o mais antigo: assume a chave, e o outro passa a ser a possível duplicata.
+            $holder->forceFill(['duplicate_key' => null, 'possible_duplicate_of' => $award->id])->save();
+        }
+
+        $award->forceFill(['duplicate_key' => $key, 'possible_duplicate_of' => null])->save();
+    }
+}

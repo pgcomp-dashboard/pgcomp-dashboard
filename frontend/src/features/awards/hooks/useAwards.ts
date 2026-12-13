@@ -1,13 +1,21 @@
 import { queryClient } from "@/lib/query-client";
 import { awardService, myAwardService } from "@/services/modules/award.service";
 import { parseApiError } from "@/services/http-client";
-import { ImportAwardInput } from "@/features/awards/types";
+import { asAwardDuplicate, ImportAwardInput } from "@/features/awards/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 const AWARDS_KEY = ["awards"];
 const CATEGORIES_KEY = ["award-categories"];
 const DASHBOARD_KEY = ["awards-dashboard"];
+const MY_AWARDS_KEY = ["my-awards"];
+const MY_CATEGORIES_KEY = ["my-award-categories"];
+const CLAIMABLE_KEY = ["my-claimable-awards"];
+const PEOPLE_KEY = ["award-people"];
+
+function invalidate(keys: string[][]) {
+  keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+}
 
 function useAwardMutation<TVars>(
   fn: (vars: TVars) => Promise<unknown>,
@@ -17,10 +25,32 @@ function useAwardMutation<TVars>(
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+      invalidate(keys);
       toast.success(successMessage);
     },
     onError: (error) => toast.error(parseApiError(error)),
+  });
+}
+
+/**
+ * Salvar prêmio trata os próprios erros (sem o aviso genérico): a recusa por
+ * duplicata é mostrada pelo formulário, e os outros erros viram a mensagem da API.
+ */
+function useSaveAwardMutation<TVars>(
+  fn: (vars: TVars) => Promise<unknown>,
+  keys: string[][],
+  successMessage: string,
+) {
+  return useMutation({
+    mutationFn: fn,
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: () => {
+      invalidate(keys);
+      toast.success(successMessage);
+    },
+    onError: (error) => {
+      if (!asAwardDuplicate(error)) toast.error(parseApiError(error));
+    },
   });
 }
 
@@ -33,21 +63,22 @@ export function useAwards() {
     queryKey: CATEGORIES_KEY,
     queryFn: awardService.listCategories,
   });
-  const awardKeys = [AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY];
+  const awardKeys = [AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY];
 
   // Categorias mostram a contagem de prêmios; o dashboard depende de ambos.
   return {
     awards: awardsQuery.data ?? [],
     categories: categoriesQuery.data ?? [],
+    categoriesStatus: categoriesQuery,
     isLoading: awardsQuery.isLoading || categoriesQuery.isLoading,
     awardActions: {
-      update: useAwardMutation(awardService.updateAward, awardKeys, "Prêmio atualizado com sucesso!"),
+      update: useSaveAwardMutation(awardService.updateAward, awardKeys, "Prêmio atualizado com sucesso!"),
       remove: useAwardMutation(awardService.deleteAward, awardKeys, "Prêmio excluído com sucesso!"),
     },
     categoryActions: {
-      add: useAwardMutation(awardService.createCategory, [CATEGORIES_KEY], "Categoria cadastrada com sucesso!"),
-      update: useAwardMutation(awardService.updateCategory, [CATEGORIES_KEY, AWARDS_KEY, DASHBOARD_KEY], "Categoria atualizada com sucesso!"),
-      remove: useAwardMutation(awardService.deleteCategory, [CATEGORIES_KEY], "Categoria excluída com sucesso!"),
+      add: useAwardMutation(awardService.createCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY], "Categoria cadastrada com sucesso!"),
+      update: useAwardMutation(awardService.updateCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY, AWARDS_KEY, DASHBOARD_KEY], "Categoria atualizada com sucesso!"),
+      remove: useAwardMutation(awardService.deleteCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY], "Categoria excluída com sucesso!"),
     },
   };
 }
@@ -60,10 +91,25 @@ export function useAwardsDashboard(years: number[] | undefined) {
   });
 }
 
-const MY_AWARDS_KEY = ["my-awards"];
-const MY_CATEGORIES_KEY = ["my-award-categories"];
+/** Docentes e discentes que o formulário oferece como premiados. */
+export function useAwardPeople(enabled: boolean) {
+  return useQuery({
+    queryKey: PEOPLE_KEY,
+    queryFn: myAwardService.listPeople,
+    enabled,
+  });
+}
 
-/** Prêmios do próprio usuário logado (área do portal). */
+/** Categoria criada durante o cadastro: a API devolve a existente se o nome for equivalente. */
+export function useCreateAwardCategory() {
+  return useMutation({
+    mutationFn: myAwardService.createCategory,
+    onSuccess: () => invalidate([MY_CATEGORIES_KEY, CATEGORIES_KEY]),
+    onError: (error) => toast.error(parseApiError(error)),
+  });
+}
+
+/** Prêmios em que o usuário logado é envolvido (área do portal). */
 export function useMyAwards() {
   const awardsQuery = useQuery({
     queryKey: MY_AWARDS_KEY,
@@ -73,17 +119,27 @@ export function useMyAwards() {
     queryKey: MY_CATEGORIES_KEY,
     queryFn: myAwardService.listCategories,
   });
+  const claimableQuery = useQuery({
+    queryKey: CLAIMABLE_KEY,
+    queryFn: myAwardService.listClaimable,
+  });
 
   // Mudanças aqui também alteram o que a coordenação vê.
-  const keys = [MY_AWARDS_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY];
+  const keys = [MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY];
   const importMutation = useMutation({
     mutationFn: (records: ImportAwardInput[]) =>
       myAwardService.importAwards(records),
     onSuccess: (result) => {
-      keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+      invalidate(keys);
       toast.success(
         `${result.imported_count} prêmio(s) importado(s); ${result.linked_winners_count} vencedor(es) vinculado(s) a usuário.`,
       );
+      if (result.skipped_duplicates.length > 0) {
+        const rows = result.skipped_duplicates.map(({ award_index }) => award_index);
+        toast.warning(
+          `${rows.length} prêmio(s) já estavam registrados e foram pulados (itens ${rows.slice(0, 10).join(", ")}${rows.length > 10 ? ", ..." : ""}).`,
+        );
+      }
       if (result.unlinked_winners.length > 0) {
         const names = [...new Set(result.unlinked_winners.map(({ name }) => name))];
         toast.warning(
@@ -97,11 +153,21 @@ export function useMyAwards() {
   return {
     awards: awardsQuery.data ?? [],
     categories: categoriesQuery.data ?? [],
+    categoriesStatus: categoriesQuery,
     isLoading: awardsQuery.isLoading || categoriesQuery.isLoading,
+    isError: awardsQuery.isError,
+    refetch: awardsQuery.refetch,
+    claimable: {
+      awards: claimableQuery.data ?? [],
+      isLoading: claimableQuery.isLoading,
+      isError: claimableQuery.isError,
+    },
     actions: {
-      add: useAwardMutation(myAwardService.createAward, keys, "Prêmio cadastrado com sucesso!"),
-      update: useAwardMutation(myAwardService.updateAward, keys, "Prêmio atualizado com sucesso!"),
+      add: useSaveAwardMutation(myAwardService.createAward, keys, "Prêmio cadastrado com sucesso!"),
+      update: useSaveAwardMutation(myAwardService.updateAward, keys, "Prêmio atualizado com sucesso!"),
       remove: useAwardMutation(myAwardService.deleteAward, keys, "Prêmio excluído com sucesso!"),
+      leave: useAwardMutation(myAwardService.leave, keys, "Você saiu do prêmio."),
+      claim: useAwardMutation(myAwardService.claim, keys, "Prêmio vinculado à sua conta!"),
       import: importMutation,
     },
   };

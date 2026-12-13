@@ -7,6 +7,7 @@ import { apiClient } from "../http-client";
 
 export interface PublicAward {
   id: number;
+  title: string | null;
   year: number;
   category_name: string;
   scope: AwardScope;

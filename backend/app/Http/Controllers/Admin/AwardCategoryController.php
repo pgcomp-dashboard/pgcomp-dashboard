@@ -45,6 +45,6 @@ class AwardCategoryController extends Controller
 
         $awardCategory->delete();
 
-        return response()->json(['message' => 'Categoria excluída com sucesso']);
+        return response()->noContent();
     }
 }
