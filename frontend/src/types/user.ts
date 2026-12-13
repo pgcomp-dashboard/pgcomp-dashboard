@@ -45,6 +45,14 @@ export type Manager = UserBase & {
   is_admin: true;
 };
 
+export type Admin = UserBase & {
+  type: "admin";
+  email: string;
+  lattes_url?: string | null;
+  is_admin: boolean;
+  admin_status: "pending" | "approved" | "rejected" | null;
+};
+
 export interface Advisor {
   id: number;
   name: string;
@@ -59,10 +67,10 @@ export interface AdvisorStudent {
   status: "Ativo" | "Concluído";
 }
 
-export type User = Professor | Student | Manager;
+export type User = Professor | Student | Manager | Admin;
 
 export type AdminUser = UserBase & {
-  type: "student" | "professor" | "manager";
+  type: "student" | "professor" | "manager" | "admin";
   name: string;
   email: string | null;
   secondary_email: string | null;
@@ -99,7 +107,7 @@ export type ApprovalRequest = {
   email: string;
   registration?: number | string | null;
   advisor?: string | null;
-  type: "professor" | "student" | "manager";
+  type: "professor" | "student" | "manager" | "admin";
   request_type: "registration" | "admin";
   created_at?: string;
 };

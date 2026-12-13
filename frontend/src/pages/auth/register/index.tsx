@@ -22,6 +22,7 @@ import {
   EyeOff,
   GraduationCap,
   Loader2,
+  ShieldCheck,
   UserRound,
 } from "lucide-react";
 import { FormEvent, useState } from "react";
@@ -34,6 +35,7 @@ import zxcvbn from "zxcvbn";
 type RegistrationStep =
   | "choose"
   | "professor"
+  | "admin"
   | "student-lookup"
   | "student-new";
 type StudentDegree = "mestrado" | "doutorado";
@@ -300,6 +302,13 @@ export default function RegisterPage() {
             <Button
               type="button"
               variant="outline"
+              onClick={() => setStep("admin")}
+            >
+              <ShieldCheck className="mr-2 h-4 w-4" /> Administrador
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
               onClick={() => startStudentFlow("mestrado")}
             >
               <GraduationCap className="mr-2 h-4 w-4" /> Discente de mestrado
@@ -312,9 +321,10 @@ export default function RegisterPage() {
               <GraduationCap className="mr-2 h-4 w-4" /> Discente de doutorado
             </Button>
           </div>
-        ) : step === "professor" ? (
+        ) : step === "professor" || step === "admin" ? (
           <div className="rounded-md border p-12">
-            <ProfessorRegistrationForm
+            <RegistrationForm
+              type={step}
               onBack={() => setStep("choose")}
               onSuccess={() => navigate("/waiting-approval")}
             />
@@ -554,10 +564,12 @@ export default function RegisterPage() {
   );
 }
 
-function ProfessorRegistrationForm({
+function RegistrationForm({
+  type,
   onBack,
   onSuccess,
 }: {
+  type: "professor" | "admin";
   onBack: () => void;
   onSuccess: () => void;
 }) {
@@ -586,11 +598,20 @@ function ProfessorRegistrationForm({
 
   async function onSubmit(values: ProfessorFormValues) {
     try {
-      await authService.register({
-        ...values,
-        orcid: values.orcid.trim() || null,
-        type: "professor",
-      });
+      const payload = {
+        name: values.name,
+        email: values.email,
+        password: values.password,
+        password_confirmation: values.password_confirmation,
+        type,
+        ...(type === "professor"
+          ? {
+              is_external: values.is_external,
+              orcid: values.orcid.trim() || null,
+            }
+          : {}),
+      };
+      await authService.register(payload);
       onSuccess();
     } catch (error) {
       toast.error(parseApiError(error));
@@ -609,6 +630,12 @@ function ProfessorRegistrationForm({
           >
             <ArrowLeft className="mr-2 h-4 w-4" /> Voltar
           </Button>
+          {type === "admin" && (
+            <p className="text-sm text-muted-foreground">
+              O cadastro de administrador precisa ser aprovado por outro
+              administrador antes da liberação do acesso.
+            </p>
+          )}
           <FormField
             control={form.control}
             name="name"
@@ -621,24 +648,23 @@ function ProfessorRegistrationForm({
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="orcid"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>ORCID (opcional)</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="0000-0000-0000-0000"
-                    {...field}
-                  />
-                </FormControl>
-                <FormDescription>
-                  Se você tiver um identificador ORCID, informe-o aqui.
-                </FormDescription>
-              </FormItem>
-            )}
-          />
+          {type === "professor" && (
+            <FormField
+              control={form.control}
+              name="orcid"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>ORCID (opcional)</FormLabel>
+                  <FormControl>
+                    <Input placeholder="0000-0000-0000-0000" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Se você tiver um identificador ORCID, informe-o aqui.
+                  </FormDescription>
+                </FormItem>
+              )}
+            />
+          )}
           <FormField
             control={form.control}
             name="email"
@@ -736,21 +762,23 @@ function ProfessorRegistrationForm({
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="is_external"
-            render={({ field }) => (
-              <FormItem className="flex items-center justify-between gap-3">
-                <FormLabel>Sou externo ao PGCOMP</FormLabel>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </FormItem>
-            )}
-          />
+          {type === "professor" && (
+            <FormField
+              control={form.control}
+              name="is_external"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between gap-3">
+                  <FormLabel>Sou externo ao PGCOMP</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          )}
           <Button type="submit" disabled={form.formState.isSubmitting}>
             {form.formState.isSubmitting && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />

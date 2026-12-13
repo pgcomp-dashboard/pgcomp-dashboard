@@ -11,6 +11,7 @@ enum UserType: string
     case STUDENT = 'student';
     case PROFESSOR = 'professor';
     case MANAGER = 'manager';
+    case ADMIN = 'admin';
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum UserType: string
             self::PROFESSOR => 'doscente',
             self::STUDENT => 'discente',
             self::MANAGER => 'administrador',
+            self::ADMIN => 'administrador',
         };
     }
 }

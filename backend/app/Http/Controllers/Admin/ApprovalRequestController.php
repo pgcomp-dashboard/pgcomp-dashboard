@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Mail\RegistrationMail;
-use App\Mail\UserMail;
-use Illuminate\Support\Facades\Mail;
 use App\Enums\UserType;
 use App\Http\Controllers\Controller;
+use App\Mail\RegistrationMail;
+use App\Mail\UserMail;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class ApprovalRequestController extends Controller
@@ -65,7 +65,7 @@ class ApprovalRequestController extends Controller
             });
 
         return response()->json([
-            'data' => $registrations->concat($studentRegistrations)->concat($adminRequests)
+            'data' => $registrations->concat($studentRegistrations)->concat($adminRequests),
         ]);
     }
 
@@ -83,15 +83,26 @@ class ApprovalRequestController extends Controller
             $user->save();
             Mail::to($user->email)->send(new RegistrationMail($user, 'approved'));
         } elseif ($requestType === 'admin') {
+            if ($user->id === $request->user()->id) {
+                abort(403);
+            }
+            if ($user->admin_status !== User::STATUS_PENDING) {
+                return response()->json(['message' => 'Pedido não está pendente.'], 400);
+            }
+
             $user->is_admin = true;
             $user->admin_status = 'approved';
+            $user->approved_by_id = $request->user()->id;
+            if ($user->type === UserType::ADMIN) {
+                $user->is_approved = true;
+            }
             $user->save();
             Mail::to($user->email)->send(new UserMail($user, 'approved'));
         }
 
         return response()->json([
             'message' => 'Solicitação aprovada com sucesso!',
-            'data' => $user
+            'data' => $user,
         ]);
     }
 
@@ -106,7 +117,8 @@ class ApprovalRequestController extends Controller
             'requests.*.request_type' => ['required', 'in:registration,admin'],
         ]);
 
-        $approvedRequests = DB::transaction(function () use ($validated) {
+        $reviewerId = $request->user()->id;
+        $approvedRequests = DB::transaction(function () use ($validated, $reviewerId) {
             $requests = [];
 
             foreach ($validated['requests'] as $requestData) {
@@ -116,13 +128,14 @@ class ApprovalRequestController extends Controller
 
                 $isPending = $user && match ($requestData['request_type']) {
                     'registration' => $user->type === UserType::PROFESSOR
-                        ? !$user->is_approved
+                        ? ! $user->is_approved
                         : ($user->type === UserType::STUDENT
                             && $user->registration_requested_at !== null),
-                    'admin' => $user->admin_status === 'pending',
+                    'admin' => $user->admin_status === 'pending'
+                        && $user->id !== $reviewerId,
                 };
 
-                if (!$isPending) {
+                if (! $isPending) {
                     throw ValidationException::withMessages([
                         'requests' => [
                             "A solicitação {$requestData['id']} não está mais pendente ou não existe.",
@@ -140,6 +153,10 @@ class ApprovalRequestController extends Controller
                 } else {
                     $user->is_admin = true;
                     $user->admin_status = 'approved';
+                    $user->approved_by_id = $reviewerId;
+                    if ($user->type === UserType::ADMIN) {
+                        $user->is_approved = true;
+                    }
                 }
 
                 $user->save();
@@ -175,11 +192,18 @@ class ApprovalRequestController extends Controller
             $user->advisors()->detach();
             $user->coadvisors()->detach();
             $user->delete();
+
             return response()->json(['message' => 'Cadastro rejeitado e usuário removido.']);
         } elseif ($requestType === 'admin') {
             $user->admin_status = 'rejected';
+            $user->is_admin = false;
+            $user->approved_by_id = null;
+            if ($user->type === UserType::ADMIN) {
+                $user->is_approved = false;
+            }
             $user->save();
             Mail::to($user->email)->send(new UserMail($user, 'rejected'));
+
             return response()->json(['message' => 'Solicitação de admin rejeitada.', 'data' => $user]);
         }
 

@@ -204,7 +204,8 @@ export function AdminUserEditor({
                     if (
                       value !== "student" &&
                       value !== "professor" &&
-                      value !== "manager"
+                      value !== "manager" &&
+                      value !== "admin"
                     ) {
                       return;
                     }
@@ -222,7 +223,8 @@ export function AdminUserEditor({
                   <SelectContent>
                     <SelectItem value="student">Discente</SelectItem>
                     <SelectItem value="professor">Docente</SelectItem>
-                    <SelectItem value="manager">Administrador</SelectItem>
+                    <SelectItem value="admin">Administrador</SelectItem>
+                    <SelectItem value="manager">Gerente do sistema</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

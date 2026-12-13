@@ -2,8 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Models\User;
 use App\Enums\UserCategory;
+use App\Enums\UserType;
+use App\Models\User;
 use App\Rules\UniqueUserEmail;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -68,7 +69,7 @@ class UpdateUserRequest extends FormRequest
 
         return [
             'name' => 'sometimes|string|max:255',
-            'type' => ['sometimes', 'string', Rule::in(['student', 'professor', 'manager'])],
+            'type' => ['sometimes', 'string', Rule::in(UserType::values())],
             'category' => ['sometimes', new Enum(UserCategory::class)],
             'email' => $emailRules,
             'secondary_email' => $secondaryEmailRules,
