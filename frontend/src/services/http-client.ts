@@ -224,6 +224,7 @@ export class HttpClient {
               : undefined,
           retryAfter,
           fieldErrors,
+          body: responseBody,
           errors:
             details.length > 0
               ? details.map((description) => ({ description }))

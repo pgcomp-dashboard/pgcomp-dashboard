@@ -25,6 +25,8 @@ class Handler extends ExceptionHandler
         \App\Domain\DefenseRequests\DefenseRequestDenied::class,
         \App\Domain\DefenseRequests\DefenseRequestConflict::class,
         \App\Domain\DefenseRequests\DefenseRequestUnavailable::class,
+        // Prêmio recusado por duplicata ou duplicata parcial (409), não falha.
+        AwardDuplicate::class,
     ];
 
     /**

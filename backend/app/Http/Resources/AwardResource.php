@@ -10,7 +10,9 @@ class AwardResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'title' => $this->title,
             'winners' => $this->whenLoaded('winners', fn () => $this->winners->map(fn ($w) => [
+                'id' => $w->id,
                 'user_id' => $w->user_id,
                 'name' => $w->name,
                 'recipient_type' => $w->recipient_type->value,
@@ -22,6 +24,9 @@ class AwardResource extends JsonResource
             'description' => $this->description,
             'url' => $this->url,
             'attachment_name' => $this->attachment_name,
+            'source' => $this->source?->value,
+            'possible_duplicate_of' => $this->possible_duplicate_of,
+            'claimable_winner_id' => $this->whenHas('claimable_winner_id'),
             'submitted_by' => $this->whenLoaded('user', fn () => $this->user ? [
                 'id' => $this->user->id,
                 'name' => $this->user->name,

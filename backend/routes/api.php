@@ -138,8 +138,13 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::post('defense-requests/{defense_request}/restore', [UserDefenseRequestController::class, 'restore'])->withTrashed();
         Route::delete('defense-requests/{defense_request}/permanent', [UserDefenseRequestController::class, 'forceDestroy'])->withTrashed();
         Route::get('award-categories', [UserAwardController::class, 'categories']);
+        Route::post('award-categories', [UserAwardController::class, 'storeCategory']);
+        Route::get('award-people', [UserAwardController::class, 'people']);
         Route::get('awards/{award}/attachment', [UserAwardController::class, 'attachment']);
         Route::post('awards/import', [UserAwardController::class, 'import']);
+        Route::get('awards/claimable', [UserAwardController::class, 'claimable']);
+        Route::post('awards/{award}/winners/{winner}/claim', [UserAwardController::class, 'claim'])->scopeBindings();
+        Route::post('awards/{award}/leave', [UserAwardController::class, 'leave']);
         // Atualização via POST: multipart não é lido em PUT.
         Route::post('awards/{award}', [UserAwardController::class, 'update']);
         Route::apiResource('awards', UserAwardController::class)->only(['index', 'store', 'destroy']);

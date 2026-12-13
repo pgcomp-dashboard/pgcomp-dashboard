@@ -5,6 +5,8 @@ export interface ApiError {
   message?: string;
   error?: string;
   retryAfter?: number;
+  /** Corpo da resposta de erro, para campos além de errors/message (ex.: duplicate_of). */
+  body?: Record<string, unknown>;
 }
 
 export interface PaginatedResponse<T> {
