@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ClipboardList,
   File,
+  FolderKanban,
   GraduationCap,
   Globe,
   Heart,
@@ -493,6 +494,18 @@ export function AdminSidebar() {
               <Link to="/portal/productions">
                 <File className="h-4 w-4" />
                 <span>Produções</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          {/* Visível também para discentes: liberado pela coordenação em dez/2026. */}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              isActive={pathname === '/portal/projects'}
+            >
+              <Link to="/portal/projects">
+                <FolderKanban className="h-4 w-4" />
+                <span>Projetos</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
