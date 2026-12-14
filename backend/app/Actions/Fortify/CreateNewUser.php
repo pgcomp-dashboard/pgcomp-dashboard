@@ -61,7 +61,9 @@ class CreateNewUser implements CreatesNewUsers
         }
         $user->save();
 
-        Mail::to(['pgcomp@ufba.br', 'fdurao@ufba.br', 'dashboardpgcomp@gmail.com'])->send(new AdminMail($user, 'new_registration'));
+        // Cadastro de admin é um pedido de cargo: o e-mail precisa dizer isso.
+        $adminMailStatus = $type === UserType::ADMIN ? 'pending' : 'new_registration';
+        Mail::to(['pgcomp@ufba.br', 'fdurao@ufba.br', 'dashboardpgcomp@gmail.com'])->send(new AdminMail($user, $adminMailStatus));
         Mail::to($user->email)->send(new RegistrationMail($user, 'new_registration'));
 
         return $user;
