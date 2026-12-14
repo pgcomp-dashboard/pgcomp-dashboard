@@ -10,13 +10,17 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { AwardCategory, ImportAwardInput } from '@/features/awards/types';
+import { AwardCategory, ENABLED_RECIPIENT_TYPES, ImportAwardInput } from '@/features/awards/types';
 import { parseApiError } from '@/services/http-client';
 import { ClipboardCopy, FileJson2, Upload, X } from 'lucide-react';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** Ex.: "professor" ou "student". Segue RECIPIENT_TYPE_ENABLED (técnico desabilitado na interface). */
+const recipientTypesText = ENABLED_RECIPIENT_TYPES.map((type) => `"${type}"`)
+  .join(', ')
+  .replace(/, ([^,]*)$/, ' ou $1');
 const currentYear = new Date().getFullYear();
 
 const importSchema = z
@@ -38,7 +42,9 @@ const importSchema = z
           z.object({
             name: z.string({ required_error: 'informe o nome completo' }).min(2, 'informe o nome completo (mínimo 2 caracteres)').max(255, 'o nome deve ter no máximo 255 caracteres'),
             recipient_type: z.enum([ 'professor', 'student', 'staff' ], {
-              errorMap: () => ({ message: 'use "professor", "student" ou "staff"' }),
+              errorMap: () => ({ message: `use ${recipientTypesText}` }),
+            }).refine((type) => ENABLED_RECIPIENT_TYPES.includes(type), {
+              message: `use ${recipientTypesText}`,
             }),
           }),
           { required_error: 'adicione pelo menos um vencedor' },
@@ -140,7 +146,7 @@ Regras:
 - Não invente nem deduza dados ausentes. Se faltar uma informação obrigatória ou houver dúvida sobre vencedor, categoria, ano ou abrangência, pergunte antes de montar o JSON.
 - Use somente categorias da lista e copie o nome exatamente como está escrito.
 - Cada objeto pode ter title (nome do prêmio; com ele, prêmios já registrados são pulados) e deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
-- Cada vencedor deve conter name (nome completo) e recipient_type ("professor", "student" ou "staff").
+- Cada vencedor deve conter name (nome completo) e recipient_type (${recipientTypesText}).
 - Retorne somente o array JSON, sem markdown nem explicações.
 
 Categorias disponíveis:
@@ -341,8 +347,7 @@ Dados de origem:
                   deve ter de 2 a 255 caracteres.
                 </li>
                 <li>
-                  <code>recipient_type</code> aceita <code>professor</code>,{' '}
-                  <code>student</code> ou <code>staff</code>.
+                  <code>recipient_type</code> aceita {recipientTypesText}.
                 </li>
               </ul>
             </div>

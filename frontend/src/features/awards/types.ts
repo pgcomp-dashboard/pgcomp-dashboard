@@ -126,6 +126,20 @@ export const RECIPIENT_TYPE_LABEL: Record<AwardRecipientType, string> = {
   staff: "Técnico Administrativo",
 };
 
+/**
+ * Tipos que o usuário pode escolher ao indicar um premiado (formulário e importação).
+ * O backend aceita os três; técnico fica desabilitado só na interface, por decisão
+ * de 2026-12-13. Para liberar, troque `staff` para true.
+ */
+export const RECIPIENT_TYPE_ENABLED: Record<AwardRecipientType, boolean> = {
+  professor: true,
+  student: true,
+  staff: false,
+};
+
+export const ENABLED_RECIPIENT_TYPES = (Object.keys(RECIPIENT_TYPE_ENABLED) as AwardRecipientType[])
+  .filter((type) => RECIPIENT_TYPE_ENABLED[type]);
+
 export const SCOPE_LABEL: Record<AwardScope, string> = {
   national: "Nacional",
   international: "Internacional",
