@@ -11,6 +11,7 @@ use App\Models\AwardInclusionNotice;
 use App\Models\LattesAwardItem;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,6 +39,11 @@ class LattesAwardImporter
     public const DESCRIPTION_WITHOUT_PROMOTER = 'Prêmio registrado no Currículo Lattes.';
 
     private const MIN_YEAR = 1900;
+
+    /** Trava que põe as importações em fila: validade e espera máxima, em segundos. */
+    private const LOCK_TTL = 120;
+
+    private const LOCK_WAIT = 60;
 
     public function __construct(private AwardService $awards)
     {
@@ -74,15 +80,19 @@ class LattesAwardImporter
      */
     public function import(User $owner, string $lattesId, array $items): array
     {
-        $summary = self::emptySummary();
+        // Uma importação por vez: dois envios simultâneos (orientador e discente) casariam
+        // antes de o outro gravar e criariam o mesmo prêmio duas vezes. A trava só é solta
+        // depois do commit.
+        return Cache::lock('lattes-award-import', self::LOCK_TTL)->block(self::LOCK_WAIT, fn () => DB::transaction(
+            function () use ($owner, $lattesId, $items) {
+                $summary = self::emptySummary();
+                foreach ($items as $item) {
+                    $summary[$this->importItem($owner, $lattesId, $item)]++;
+                }
 
-        DB::transaction(function () use ($owner, $lattesId, $items, &$summary) {
-            foreach ($items as $item) {
-                $summary[$this->importItem($owner, $lattesId, $item)]++;
-            }
-        });
-
-        return $summary;
+                return $summary;
+            },
+        ));
     }
 
     private function importItem(User $owner, string $lattesId, array $item): string
