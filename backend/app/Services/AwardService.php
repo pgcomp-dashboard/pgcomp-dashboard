@@ -140,6 +140,8 @@ class AwardService
     /**
      * O premiado deixa de ser vinculado; o nome continua no prêmio e a chave é recalculada.
      * O item do Lattes que o levou ao prêmio passa a recusado e não o recoloca nele (CA-82).
+     * A recusa é registrada mesmo sem item anterior (quem entrou por cadastro ou reivindicação),
+     * para um envio posterior do Lattes também não o recolocar (CA-63).
      */
     public function leave(Award $award, User $user): void
     {
@@ -149,6 +151,16 @@ class AwardService
                 ->where('user_id', $user->id)
                 ->where('award_id', $award->id)
                 ->update(['status' => LattesAwardItemStatus::DECLINED]);
+
+            $title = AwardDuplicateChecker::normalize($award->title);
+            if ($title !== '') {
+                // Sem currículo (lattes_id vazio): a recusa vale para qualquer envio da pessoa.
+                LattesAwardItem::updateOrCreate(
+                    ['user_id' => $user->id, 'lattes_id' => '', 'year' => $award->year, 'title_key' => LattesAwardItem::titleKey($title)],
+                    ['title' => $award->title, 'award_id' => $award->id, 'status' => LattesAwardItemStatus::DECLINED],
+                );
+            }
+
             $this->checker->refresh($award);
         });
     }

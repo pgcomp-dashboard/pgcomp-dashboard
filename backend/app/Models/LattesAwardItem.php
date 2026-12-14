@@ -19,6 +19,12 @@ class LattesAwardItem extends Model
         'status' => LattesAwardItemStatus::class,
     ];
 
+    /** Valor de title_key para um nome de prêmio já normalizado. */
+    public static function titleKey(string $normalizedTitle): string
+    {
+        return hash('sha256', $normalizedTitle);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
