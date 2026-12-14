@@ -147,6 +147,9 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::post('awards/{award}/acknowledge-inclusion', [UserAwardController::class, 'acknowledgeInclusion']);
         Route::post('awards/{award}/winners/{winner}/claim', [UserAwardController::class, 'claim'])->scopeBindings();
         Route::post('awards/{award}/leave', [UserAwardController::class, 'leave']);
+        Route::post('awards/{award}/discard', [UserAwardController::class, 'discard']);
+        Route::get('awards/{award}/candidates', [UserAwardController::class, 'candidates']);
+        Route::post('awards/{award}/candidates/{candidate}/include', [UserAwardController::class, 'includeInCandidate']);
         // Atualização via POST: multipart não é lido em PUT.
         Route::post('awards/{award}', [UserAwardController::class, 'update']);
         Route::apiResource('awards', UserAwardController::class)->only(['index', 'store', 'destroy']);
@@ -203,6 +206,9 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::delete('defense-requests/{defense_request}/permanent', [DefenseRequestController::class, 'forceDestroy'])->withTrashed();
         Route::get('awards-dashboard', [AwardDashboardController::class, 'summary']);
         Route::get('awards/{award}/attachment', [AwardController::class, 'attachment']);
+        Route::post('awards/{award}/discard', [AwardController::class, 'discard']);
+        Route::get('awards/{award}/candidates', [AwardController::class, 'candidates']);
+        Route::post('awards/{award}/candidates/{candidate}/include', [AwardController::class, 'includeInCandidate']);
         // Atualização via POST: multipart não é lido em PUT.
         Route::post('awards/{award}', [AwardController::class, 'update']);
         Route::apiResource('awards', AwardController::class)->only(['index', 'show', 'destroy']);

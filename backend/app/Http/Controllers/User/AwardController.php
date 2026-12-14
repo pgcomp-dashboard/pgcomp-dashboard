@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Award\AwardCategorySuggestRequest;
 use App\Http\Requests\Admin\Award\AwardRequest;
 use App\Http\Requests\Admin\Award\ImportAwardsRequest;
+use App\Http\Resources\AwardCandidateResource;
 use App\Http\Resources\AwardCategoryResource;
 use App\Http\Resources\AwardPersonResource;
 use App\Http\Resources\AwardResource;
@@ -14,6 +15,7 @@ use App\Models\Award;
 use App\Models\AwardInclusionNotice;
 use App\Models\AwardCategory;
 use App\Models\AwardWinner;
+use App\Services\AwardReviewService;
 use App\Services\AwardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AwardController extends Controller
 {
-    public function __construct(private AwardService $service)
+    public function __construct(private AwardService $service, private AwardReviewService $review)
     {
     }
 
@@ -191,6 +193,42 @@ class AwardController extends Controller
         return response()->noContent();
     }
 
+    /** Descarta um prêmio a revisar: só o cadastrante ou um admin (CA-79 a CA-81). */
+    public function discard(Request $request, Award $award)
+    {
+        if ($denied = $this->denyUnlessSubmitter(
+            $request,
+            $award,
+            'Só quem cadastrou o prêmio pode descartá-lo. Para não aparecer mais nele, use "Sair do prêmio".',
+        )) {
+            return $denied;
+        }
+
+        $this->review->discard($award);
+
+        return response()->noContent();
+    }
+
+    /** "É este prêmio?": candidatos do prêmio a revisar para o usuário logado (CA-83, CA-88). */
+    public function candidates(Request $request, Award $award)
+    {
+        if ($denied = $this->denyUnlessInvolved($request, $award)) {
+            return $denied;
+        }
+
+        return AwardCandidateResource::collection($this->review->candidatesFor($award, [$request->user()]));
+    }
+
+    /** "É este, me incluir": o usuário passa para o candidato e sai do prêmio a revisar (CA-84 a CA-88). */
+    public function includeInCandidate(Request $request, Award $award, Award $candidate)
+    {
+        if ($denied = $this->denyUnlessInvolved($request, $award, allowAdmin: false)) {
+            return $denied;
+        }
+
+        return new AwardResource($this->review->include($award, $candidate, $request->user()));
+    }
+
     public function attachment(Request $request, Award $award)
     {
         if ($denied = $this->denyUnlessInvolved($request, $award)) {
@@ -214,14 +252,17 @@ class AwardController extends Controller
         return $this->forbidden('Você não participa deste prêmio.');
     }
 
-    private function denyUnlessSubmitter(Request $request, Award $award): ?JsonResponse
-    {
+    private function denyUnlessSubmitter(
+        Request $request,
+        Award $award,
+        string $description = 'Só quem cadastrou o prêmio pode excluí-lo. Para não aparecer mais nele, use "Sair do prêmio".',
+    ): ?JsonResponse {
         $user = $request->user();
         if ($user->is_admin || $award->isSubmittedBy($user)) {
             return null;
         }
 
-        return $this->forbidden('Só quem cadastrou o prêmio pode excluí-lo. Para não aparecer mais nele, use "Sair do prêmio".');
+        return $this->forbidden($description);
     }
 
     private function forbidden(string $description): JsonResponse
