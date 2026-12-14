@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\AwardRecipientType;
 use App\Enums\AwardScope;
+use App\Enums\AwardStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Award;
 use App\Models\AwardWinner;
@@ -27,14 +28,16 @@ class AwardDashboardController extends Controller
             $selectedYears !== null,
             fn ($query) => $query->whereIn('year', $selectedYears)
         );
-        $filtered = fn () => $applyYearFilter(Award::query());
+        // Só prêmios confirmados contam nos indicadores (CA-70).
+        $confirmed = fn () => Award::query()->confirmed();
+        $filtered = fn () => $applyYearFilter($confirmed());
         $filteredCharts = array_key_exists('years', $validated)
             ? $filtered
-            : fn () => Award::query();
+            : $confirmed;
 
         // Pessoas premiadas por vínculo (um prêmio pode ter vários vencedores).
         $byType = AwardWinner::query()
-            ->whereHas('award', $applyYearFilter)
+            ->whereHas('award', fn ($query) => $applyYearFilter($query->confirmed()))
             ->selectRaw('recipient_type, count(*) as total')
             ->groupBy('recipient_type')->pluck('total', 'recipient_type');
         $byScope = $filtered()->selectRaw('scope, count(*) as total')
@@ -47,7 +50,7 @@ class AwardDashboardController extends Controller
             ->orderByDesc('total')->orderBy('name')
             ->get();
 
-        $years = Award::query()->distinct()->orderByDesc('year')->pluck('year');
+        $years = $confirmed()->distinct()->orderByDesc('year')->pluck('year');
         $perYear = $filteredCharts()
             ->selectRaw('year, count(*) as total')
             ->groupBy('year')
@@ -111,6 +114,7 @@ class AwardDashboardController extends Controller
         $awardsByRecipient = fn (string $recipientType) => AwardWinner::query()
             ->leftJoin('users', 'users.id', '=', 'award_winners.user_id')
             ->join('awards', 'awards.id', '=', 'award_winners.award_id')
+            ->where('awards.status', AwardStatus::CONFIRMED->value)
             ->where('award_winners.recipient_type', $recipientType)
             ->when(
                 $selectedYears !== null,

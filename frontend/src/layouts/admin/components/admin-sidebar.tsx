@@ -37,12 +37,15 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { defenseRole } from "@/features/defense-requests/types";
+import { useAwardsPendingCount } from '@/features/awards/hooks/useAwards';
 import useAuth from "@/hooks/auth";
 import { usePendingSummary } from "@/hooks/usePendingSummary";
 
 export function AdminSidebar() {
   const auth = useAuth();
   const { summary } = usePendingSummary();
+  // Pendências de prêmios do usuário; sem número enquanto carrega ou se falhar.
+  const awardsPending = useAwardsPendingCount(!!auth?.user).data?.total ?? 0;
   const { pathname } = useLocation();
   const isStudentArea =
     pathname === "/portal/student/productions" ||
@@ -165,8 +168,13 @@ export function AdminSidebar() {
                 <SidebarMenuButton isActive={isAwardsArea}>
                   <Award className="h-4 w-4" />
                   <span>Prêmios</span>
+                  {!awardsOpen && awardsPending > 0 && (
+                    <Badge variant="notification" className="ml-auto">
+                      {awardsPending}
+                    </Badge>
+                  )}
                   <ChevronDown
-                    className={`ml-auto h-4 w-4 transition-transform ${awardsOpen ? "rotate-180" : ""}`}
+                    className={`${!awardsOpen && awardsPending > 0 ? 'ml-1' : 'ml-auto'} h-4 w-4 transition-transform ${awardsOpen ? 'rotate-180' : ''}`}
                   />
                 </SidebarMenuButton>
               </CollapsibleTrigger>
@@ -181,6 +189,11 @@ export function AdminSidebar() {
                       <Link to="/portal/awards">
                         <Award className="h-4 w-4" />
                         <span>Meus Prêmios</span>
+                        {awardsPending > 0 && (
+                          <Badge variant="notification" className="ml-auto">
+                            {awardsPending}
+                          </Badge>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

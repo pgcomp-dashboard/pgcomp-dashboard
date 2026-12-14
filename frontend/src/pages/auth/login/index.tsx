@@ -14,6 +14,7 @@ import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { parseApiError } from "@/services/http-client";
 import { authService } from "@/services/modules/auth.service";
 import { ApiError } from "@/types/common";
+import { internalPath } from "@/utils/redirect";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
@@ -37,9 +38,8 @@ export default function LoginPage() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  // Só caminhos internos ("/x"; nunca "//host", "/\host" ou URL absoluta).
-  const redirectParam = searchParams.get("redirect");
-  const redirectTo = redirectParam && /^\/(?![/\\])/.test(redirectParam) ? redirectParam : "/admin";
+  const redirect = internalPath(searchParams.get("redirect"));
+  const redirectTo = redirect ?? "/admin";
   const [showPassword, setShowPassword] = useState<boolean>(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -175,7 +175,7 @@ export default function LoginPage() {
                     Entrar
                   </Button>
                   <div className="flex text-center justify-between gap-4">
-                    <Link to="/register">
+                    <Link to={redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : "/register"}>
                       <u>Criar conta</u>
                     </Link>
                     <Link to="/forgot-password">

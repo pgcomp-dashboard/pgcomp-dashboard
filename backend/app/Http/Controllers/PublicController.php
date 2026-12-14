@@ -14,7 +14,9 @@ class PublicController extends Controller
 {
     public function awards()
     {
+        // Prêmio a revisar nunca aparece na página pública (CA-69).
         $awards = Award::with('category', 'winners')
+            ->confirmed()
             ->orderByDesc('year')
             ->orderByDesc('id')
             ->get();

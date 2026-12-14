@@ -14,6 +14,7 @@ class PublicAwardResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'title' => $this->title,
             'year' => $this->year,
             'category_name' => $this->category->name,
             'scope' => $this->scope->value,

@@ -10,18 +10,23 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { AwardCategory, ImportAwardInput } from '@/features/awards/types';
+import { AwardCategory, ENABLED_RECIPIENT_TYPES, ImportAwardInput } from '@/features/awards/types';
 import { parseApiError } from '@/services/http-client';
 import { ClipboardCopy, FileJson2, Upload, X } from 'lucide-react';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** Ex.: "professor" ou "student". Segue RECIPIENT_TYPE_ENABLED (técnico desabilitado na interface). */
+const recipientTypesText = ENABLED_RECIPIENT_TYPES.map((type) => `"${type}"`)
+  .join(', ')
+  .replace(/, ([^,]*)$/, ' ou $1');
 const currentYear = new Date().getFullYear();
 
 const importSchema = z
   .array(
     z.object({
+      title: z.string().max(255, 'o nome do prêmio deve ter no máximo 255 caracteres').nullable().optional(),
       year: z.number({
         required_error: 'campo obrigatório',
         invalid_type_error: 'informe um ano como número',
@@ -32,12 +37,27 @@ const importSchema = z
       award_category_name: z.string({ required_error: 'informe o nome da categoria' }).min(1, 'informe o nome da categoria'),
       description: z.string({ required_error: 'informe a descrição' }).min(10, 'a descrição deve ter pelo menos 10 caracteres').max(5000, 'a descrição deve ter no máximo 5.000 caracteres'),
       url: z.string({ required_error: 'informe uma URL válida ou null' }).url('informe uma URL válida ou null').max(2048, 'a URL deve ter no máximo 2.048 caracteres').nullable(),
+      source: z
+        .enum([ 'spreadsheet', 'social_media' ], {
+          errorMap: () => ({ message: 'use "spreadsheet" (planilha) ou "social_media" (redes sociais)' }),
+        })
+        .nullable()
+        .optional(),
+      post_url: z
+        .string({ invalid_type_error: 'informe uma URL válida ou null' })
+        .url('informe uma URL válida ou null')
+        .regex(/^https?:\/\//i, 'o link deve começar com http:// ou https://')
+        .max(2048, 'o link do post deve ter no máximo 2.048 caracteres')
+        .nullable()
+        .optional(),
       winners: z
         .array(
           z.object({
             name: z.string({ required_error: 'informe o nome completo' }).min(2, 'informe o nome completo (mínimo 2 caracteres)').max(255, 'o nome deve ter no máximo 255 caracteres'),
             recipient_type: z.enum([ 'professor', 'student', 'staff' ], {
-              errorMap: () => ({ message: 'use "professor", "student" ou "staff"' }),
+              errorMap: () => ({ message: `use ${recipientTypesText}` }),
+            }).refine((type) => ENABLED_RECIPIENT_TYPES.includes(type), {
+              message: `use ${recipientTypesText}`,
             }),
           }),
           { required_error: 'adicione pelo menos um vencedor' },
@@ -51,11 +71,14 @@ const importSchema = z
 
 const exampleJson = `[
   {
+    "title": "Best Paper – ECRTS 2014",
     "year": 2014,
     "scope": "international",
     "award_category_name": "Best paper",
     "description": "Melhor artigo no ECRTS 2014",
     "url": null,
+    "source": "spreadsheet",
+    "post_url": null,
     "winners": [
       {
         "name": "George Marconi de Araújo Lima",
@@ -66,11 +89,14 @@ const exampleJson = `[
 ]`;
 
 const fieldLabels: Record<string, string> = {
+  title: 'nome do prêmio',
   year: 'ano',
   scope: 'abrangência',
   award_category_name: 'categoria',
   description: 'descrição',
   url: 'link',
+  source: 'origem',
+  post_url: 'link do post',
   winners: 'vencedores',
   name: 'nome do vencedor',
   recipient_type: 'tipo de vencedor',
@@ -136,8 +162,9 @@ export function AwardImportDialog({
 Regras:
 - Não invente nem deduza dados ausentes. Se faltar uma informação obrigatória ou houver dúvida sobre vencedor, categoria, ano ou abrangência, pergunte antes de montar o JSON.
 - Use somente categorias da lista e copie o nome exatamente como está escrito.
-- Cada objeto deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
-- Cada vencedor deve conter name (nome completo) e recipient_type ("professor", "student" ou "staff").
+- Cada objeto pode ter title (nome do prêmio; com ele, prêmios já registrados são pulados) e deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
+- Cada objeto também pode ter source (origem: "spreadsheet" para planilha, o padrão, ou "social_media" para redes sociais) e post_url (link do post, começando com http:// ou https://, ou null). Use "social_media" quando os dados vierem de um post e não invente o link.
+- Cada vencedor deve conter name (nome completo) e recipient_type (${recipientTypesText}).
 - Retorne somente o array JSON, sem markdown nem explicações.
 
 Categorias disponíveis:
@@ -334,12 +361,19 @@ Dados de origem:
                   uma URL válida ou <code>null</code>.
                 </li>
                 <li>
+                  <code>source</code> é opcional e aceita <code>spreadsheet</code>{' '}
+                  (planilha, o padrão) ou <code>social_media</code> (redes sociais).
+                </li>
+                <li>
+                  <code>post_url</code> é opcional: o link do post, começando com{' '}
+                  <code>http://</code> ou <code>https://</code>. Só a coordenação o vê.
+                </li>
+                <li>
                   Cada prêmio precisa ter de 1 a 20 vencedores. O nome da pessoa
                   deve ter de 2 a 255 caracteres.
                 </li>
                 <li>
-                  <code>recipient_type</code> aceita <code>professor</code>,{' '}
-                  <code>student</code> ou <code>staff</code>.
+                  <code>recipient_type</code> aceita {recipientTypesText}.
                 </li>
               </ul>
             </div>

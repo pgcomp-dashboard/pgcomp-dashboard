@@ -26,15 +26,27 @@ class AwardTest extends TestCase
         return User::factory()->create(['is_approved' => true]);
     }
 
-    private function payload(array $overrides = []): array
+    /** Com $self, o próprio usuário entra como primeiro premiado vinculado (exigido de quem não é admin). */
+    private function payload(array $overrides = [], ?User $self = null): array
     {
-        return array_merge([
+        $payload = array_merge([
+            'title' => 'Best paper – Conferência 2024',
             'winners' => [['name' => 'Ana Souza', 'recipient_type' => 'student']],
             'year' => 2024,
             'scope' => 'national',
             'award_category_id' => AwardCategory::where('name', 'Best paper')->value('id'),
             'description' => 'Best paper em conferência nacional de engenharia de software.',
         ], $overrides);
+
+        if ($self) {
+            array_unshift($payload['winners'], [
+                'user_id' => $self->id,
+                'name' => $self->name,
+                'recipient_type' => $self->type->value,
+            ]);
+        }
+
+        return $payload;
     }
 
     /** Cria um prêmio já com os vencedores (um por vínculo informado). */
@@ -82,7 +94,7 @@ class AwardTest extends TestCase
 
         $this->actingAs($admin)
             ->deleteJson("/api/admin/award-categories/{$id}")
-            ->assertOk();
+            ->assertNoContent();
         $this->assertDatabaseMissing('award_categories', ['id' => $id]);
     }
 
@@ -180,18 +192,21 @@ class AwardTest extends TestCase
     {
         Storage::fake();
         $user = $this->member();
+        $user->update(['name' => 'Ana Souza']);
 
         $response = $this->actingAs($user)->post(
             '/api/portal/awards',
             $this->payload([
+                'winners' => [],
                 'url' => 'https://example.org/premio',
                 'attachment' => UploadedFile::fake()->create('certificado.pdf', 200, 'application/pdf'),
-            ]),
+            ], $user),
             self::JSON,
         );
 
         $response->assertCreated()
             ->assertJsonPath('data.winners.0.name', 'Ana Souza')
+            ->assertJsonPath('data.winners.0.user_id', $user->id)
             ->assertJsonPath('data.winners.0.recipient_type', 'student')
             ->assertJsonPath('data.attachment_name', 'certificado.pdf')
             ->assertJsonPath('data.category_name', 'Best paper')
@@ -212,24 +227,25 @@ class AwardTest extends TestCase
                 ['name' => 'Bruno Lima', 'recipient_type' => 'student'],
                 ['name' => 'Helena Duarte', 'recipient_type' => 'staff'],
             ],
-        ]))->assertCreated();
+        ], $user))->assertCreated();
 
-        $response->assertJsonCount(3, 'data.winners')
-            ->assertJsonPath('data.winners.0.name', 'Profa. Carla Mendes')
-            ->assertJsonPath('data.winners.0.recipient_type', 'professor')
-            ->assertJsonPath('data.winners.1.recipient_type', 'student')
-            ->assertJsonPath('data.winners.2.recipient_type', 'staff');
-        $this->assertDatabaseCount('award_winners', 3);
+        $response->assertJsonCount(4, 'data.winners')
+            ->assertJsonPath('data.winners.0.user_id', $user->id)
+            ->assertJsonPath('data.winners.1.name', 'Profa. Carla Mendes')
+            ->assertJsonPath('data.winners.1.recipient_type', 'professor')
+            ->assertJsonPath('data.winners.2.recipient_type', 'student')
+            ->assertJsonPath('data.winners.3.recipient_type', 'staff');
+        $this->assertDatabaseCount('award_winners', 4);
 
         // Editar troca a lista inteira de vencedores.
         $award = Award::firstOrFail();
         $this->actingAs($user)->postJson("/api/portal/awards/{$award->id}", $this->payload([
             'winners' => [['name' => 'Só Bruno Lima', 'recipient_type' => 'student']],
-        ]))->assertOk()->assertJsonCount(1, 'data.winners');
-        $this->assertDatabaseCount('award_winners', 1);
+        ], $user))->assertOk()->assertJsonCount(2, 'data.winners');
+        $this->assertDatabaseCount('award_winners', 2);
 
         // Excluir o prêmio leva os vencedores junto.
-        $this->actingAs($user)->deleteJson("/api/portal/awards/{$award->id}")->assertOk();
+        $this->actingAs($user)->deleteJson("/api/portal/awards/{$award->id}")->assertNoContent();
         $this->assertDatabaseCount('award_winners', 0);
     }
 
@@ -285,7 +301,8 @@ class AwardTest extends TestCase
 
     public function test_unapproved_user_cannot_use_portal_awards(): void
     {
-        $pending = User::factory()->create(['is_approved' => false]);
+        // Discentes não dependem de aprovação; docentes sim.
+        $pending = User::factory()->create(['type' => 'professor', 'is_approved' => false]);
 
         $this->actingAs($pending)->getJson('/api/portal/awards')->assertStatus(403);
     }
@@ -297,13 +314,13 @@ class AwardTest extends TestCase
 
         // O Handler do projeto devolve os erros como lista de {description}.
         $empty = $this->actingAs($user)->postJson('/api/portal/awards', [])->assertStatus(422);
-        $this->assertCount(5, $empty->json('errors'));
+        $this->assertCount(6, $empty->json('errors'));
 
         $this->actingAs($user)->post(
             '/api/portal/awards',
             $this->payload([
                 'attachment' => UploadedFile::fake()->create('virus.exe', 10, 'application/x-msdownload'),
-            ]),
+            ], $user),
             self::JSON,
         )->assertStatus(422);
 
@@ -311,7 +328,7 @@ class AwardTest extends TestCase
             '/api/portal/awards',
             $this->payload([
                 'attachment' => UploadedFile::fake()->create('grande.pdf', 10241, 'application/pdf'),
-            ]),
+            ], $user),
             self::JSON,
         )->assertStatus(422);
 
@@ -325,7 +342,7 @@ class AwardTest extends TestCase
 
         $this->actingAs($user)->post('/api/portal/awards', $this->payload([
             'attachment' => UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'),
-        ]), self::JSON)->assertCreated();
+        ], $user), self::JSON)->assertCreated();
         $award = Award::firstOrFail();
         $oldPath = $award->attachment_path;
 
@@ -335,9 +352,9 @@ class AwardTest extends TestCase
                 ['name' => 'Bruno Lima', 'recipient_type' => 'student'],
             ],
             'attachment' => UploadedFile::fake()->image('foto.png'),
-        ]), self::JSON)
+        ], $user), self::JSON)
             ->assertOk()
-            ->assertJsonCount(2, 'data.winners')
+            ->assertJsonCount(3, 'data.winners')
             ->assertJsonPath('data.attachment_name', 'foto.png');
 
         Storage::assertMissing($oldPath);
@@ -350,12 +367,12 @@ class AwardTest extends TestCase
 
         $this->actingAs($user)->post("/api/portal/awards/{$award->id}", $this->payload([
             'remove_attachment' => true,
-        ]), self::JSON)
+        ], $user), self::JSON)
             ->assertOk()
             ->assertJsonPath('data.attachment_name', null);
         $this->assertNull($award->fresh()->attachment_path);
 
-        $this->actingAs($user)->deleteJson("/api/portal/awards/{$award->id}")->assertOk();
+        $this->actingAs($user)->deleteJson("/api/portal/awards/{$award->id}")->assertNoContent();
         $this->assertDatabaseMissing('awards', ['id' => $award->id]);
     }
 
@@ -396,7 +413,7 @@ class AwardTest extends TestCase
         $this->actingAs($admin)->get("/api/admin/awards/{$award->id}/attachment", self::JSON)
             ->assertOk()->assertDownload('a.pdf');
 
-        $this->actingAs($admin)->deleteJson("/api/admin/awards/{$award->id}")->assertOk();
+        $this->actingAs($admin)->deleteJson("/api/admin/awards/{$award->id}")->assertNoContent();
         Storage::assertMissing($path);
         $this->assertDatabaseMissing('awards', ['id' => $award->id]);
     }

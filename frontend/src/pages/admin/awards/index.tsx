@@ -1,7 +1,17 @@
+import { Badge } from '@/components/ui/badge';
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { AwardCandidatesPanel } from '@/features/awards/components/AwardCandidatesPanel';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DiscardAwardDialog } from '@/features/awards/components/DiscardAwardDialog';
 import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
 import { AwardsDashboard } from "@/features/awards/components/AwardsDashboard";
 import { AwardsAnnualAnalysis } from "@/features/awards/components/AwardsAnnualAnalysis";
@@ -10,13 +20,13 @@ import { CategoriesTable } from "@/features/awards/components/CategoriesTable";
 import { CategoryFormDialog } from "@/features/awards/components/CategoryFormDialog";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { useAwards } from "@/features/awards/hooks/useAwards";
-import { Award, AwardCategory, winnerNames } from "@/features/awards/types";
+import { Award, AwardCategory, awardLabel, AwardStatus, isToReview } from '@/features/awards/types';
 import { awardService } from "@/services/modules/award.service";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
 export default function AwardsPage() {
-  const { awards, categories, isLoading, awardActions, categoryActions } =
+  const { awards, categories, categoriesStatus, isLoading, isError, refetch, awardActions, categoryActions } =
     useAwards();
 
   const [tab, setTab] = useState("dashboard");
@@ -26,14 +36,19 @@ export default function AwardsPage() {
   const [awardForm, setAwardForm] = useState<{ open: boolean; editing: Award | null }>({ open: false, editing: null });
   const [categoryForm, setCategoryForm] = useState<{ open: boolean; editing: AwardCategory | null }>({ open: false, editing: null });
   const [awardToDelete, setAwardToDelete] = useState<Award | null>(null);
+  const [ awardToDiscard, setAwardToDiscard ] = useState<Award | null>(null);
+  const [ statusFilter, setStatusFilter ] = useState<AwardStatus | 'all'>('all');
+  const toReviewCount = awards.filter(isToReview).length;
   const [categoryToDelete, setCategoryToDelete] = useState<AwardCategory | null>(null);
 
   const awardYears = [...new Set(awards.map((award) => award.year))].sort(
     (first, second) => second - first,
   );
-  const visibleAwards = selectedAwardYears
-    ? awards.filter((award) => selectedAwardYears.has(award.year))
-    : awards;
+  const visibleAwards = awards.filter(
+    (award) =>
+      (!selectedAwardYears || selectedAwardYears.has(award.year)) &&
+      (statusFilter === 'all' || (award.status ?? 'confirmed') === statusFilter),
+  );
 
   function setSelectedAwardYear(year: number, checked: boolean) {
     const next = new Set(selectedAwardYears ?? awardYears);
@@ -70,7 +85,14 @@ export default function AwardsPage() {
         <TabsList>
           <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
           <TabsTrigger value="annual-analysis">Análise anual</TabsTrigger>
-          <TabsTrigger value="awards">Todos os prêmios</TabsTrigger>
+          <TabsTrigger value="awards" className="gap-2">
+            Todos os prêmios
+            {toReviewCount > 0 && (
+              <Badge variant="secondary" title={`${toReviewCount} prêmio(s) a revisar`}>
+                {toReviewCount}
+              </Badge>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="categories">Categorias</TabsTrigger>
         </TabsList>
 
@@ -132,16 +154,45 @@ export default function AwardsPage() {
               </div>
             </fieldset>
           )}
-          <AwardsTable
-            awards={visibleAwards}
-            categories={categories}
-            isLoading={isLoading}
-            showSubmitter
-            emptyMessage="Nenhum prêmio cadastrado ainda."
-            onEdit={(award) => setAwardForm({ open: true, editing: award })}
-            onDelete={setAwardToDelete}
-            onDownload={awardService.downloadAttachment}
-          />
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Label htmlFor="award-status-filter">Estado</Label>
+            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as AwardStatus | 'all')}>
+              <SelectTrigger id="award-status-filter" className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="to_review">A revisar</SelectItem>
+                <SelectItem value="confirmed">Confirmados</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {isError ? (
+            <div role="alert" className="rounded-md border border-destructive/50 p-4 text-sm">
+              Não foi possível carregar os prêmios.{' '}
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => refetch()}>
+                Tentar de novo
+              </button>
+            </div>
+          ) : (
+            <AwardsTable
+              awards={visibleAwards}
+              categories={categories}
+              isLoading={isLoading}
+              showSubmitter
+              emptyMessage={
+                statusFilter === 'to_review'
+                  ? 'Nenhum prêmio a revisar.'
+                  : statusFilter === 'confirmed'
+                    ? 'Nenhum prêmio confirmado.'
+                    : 'Nenhum prêmio cadastrado ainda.'
+              }
+              onEdit={(award) => setAwardForm({ open: true, editing: award })}
+              onDelete={setAwardToDelete}
+              onDiscard={setAwardToDiscard}
+              onDownload={awardService.downloadAttachment}
+            />
+          )}
         </TabsContent>
         <TabsContent value="categories" className="pt-4">
           <CategoriesTable
@@ -158,6 +209,25 @@ export default function AwardsPage() {
         onOpenChange={(open) => setAwardForm((s) => ({ ...s, open }))}
         editing={awardForm.editing}
         categories={categories}
+        categoriesStatus={categoriesStatus}
+        reviewPanel={
+          awardForm.editing && isToReview(awardForm.editing) ? (
+            <AwardCandidatesPanel
+              area="admin"
+              award={awardForm.editing}
+              isIncluding={awardActions.include.isPending}
+              onInclude={async (candidate, userId) => {
+                if (!awardForm.editing || !userId) return;
+                await awardActions.include.mutateAsync({
+                  awardId: awardForm.editing.id,
+                  candidateId: candidate.id,
+                  userId,
+                });
+                setAwardForm({ open: false, editing: null });
+              }}
+            />
+          ) : undefined
+        }
         onSave={async (input) => {
           if (awardForm.editing) {
             await awardActions.update.mutateAsync({ id: awardForm.editing.id, ...input });
@@ -180,7 +250,7 @@ export default function AwardsPage() {
         open={!!awardToDelete}
         onOpenChange={(open) => !open && setAwardToDelete(null)}
         title="Excluir Prêmio"
-        itemLabel={awardToDelete ? winnerNames(awardToDelete) : undefined}
+        itemLabel={awardToDelete ? awardLabel(awardToDelete) : undefined}
         isDeleting={awardActions.remove.isPending}
         onConfirm={async () => {
           if (awardToDelete) {
@@ -188,6 +258,12 @@ export default function AwardsPage() {
           }
           setAwardToDelete(null);
         }}
+      />
+      <DiscardAwardDialog
+        award={awardToDiscard}
+        isDiscarding={awardActions.discard.isPending}
+        onDiscard={awardActions.discard.mutateAsync}
+        onClose={() => setAwardToDiscard(null)}
       />
       <DeleteConfirmDialog
         open={!!categoryToDelete}
