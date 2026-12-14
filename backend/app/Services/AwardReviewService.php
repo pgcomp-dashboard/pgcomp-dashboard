@@ -27,8 +27,8 @@ class AwardReviewService
     public function discard(Award $award): void
     {
         DB::transaction(function () use ($award) {
-            $award = $this->lockToReview(
-                $award,
+            $award = $this->assertToReview(
+                $this->lock($award)->get($award->id),
                 'Só prêmios a revisar podem ser descartados. Para um prêmio confirmado, use a exclusão.',
             );
 
@@ -85,18 +85,22 @@ class AwardReviewService
      */
     public function include(Award $toReview, Award $candidate, User $user): Award
     {
-        if ($candidate->hasLinkedWinner($user)) {
-            throw ValidationException::withMessages(['candidate' => 'Você já é premiado neste prêmio.']);
-        }
-
-        if (! $this->candidatesFor($toReview, [$user])->contains('id', $candidate->id)) {
-            throw ValidationException::withMessages([
-                'candidate' => 'Este prêmio não está entre os candidatos do prêmio a revisar.',
-            ]);
-        }
-
         DB::transaction(function () use ($toReview, $candidate, $user) {
-            $toReview = $this->lockToReview($toReview, 'Este prêmio não está mais a revisar.');
+            // As checagens só valem com os dois prêmios travados: duas inclusões simultâneas
+            // se enfileiram, e a segunda vê o que a primeira gravou (CA-84, CA-85).
+            $locked = $this->lock($toReview, $candidate);
+            $toReview = $this->assertToReview($locked->get($toReview->id), 'Este prêmio não está mais a revisar.');
+            $candidate = $locked->get($candidate->id, $candidate);
+
+            if ($candidate->hasLinkedWinner($user)) {
+                throw ValidationException::withMessages(['candidate' => 'Você já é premiado neste prêmio.']);
+            }
+
+            if (! $this->candidatesFor($toReview, [$user])->contains('id', $candidate->id)) {
+                throw ValidationException::withMessages([
+                    'candidate' => 'Este prêmio não está entre os candidatos do prêmio a revisar.',
+                ]);
+            }
 
             $this->awards->joinAsWinner($candidate, $user);
 
@@ -115,16 +119,28 @@ class AwardReviewService
     }
 
     /**
-     * Trava o prêmio até o fim da transação e devolve o estado atual dele, para uma confirmação
-     * simultânea não ser desfeita (CA-78). Deve ser a primeira leitura da transação.
+     * Trava os prêmios até o fim da transação (em ordem de id, para não haver impasse) e devolve
+     * o estado atual deles. Deve ser a primeira leitura da transação.
+     *
+     * @return Collection<int, Award> indexada pelo id; prêmio já removido não vem
      */
-    private function lockToReview(Award $award, string $message): Award
+    private function lock(Award ...$awards): Collection
     {
-        $current = Award::query()->lockForUpdate()->find($award->id);
-        if (! $current?->isToReview()) {
+        return Award::query()
+            ->whereKey(array_map(fn (Award $award) => $award->id, $awards))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+    }
+
+    /** Recusa a ação se o prêmio já foi confirmado ou removido, para não desfazer isso (CA-78). */
+    private function assertToReview(?Award $award, string $message): Award
+    {
+        if (! $award?->isToReview()) {
             throw ValidationException::withMessages(['award' => $message]);
         }
 
-        return $current;
+        return $award;
     }
 }

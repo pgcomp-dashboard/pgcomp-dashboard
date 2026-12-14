@@ -117,4 +117,30 @@ class AwardReviewConcurrencyTest extends TestCase
         $this->assertSame(422, $statuses['include']);
         $this->assertSame([$id], array_column($this->myAwards($this->ana), 'id'));
     }
+
+    public function test_ca84_ca85_simultaneous_include_puts_the_person_only_once(): void
+    {
+        $this->ana->advisors()->attach($this->carla->id, ['relation_type' => UserRelationType::ADVISOR]);
+        $candidate = $this->actingAs($this->carla)
+            ->postJson('/api/portal/awards', $this->payload($this->carla, 'Best Paper SBES'))
+            ->assertCreated()->json('data.id');
+        $this->upload($this->ana, 'Melhor artigo SBES')->assertCreated();
+        $id = $this->myAwards($this->ana)[0]['id'];
+        // Outro premiado vinculado: o prêmio a revisar continua existindo depois que Ana sai dele.
+        $bruno = User::factory()->create(['name' => 'Bruno Lima', 'type' => 'professor', 'is_approved' => true]);
+        $this->upload($bruno, 'Melhor artigo SBES')->assertCreated();
+
+        // As duas passam da checagem "já é premiado?" antes de qualquer uma gravar.
+        $include = fn () => $this->actingAs($this->ana)->postJson("/api/portal/awards/{$id}/candidates/{$candidate}/include");
+        $alreadyIn = '/^select exists\(select \* from `award_winners`/';
+        $statuses = $this->inParallel([
+            'first' => ['send' => $include, 'pauseAfter' => $alreadyIn, 'pause' => 1.0],
+            'second' => ['send' => $include, 'pauseAfter' => $alreadyIn, 'pause' => 2.5, 'delay' => 0.3],
+        ]);
+
+        sort($statuses);
+        $this->assertSame([200, 422], $statuses);
+        $linked = array_column(collect($this->myAwards($this->ana))->firstWhere('id', $candidate)['winners'], 'user_id');
+        $this->assertSame([$this->ana->id], array_values(array_filter($linked, fn ($u) => $u === $this->ana->id)));
+    }
 }
