@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import AdminLayout from '@/layouts/admin/admin-layout';
 import CredenciamentoPage from '@/pages/admin/accreditation';
+import AlumniAdminPage from '@/pages/admin/alumni';
 import AreasPage from '@/pages/admin/areas';
 import AwardsPage from '@/pages/admin/awards';
 import FeaturedProductionsPage from '@/pages/admin/featured-productions';
@@ -32,6 +33,7 @@ import StudentRegistrationSentPage from '@/pages/auth/student-registration-sent'
 import StudentSetPasswordPage from '@/pages/auth/student-set-password';
 import WaitingApprovalPage from '@/pages/auth/waiting-approval';
 import NotFoundPage from '@/pages/not-found';
+import AlumniSurveyPage from '@/pages/user/alumni';
 import MyAwardsPage from '@/pages/user/awards';
 import DefenseRequestsPage from '@/pages/user/defense-requests';
 import MyInternationalizationPage from '@/pages/user/internationalization';
@@ -71,6 +73,8 @@ export function AppRoutes() {
       <Route path="waiting-approval" element={<WaitingApprovalPage />} />
       {/* Rotas Protegidas (Geral) */}
       <Route element={<EnsureAuthenticated />}>
+        {/* Endereço curto para divulgar: pede login e cai no formulário. */}
+        <Route path="egressos" element={<Navigate to="/portal/alumni" replace />} />
         <Route
           path="portal/internationalization"
           element={
@@ -99,6 +103,7 @@ export function AppRoutes() {
               </Route>
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="awards" element={<MyAwardsPage />} />
+              <Route path="alumni" element={<AlumniSurveyPage />} />
               <Route path="defense-requests" element={<DefenseRequestsPage />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
@@ -120,6 +125,7 @@ export function AppRoutes() {
                 path="internationalization"
                 element={<InternationalizationAdminPage />}
               />
+              <Route path="alumni" element={<AlumniAdminPage />} />
               <Route path="credenciamento" element={<CredenciamentoPage />} />
               <Route
                 path="projects-dashboard"
