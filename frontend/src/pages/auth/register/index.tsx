@@ -15,6 +15,7 @@ import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { parseApiError } from "@/services/http-client";
 import { authService } from "@/services/modules/auth.service";
 import { ApiError } from "@/types/common";
+import { internalPath } from "@/utils/redirect";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowLeft,
@@ -27,7 +28,7 @@ import {
 } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
 import zxcvbn from "zxcvbn";
@@ -113,6 +114,8 @@ type ProfessorFormValues = z.infer<typeof professorFormSchema>;
 export default function RegisterPage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirect = internalPath(searchParams.get("redirect"));
   const [step, setStep] = useState<RegistrationStep>("choose");
   const [studentDegree, setStudentDegree] = useState<StudentDegree>("mestrado");
   const [values, setValues] = useState<RegistrationValues>(initialValues);
@@ -181,6 +184,7 @@ export default function RegisterPage() {
           secondary_email: values.secondary_email,
           is_external: values.is_external,
           orcid: values.orcid.trim() || null,
+          redirect,
         });
         navigate("/student-registration-sent", {
           state: { email: values.email },
@@ -262,7 +266,7 @@ export default function RegisterPage() {
         });
         auth?.login(response.token, response);
         toast.success("Cadastro realizado. Você já pode acessar o sistema.");
-        navigate("/admin");
+        navigate(redirect ?? "/admin");
         return;
       }
       navigate("/login");

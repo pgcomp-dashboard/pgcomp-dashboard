@@ -161,6 +161,11 @@ class UserController extends Controller
         if (array_key_exists('orcid', $validated)) {
             $verificationParams['orcid'] = $validated['orcid'];
         }
+        // Só caminho interno do portal (mesma regra do front); o resto é ignorado, sem erro.
+        $redirect = $request->input('redirect');
+        if (is_string($redirect) && preg_match('#^/(?![/\\\\])[^\t\r\n]*$#D', $redirect)) {
+            $verificationParams['redirect'] = $redirect;
+        }
         $verificationUrl = config('app.front_url') . '/student-set-password?' . http_build_query($verificationParams);
 
         Mail::to($email)->send(new StudentRegistrationVerificationMail($user, $verificationUrl));
