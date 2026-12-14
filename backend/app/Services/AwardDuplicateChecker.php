@@ -58,11 +58,14 @@ class AwardDuplicateChecker
         return $identities;
     }
 
-    /** Chave de duplicata. Sem nome do prêmio não há duplicata exata, então a chave é null. */
-    public function keyFor(int $categoryId, int $year, ?string $title, array $identities): ?string
+    /**
+     * Chave de duplicata. Sem nome do prêmio não há duplicata exata, e sem categoria
+     * (prêmio a revisar) também não: nos dois casos a chave é null.
+     */
+    public function keyFor(?int $categoryId, int $year, ?string $title, array $identities): ?string
     {
         $normalizedTitle = self::normalize($title);
-        if ($normalizedTitle === '') {
+        if ($normalizedTitle === '' || $categoryId === null) {
             return null;
         }
 

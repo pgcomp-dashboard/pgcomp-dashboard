@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AwardScope;
 use App\Enums\AwardSource;
+use App\Enums\AwardStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,12 +31,14 @@ class Award extends Model
 
     protected $attributes = [
         'source' => 'manual',
+        'status' => 'confirmed',
     ];
 
     protected $casts = [
         'year' => 'integer',
         'scope' => AwardScope::class,
         'source' => AwardSource::class,
+        'status' => AwardStatus::class,
     ];
 
     public function user(): BelongsTo
@@ -46,6 +49,44 @@ class Award extends Model
     public function winners(): HasMany
     {
         return $this->hasMany(AwardWinner::class)->with('user')->orderBy('id');
+    }
+
+    /** Só prêmios confirmados: os que aparecem na página pública e contam nos indicadores. */
+    public function scopeConfirmed(Builder $query): Builder
+    {
+        return $query->where('awards.status', AwardStatus::CONFIRMED->value);
+    }
+
+    public function scopeToReview(Builder $query): Builder
+    {
+        return $query->where('awards.status', AwardStatus::TO_REVIEW->value);
+    }
+
+    public function isToReview(): bool
+    {
+        return $this->status === AwardStatus::TO_REVIEW;
+    }
+
+    /**
+     * O que falta preencher para confirmar o prêmio a revisar.
+     *
+     * @return list<string>
+     */
+    public function missingFields(): array
+    {
+        if (! $this->isToReview()) {
+            return [];
+        }
+
+        return array_keys(array_filter([
+            'category' => $this->award_category_id === null,
+            'scope' => $this->scope === null,
+        ]));
+    }
+
+    public function inclusionNotices(): HasMany
+    {
+        return $this->hasMany(AwardInclusionNotice::class);
     }
 
     /** Prêmios cadastrados pelo usuário. */

@@ -18,13 +18,19 @@ class AwardResource extends JsonResource
                 'recipient_type' => $w->recipient_type->value,
             ])->values()),
             'year' => $this->year,
-            'scope' => $this->scope->value,
+            'scope' => $this->scope?->value,
             'category_id' => $this->award_category_id,
-            'category_name' => $this->whenLoaded('category', fn () => $this->category->name),
+            'category_name' => $this->whenLoaded('category', fn () => $this->category?->name),
             'description' => $this->description,
             'url' => $this->url,
             'attachment_name' => $this->attachment_name,
             'source' => $this->source?->value,
+            'source_label' => $this->source?->label(),
+            'status' => $this->status?->value,
+            // O que falta para confirmar um prêmio a revisar; vazio nos confirmados.
+            'missing_fields' => $this->missingFields(),
+            // Só em "Meus prêmios": a importação do Lattes incluiu o usuário e ele ainda não deu ciência.
+            'inclusion_notice' => $this->whenHas('inclusion_notice', fn ($value) => (bool) $value),
             'possible_duplicate_of' => $this->possible_duplicate_of,
             'claimable_winner_id' => $this->whenHas('claimable_winner_id'),
             'submitted_by' => $this->whenLoaded('user', fn () => $this->user ? [
