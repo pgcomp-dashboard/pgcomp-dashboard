@@ -1,6 +1,13 @@
+import { LattesAwardsSummary } from '@/features/awards/types';
 import { Production } from "@/types/academic";
 import { RequestBodyType } from "@/types/common";
 import { apiClient } from "../http-client";
+
+/** Envio do Lattes: o retorno de antes mais o resumo dos prêmios. */
+export interface LattesUpdateResponse {
+  data: unknown;
+  awards_summary?: LattesAwardsSummary;
+}
 
 export const productionService = {
   //Types of production creation
@@ -16,7 +23,7 @@ export const productionService = {
 
   //Create by uploading a lattes xml or zip file taken from the lattes page
   async uploadLattes(body: RequestBodyType) {
-    return apiClient.post<{ data: string }>("/api/portal/lattes-update", body);
+    return apiClient.post<LattesUpdateResponse>('/api/portal/lattes-update', body);
   },
 
   //Create from a api by sending the DOI link or code, both work
@@ -76,7 +83,7 @@ export const productionService = {
   //ADMIN
   //Upload a lattes file for another user
   async uploadUserLattes(professorId: number, body: RequestBodyType) {
-    return apiClient.post<{ data: string }>(
+    return apiClient.post<LattesUpdateResponse>(
       `/api/admin/lattes-update/${professorId}`,
       body,
     );

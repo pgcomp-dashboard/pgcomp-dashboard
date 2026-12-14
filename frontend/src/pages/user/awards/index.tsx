@@ -10,15 +10,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Skeleton } from '@/components/ui/skeleton';
+import { AwardCandidatesPanel } from '@/features/awards/components/AwardCandidatesPanel';
 import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
 import { AwardImportDialog } from "@/features/awards/components/AwardImportDialog";
-import { AwardsTable } from "@/features/awards/components/AwardsTable";
+import { AwardsTable, ToReviewBadge } from '@/features/awards/components/AwardsTable';
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
-import { useMyAwards } from "@/features/awards/hooks/useAwards";
-import { Award, awardLabel, RECIPIENT_TYPE_LABEL } from "@/features/awards/types";
+import { useAwardsPendingCount, useMyAwards } from '@/features/awards/hooks/useAwards';
+import { Award, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, winnerNames } from '@/features/awards/types';
 import useAuth from "@/hooks/auth";
 import { myAwardService } from "@/services/modules/award.service";
-import { Download, Loader2, Plus, UserCheck } from "lucide-react";
+import { Check, ClipboardCheck, Download, Info, Loader2, LogOut, Plus, UserCheck, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -33,6 +35,14 @@ export default function MyAwardsPage() {
   const [form, setForm] = useState<{ open: boolean; editing: Award | null }>({ open: false, editing: null });
   const [awardToDelete, setAwardToDelete] = useState<Award | null>(null);
   const [awardToLeave, setAwardToLeave] = useState<Award | null>(null);
+  const [ awardToDiscard, setAwardToDiscard ] = useState<Award | null>(null);
+  const pending = useAwardsPendingCount();
+  const pendingTotal = pending.data?.total ?? 0;
+
+  // Prêmios a revisar ficam numa seção própria; a tabela mostra só os confirmados.
+  const toReview = awards.filter(isToReview);
+  const confirmed = awards.filter((award) => !isToReview(award));
+  const inclusionNotices = confirmed.filter((award) => award.inclusion_notice);
   const [importOpen, setImportOpen] = useState(false);
 
   // "Cadastrar prêmio" da página pública chega aqui com ?novo=1 (depois do login, se preciso).
@@ -49,6 +59,10 @@ export default function MyAwardsPage() {
     (award: Award) => isAdmin || award.submitted_by?.id === userId,
     [isAdmin, userId],
   );
+  const canDiscard = useCallback(
+    (award: Award) => isToReview(award) && (isAdmin || award.submitted_by?.id === userId),
+    [ isAdmin, userId ],
+  );
   const canLeave = useCallback(
     (award: Award) =>
       award.submitted_by?.id !== userId && award.winners.some((w) => w.user_id === userId),
@@ -59,7 +73,14 @@ export default function MyAwardsPage() {
     <div className="space-y-6">
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Meus Prêmios</h1>
+          <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-bold tracking-tight">
+            Meus Prêmios
+            {pendingTotal > 0 && (
+              <Badge variant="notification" title={`${pendingTotal} pendência(s) de prêmios`}>
+                {pendingTotal}
+              </Badge>
+            )}
+          </h1>
           <p className="text-muted-foreground">
             Prêmios que você cadastrou ou em que é premiado. Cada prêmio é um só, compartilhado com as outras pessoas premiadas.
           </p>
@@ -95,7 +116,26 @@ export default function MyAwardsPage() {
             Tentar de novo
           </button>
         </div>
-      ) : !isLoading && awards.length === 0 ? (
+      ) : (
+        <>
+          <ToReviewSection
+            awards={toReview}
+            isLoading={isLoading}
+            canDiscard={canDiscard}
+            canLeave={canLeave}
+            onReview={(award) => setForm({ open: true, editing: award })}
+            onDiscard={setAwardToDiscard}
+            onLeave={setAwardToLeave}
+          />
+          <InclusionNoticesSection
+            awards={inclusionNotices}
+            acknowledgingId={actions.acknowledge.isPending ? actions.acknowledge.variables ?? null : null}
+            onAcknowledge={(award) => actions.acknowledge.mutate(award.id)}
+          />
+        </>
+      )}
+
+      {isError ? null : !isLoading && awards.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
           <p className="text-muted-foreground">Você ainda não tem prêmios.</p>
           <Button className="gap-2" onClick={() => setForm({ open: true, editing: null })}>
@@ -105,7 +145,8 @@ export default function MyAwardsPage() {
         </div>
       ) : (
         <AwardsTable
-          awards={awards}
+          awards={confirmed}
+          emptyMessage="Nenhum prêmio confirmado ainda."
           categories={categories}
           isLoading={isLoading}
           onEdit={(award) => setForm({ open: true, editing: award })}
@@ -123,6 +164,20 @@ export default function MyAwardsPage() {
         editing={form.editing}
         categories={categories}
         categoriesStatus={categoriesStatus}
+        reviewPanel={
+          form.editing && isToReview(form.editing) ? (
+            <AwardCandidatesPanel
+              area="portal"
+              award={form.editing}
+              isIncluding={actions.include.isPending}
+              onInclude={async (candidate) => {
+                if (!form.editing) return;
+                await actions.include.mutateAsync({ awardId: form.editing.id, candidateId: candidate.id });
+                setForm({ open: false, editing: null });
+              }}
+            />
+          ) : undefined
+        }
         onSave={async (input) => {
           if (form.editing) {
             await actions.update.mutateAsync({ id: form.editing.id, ...input });
@@ -151,6 +206,30 @@ export default function MyAwardsPage() {
           setAwardToDelete(null);
         }}
       />
+      <AlertDialog open={!!awardToDiscard} onOpenChange={(open) => !open && setAwardToDiscard(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Descartar prêmio?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {awardToDiscard ? `“${awardLabel(awardToDiscard)}” ` : ''}some para todas as pessoas envolvidas e não volta
+              nos próximos envios do Lattes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={actions.discard.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={actions.discard.isPending}
+              onClick={async (event) => {
+                event.preventDefault();
+                if (awardToDiscard) await actions.discard.mutateAsync(awardToDiscard.id).catch(() => undefined);
+                setAwardToDiscard(null);
+              }}
+            >
+              {actions.discard.isPending ? 'Descartando…' : 'Descartar'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!awardToLeave} onOpenChange={(open) => !open && setAwardToLeave(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -176,6 +255,111 @@ export default function MyAwardsPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+interface ToReviewSectionProps {
+  awards: Award[];
+  isLoading: boolean;
+  canDiscard: (award: Award) => boolean;
+  canLeave: (award: Award) => boolean;
+  onReview: (award: Award) => void;
+  onDiscard: (award: Award) => void;
+  onLeave: (award: Award) => void;
+}
+
+/** Prêmios que vieram do Lattes e ainda precisam de categoria ou abrangência. Some quando não há nenhum. */
+function ToReviewSection({ awards, isLoading, canDiscard, canLeave, onReview, onDiscard, onLeave }: ToReviewSectionProps) {
+  if (isLoading) {
+    return (
+      <div className="space-y-2" aria-label="Carregando prêmios a revisar">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-16 w-full" />
+      </div>
+    );
+  }
+  if (awards.length === 0) return null;
+
+  return (
+    <section aria-labelledby="to-review-heading" className="space-y-3 rounded-lg border p-4">
+      <div>
+        <h2 id="to-review-heading" className="text-lg font-semibold">A revisar</h2>
+        <p className="text-sm text-muted-foreground">
+          Prêmios encontrados no seu Currículo Lattes. Complete os dados e confirme para que apareçam na página pública.
+        </p>
+      </div>
+      <ul className="divide-y">
+        {awards.map((award) => (
+          <li key={award.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">{awardLabel(award)}</p>
+              <p className="text-sm text-muted-foreground">
+                {award.year} · {winnerNames(award)}
+              </p>
+              <ToReviewBadge award={award} />
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button className="gap-2" onClick={() => onReview(award)}>
+                <ClipboardCheck className="h-4 w-4" />
+                Revisar
+              </Button>
+              {canDiscard(award) && (
+                <Button variant="outline" className="gap-2 text-destructive hover:text-destructive" onClick={() => onDiscard(award)}>
+                  <XCircle className="h-4 w-4" />
+                  Descartar
+                </Button>
+              )}
+              {canLeave(award) && (
+                <Button variant="outline" className="gap-2" onClick={() => onLeave(award)}>
+                  <LogOut className="h-4 w-4" />
+                  Sair do prêmio
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface InclusionNoticesSectionProps {
+  awards: Award[];
+  acknowledgingId: number | null;
+  onAcknowledge: (award: Award) => void;
+}
+
+/** Prêmios confirmados em que a importação do Lattes incluiu o usuário, até ele dar "Entendi". */
+function InclusionNoticesSection({ awards, acknowledgingId, onAcknowledge }: InclusionNoticesSectionProps) {
+  if (awards.length === 0) return null;
+
+  return (
+    <ul aria-label="Avisos de inclusão pelo Lattes" className="space-y-2">
+      {awards.map((award) => (
+        <li
+          key={award.id}
+          role="status"
+          className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="flex gap-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <span>
+              Você foi incluído a partir do seu Lattes em <strong>{awardLabel(award)}</strong> ({award.year}).
+            </span>
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0 gap-2"
+            disabled={acknowledgingId !== null}
+            onClick={() => onAcknowledge(award)}
+          >
+            {acknowledgingId === award.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            Entendi
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -219,9 +403,9 @@ function ClaimableSection({ awards, isLoading, isError, claimingId, onClaim }: C
           return (
             <li key={award.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <p className="font-medium">{award.title ?? award.category_name}</p>
+                <p className="font-medium">{award.title ?? award.category_name ?? 'Prêmio sem nome'}</p>
                 <p className="text-sm text-muted-foreground">
-                  {award.category_name} · {award.year} · {award.winners.map((w) => w.name).join(", ")}
+                  {award.category_name ?? 'Sem categoria'} · {award.year} · {award.winners.map((w) => w.name).join(', ')}
                 </p>
                 {winner && (
                   <Badge variant="outline" className="mt-1">
