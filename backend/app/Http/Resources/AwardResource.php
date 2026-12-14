@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\AwardSource;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class AwardResource extends JsonResource
@@ -26,6 +27,11 @@ class AwardResource extends JsonResource
             'attachment_name' => $this->attachment_name,
             'source' => $this->source?->value,
             'source_label' => $this->source?->label(),
+            // Só na coordenação. No Lattes a referência é o currículo, não um post.
+            'post_url' => $this->when(
+                $request->is('api/admin/*'),
+                fn () => $this->source === AwardSource::LATTES ? null : $this->source_reference,
+            ),
             'status' => $this->status?->value,
             // O que falta para confirmar um prêmio a revisar; vazio nos confirmados.
             'missing_fields' => $this->missingFields(),
