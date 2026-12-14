@@ -285,6 +285,40 @@ class AwardReviewTest extends TestCase
         $this->assertSame([], $this->myAwards($this->carla));
     }
 
+    public function test_ca63_leaving_an_award_joined_by_registration_or_claim_keeps_the_later_lattes_from_relinking(): void
+    {
+        // Ana entra por cadastro de outra pessoa num prêmio e por reivindicação em outro, sem nunca ter enviado o Lattes.
+        $registered = $this->manualAward($this->carla, ['title' => 'Prêmio Destaque', 'winners' => [$this->link($this->carla), $this->link($this->ana)]]);
+        $claimed = $this->manualAward($this->carla, ['title' => 'Best Paper', 'winners' => [$this->link($this->carla), ['name' => 'Ana Souza', 'recipient_type' => 'student']]]);
+        $winner = $this->actingAs($this->ana)->getJson('/api/portal/awards/claimable')->assertOk()->json('data.0.claimable_winner_id');
+        $this->actingAs($this->ana)->postJson("/api/portal/awards/{$claimed}/winners/{$winner}/claim")->assertOk();
+
+        $this->actingAs($this->ana)->postJson("/api/portal/awards/{$registered}/leave")->assertNoContent();
+        $this->actingAs($this->ana)->postJson("/api/portal/awards/{$claimed}/leave")->assertNoContent();
+
+        $this->upload($this->ana, [$this->lattesItem('Prêmio Destaque', 2024), $this->lattesItem('Best Paper', 2024)])
+            ->assertJsonPath('awards_summary.already_existing', 2)
+            ->assertJsonPath('awards_summary.linked', 0)
+            ->assertJsonPath('awards_summary.created_to_review', 0);
+        $this->assertSame([], $this->myAwards($this->ana));
+    }
+
+    public function test_ca63_leaving_holds_even_if_the_award_is_renamed_afterwards_to_the_lattes_name(): void
+    {
+        $id = $this->manualAward($this->carla, ['title' => 'Best Paper SBES', 'winners' => [$this->link($this->carla), $this->link($this->ana)]]);
+        $this->actingAs($this->ana)->postJson("/api/portal/awards/{$id}/leave")->assertNoContent();
+        $this->actingAs($this->carla)->postJson("/api/portal/awards/{$id}", $this->payload([
+            'title' => 'Melhor artigo do SBES',
+            'winners' => [$this->link($this->carla), ['name' => 'Ana Souza', 'recipient_type' => 'student']],
+            'confirm_similar' => true,
+        ]))->assertOk();
+
+        $this->upload($this->ana, [$this->lattesItem('Melhor artigo do SBES', 2024)])
+            ->assertJsonPath('awards_summary.already_existing', 1)
+            ->assertJsonPath('awards_summary.linked', 0);
+        $this->assertSame([], $this->myAwards($this->ana));
+    }
+
     // RF-17: "É este prêmio?"
 
     public function test_ca83_candidates_are_same_year_awards_of_advisor_or_advisees(): void

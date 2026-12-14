@@ -101,7 +101,7 @@ class LattesAwardImporter
             'user_id' => $owner->id,
             'lattes_id' => $lattesId,
             'year' => $year,
-            'title_key' => hash('sha256', $normalized),
+            'title_key' => LattesAwardItem::titleKey($normalized),
         ];
 
         // Registrado antes (no prêmio, descartado ou recusado): não volta nem muda nada (CA-62, CA-63).
@@ -109,7 +109,14 @@ class LattesAwardImporter
             return self::ALREADY_EXISTING;
         }
 
-        [$award, $outcome] = $this->place($owner, $title, $normalized, $year, trim((string) ($item['promoter'] ?? '')), $lattesId);
+        $matches = $this->matching($year, $normalized);
+
+        // O dono saiu de um prêmio com este ano e nome, ou de um dos que casam (renomeado depois).
+        if ($this->declinedBy($owner, $year, $identity['title_key'], $matches)) {
+            return self::ALREADY_EXISTING;
+        }
+
+        [$award, $outcome] = $this->place($owner, $matches, $title, $year, trim((string) ($item['promoter'] ?? '')), $lattesId);
 
         LattesAwardItem::create([
             ...$identity,
@@ -121,11 +128,24 @@ class LattesAwardImporter
         return $outcome;
     }
 
-    /** @return array{0: Award, 1: string} o prêmio a que o item levou e o resultado */
-    private function place(User $owner, string $title, string $normalized, int $year, string $promoter, string $lattesId): array
+    /** @param Collection<int, Award> $matches */
+    private function declinedBy(User $owner, int $year, string $titleKey, Collection $matches): bool
     {
-        $matches = $this->matching($year, $normalized);
+        return LattesAwardItem::query()
+            ->where('user_id', $owner->id)
+            ->where('status', LattesAwardItemStatus::DECLINED)
+            ->where(fn ($q) => $q
+                ->where(fn ($same) => $same->where('year', $year)->where('title_key', $titleKey))
+                ->orWhereIn('award_id', $matches->pluck('id')))
+            ->exists();
+    }
 
+    /**
+     * @param Collection<int, Award> $matches
+     * @return array{0: Award, 1: string} o prêmio a que o item levou e o resultado
+     */
+    private function place(User $owner, Collection $matches, string $title, int $year, string $promoter, string $lattesId): array
+    {
         $alreadyIn = $matches->first(fn (Award $award) => $award->winners->contains('user_id', $owner->id));
         if ($alreadyIn) {
             return [$alreadyIn, self::ALREADY_EXISTING];
