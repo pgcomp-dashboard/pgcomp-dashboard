@@ -2,11 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\AwardRecipientType;
 use App\Enums\AwardSource;
+use App\Enums\AwardStatus;
+use App\Enums\LattesAwardItemStatus;
+use App\Enums\UserType;
 use App\Exceptions\AwardDuplicate;
 use App\Models\Award;
 use App\Models\AwardCategory;
 use App\Models\AwardWinner;
+use App\Models\LattesAwardItem;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
@@ -90,6 +95,8 @@ class AwardService
         try {
             $award = DB::transaction(function () use ($award, $data, $winners, $key, $keepsMark) {
                 $award->fill($data);
+                // Editar um prêmio a revisar é confirmá-lo; um confirmado nunca volta a revisar (CA-73, CA-78).
+                $award->status = AwardStatus::CONFIRMED;
                 $award->duplicate_key = $key;
                 if (! $keepsMark) {
                     $award->possible_duplicate_of = null;
@@ -130,13 +137,57 @@ class AwardService
         $this->deleteAttachment($award);
     }
 
-    /** O premiado deixa de ser vinculado; o nome continua no prêmio e a chave é recalculada. */
+    /**
+     * O premiado deixa de ser vinculado; o nome continua no prêmio e a chave é recalculada.
+     * O item do Lattes que o levou ao prêmio passa a recusado e não o recoloca nele (CA-82).
+     */
     public function leave(Award $award, User $user): void
     {
         DB::transaction(function () use ($award, $user) {
             $award->winners()->where('user_id', $user->id)->update(['user_id' => null]);
+            LattesAwardItem::query()
+                ->where('user_id', $user->id)
+                ->where('award_id', $award->id)
+                ->update(['status' => LattesAwardItemStatus::DECLINED]);
             $this->checker->refresh($award);
         });
+    }
+
+    /**
+     * Põe o usuário entre os premiados vinculados: vincula o premiado não vinculado com o
+     * nome normalizado dele, se houver, ou o acrescenta com o tipo da conta (CA-57, CA-58, CA-84).
+     * Recalcula a chave, o que marca possível duplicata se o prêmio ficar idêntico a outro.
+     *
+     * @return bool true se vinculou um premiado existente, false se acrescentou
+     */
+    public function joinAsWinner(Award $award, User $user): bool
+    {
+        $name = AwardDuplicateChecker::normalize($user->name);
+        $unlinked = $award->winners()->whereNull('user_id')->get()
+            ->first(fn (AwardWinner $winner) => AwardDuplicateChecker::normalize($winner->name) === $name);
+
+        if ($unlinked) {
+            $unlinked->update(['user_id' => $user->id]);
+        } else {
+            $award->winners()->create([
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'recipient_type' => self::recipientTypeOf($user),
+            ]);
+        }
+
+        $this->checker->refresh($award);
+
+        return $unlinked !== null;
+    }
+
+    public static function recipientTypeOf(User $user): string
+    {
+        return match ($user->type) {
+            UserType::PROFESSOR => AwardRecipientType::PROFESSOR->value,
+            UserType::STUDENT => AwardRecipientType::STUDENT->value,
+            default => AwardRecipientType::STAFF->value,
+        };
     }
 
     /**

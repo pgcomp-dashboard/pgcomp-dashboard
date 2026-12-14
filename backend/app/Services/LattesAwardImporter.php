@@ -3,11 +3,9 @@
 namespace App\Services;
 
 use App\Domain\Lattes\LattesZipXml;
-use App\Enums\AwardRecipientType;
 use App\Enums\AwardSource;
 use App\Enums\AwardStatus;
 use App\Enums\LattesAwardItemStatus;
-use App\Enums\UserType;
 use App\Models\Award;
 use App\Models\AwardInclusionNotice;
 use App\Models\LattesAwardItem;
@@ -41,7 +39,7 @@ class LattesAwardImporter
 
     private const MIN_YEAR = 1900;
 
-    public function __construct(private AwardDuplicateChecker $checker)
+    public function __construct(private AwardService $awards)
     {
     }
 
@@ -158,25 +156,7 @@ class LattesAwardImporter
     /** CA-57 (vincular o premiado com o nome do dono) ou CA-58 (acrescentar o dono). */
     private function joinOwner(Award $award, User $owner): string
     {
-        $ownerName = AwardDuplicateChecker::normalize($owner->name);
-        $unlinked = $award->winners->first(
-            fn ($winner) => $winner->user_id === null && AwardDuplicateChecker::normalize($winner->name) === $ownerName,
-        );
-
-        if ($unlinked) {
-            $unlinked->update(['user_id' => $owner->id]);
-            $outcome = self::LINKED;
-        } else {
-            $award->winners()->create([
-                'user_id' => $owner->id,
-                'name' => $owner->name,
-                'recipient_type' => $this->recipientTypeOf($owner),
-            ]);
-            $outcome = self::ADDED;
-        }
-
-        // A identidade dos premiados mudou: recalcula a chave e marca possível duplicata (ADR 0001).
-        $this->checker->refresh($award);
+        $outcome = $this->awards->joinAsWinner($award, $owner) ? self::LINKED : self::ADDED;
 
         if ($award->status === AwardStatus::CONFIRMED) {
             AwardInclusionNotice::firstOrCreate(['user_id' => $owner->id, 'award_id' => $award->id]);
@@ -202,18 +182,9 @@ class LattesAwardImporter
         $award->winners()->create([
             'user_id' => $owner->id,
             'name' => $owner->name,
-            'recipient_type' => $this->recipientTypeOf($owner),
+            'recipient_type' => AwardService::recipientTypeOf($owner),
         ]);
 
         return $award;
-    }
-
-    private function recipientTypeOf(User $owner): string
-    {
-        return match ($owner->type) {
-            UserType::PROFESSOR => AwardRecipientType::PROFESSOR->value,
-            UserType::STUDENT => AwardRecipientType::STUDENT->value,
-            default => AwardRecipientType::STAFF->value,
-        };
     }
 }
