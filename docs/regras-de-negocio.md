@@ -79,6 +79,15 @@ Campos opcionais nos dois caminhos: `is_external` (discente externo) e ORCID.
 - Troca de senha no perfil: mín. 8 caracteres, com confirmação.
 - Login limitado a 5 tentativas/min por e-mail+IP. Sessão é um token Sanctum sem expiração configurada no front; 401 desloga e volta ao login preservando a página de origem.
 
+### 2.5 Destino depois do cadastro de conta
+
+Código: `frontend/src/utils/redirect.ts`, `frontend/src/pages/auth/{login,register,student-set-password}`, `UserController::requestStudentRegistration`.
+
+- Quem chega ao login com um destino (ex.: o botão "Cadastrar prêmio" da página pública) e clica em "Criar conta" leva o destino (`?redirect=`) para o cadastro.
+- **Discente novo** cai no destino logo após o cadastro. **Discente já existente na base** recebe no e-mail um link que preserva o destino e cai nele ao definir a senha.
+- **Docente** não usa o destino: volta ao login e, enquanto não aprovado, só acessa a tela de espera (§2.1).
+- Só vale **caminho interno do portal**: começa com `/`, não com `//` nem `/\`, e não tem tabulação nem quebra de linha. Qualquer outro valor é ignorado, sem erro, e o usuário cai na página padrão.
+
 ## 3. Pessoas: docentes, discentes e orientação
 
 Código: `app/Services/UserService.php`, `app/Models/User.php`, `app/Domain/DefenseRequests/AdvisorLinkGuard.php`.
@@ -127,10 +136,11 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
 - Arquivo `.zip` com **um único** XML (ou XML direto), validado contra o XSD do Lattes 2022; erros de schema são devolvidos.
 - **Discentes só podem enviar se a função "Envio de XML Lattes" estiver ligada** (§16); docentes sempre podem.
 - O XML enviado fica guardado e `lattes_xml_uploaded_at` é atualizado.
-- **A importação substitui tudo**: antes de gravar, todas as produções do usuário são removidas (se a produção tem outros autores, só o vínculo do usuário sai; se não, a produção é apagada). **Produções cadastradas manualmente ou por DOI também saem.**
+- **Para produções e projetos, a importação substitui tudo**: antes de gravar, todas as produções do usuário são removidas (se a produção tem outros autores, só o vínculo do usuário sai; se não, a produção é apagada). **Produções cadastradas manualmente ou por DOI também saem.**
 - Entram apenas **artigos publicados** e **trabalhos em eventos** com natureza **`COMPLETO`**.
 - Deduplicação global: a produção é reaproveitada pelo **DOI**; sem DOI, por **título + ano**. O usuário é vinculado como autor (sem remover outros autores).
 - O mesmo upload também importa os **projetos** (§7).
+- O mesmo upload também importa os **prêmios**, depois de produções e projetos e **só por acréscimo**: nenhum prêmio é apagado (§10.8). A resposta traz o resumo em `awards_summary`.
 - Associação ao veículo:
   - **Artigo**: pelo ISSN (sem hífen) e depois pelo nome, primeiro entre veículos **aprovados**, depois entre quaisquer; se não houver, cria um **periódico pendente** com o ISSN.
   - **Trabalho em evento**: busca a conferência pelo nome normalizado (sem ano, ordinais, números por extenso, "International/IEEE/Annual"), tentando também a sigla entre parênteses; se falhar, consulta o DOI no CrossRef; se ainda falhar, cria uma **conferência pendente** com o nome do evento.
@@ -209,11 +219,13 @@ Código: `app/Services/Admin/StudentRankingService.php`.
 
 ## 10. Prêmios
 
-Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.php`, `app/Http/Requests/Admin/Award/AwardRequest.php`, `app/Http/Controllers/User/AwardController.php`, `app/Http/Controllers/Admin/Award*Controller.php`, `app/Exceptions/AwardDuplicate.php`. Decisão de arquitetura: ADR 0001 (chave de duplicata).
+Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.php`, `app/Services/LattesAwardImporter.php`, `app/Services/AwardReviewService.php`, `app/Console/Commands/ImportLattesAwardsCommand.php`, `app/Http/Requests/Admin/Award/AwardRequest.php`, `app/Http/Controllers/User/AwardController.php`, `app/Http/Controllers/Admin/Award*Controller.php`, `app/Exceptions/AwardDuplicate.php`. Decisões de arquitetura: ADR 0001 (chave de duplicata) e ADR 0002 (importação do Lattes). Spec dos itens de Lattes, revisão e origem: [spec-premios-lattes.md](spec-premios-lattes.md).
 
 ### 10.1 Dados
 
 - Prêmio: **nome do prêmio** (`title`), ano (1900…ano atual), abrangência (**nacional/internacional**), **categoria**, descrição (10–5000), link opcional, **comprovante** opcional (PDF/imagem até 10 MB), **origem** (`manual`, `spreadsheet`, `lattes`, `social_media`) e **premiados** (1 a 20).
+- **Estado** (`awards.status`): **confirmado** (`confirmed`) ou **a revisar** (`to_review`). Só o prêmio a revisar, criado pela importação do Lattes, pode ficar sem categoria e sem abrangência. Os demais nascem confirmados.
+- **Referência na origem** (`source_reference`): o endereço do currículo Lattes ou o link do post (`post_url`). Só a coordenação vê o link do post.
 - Premiado: conta vinculada (docente ou discente) **ou** nome + tipo (*Docente*, *Discente*, *Técnico Administrativo*). Para o vinculado, nome e tipo vêm sempre da conta, não do que o cliente enviou.
 - *Técnico Administrativo* é aceito pela API, mas **fica desabilitado na interface** (formulário e importação), por decisão de 2026-12-13. Prêmios antigos com técnicos continuam aparecendo e podem ser editados. Para liberar, troque `staff` para `true` em `RECIPIENT_TYPE_ENABLED` (`frontend/src/features/awards/types.ts`).
 
@@ -224,11 +236,11 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 | Nome do prêmio | Obrigatório para não-admin; opcional para admin. |
 | Autoinclusão | Não-admin **precisa estar entre os premiados** ao cadastrar. Admin cadastra em nome de outros. |
 | Repetição | A mesma pessoa não pode aparecer duas vezes na lista (422). |
-| Quem edita | Qualquer **envolvido** (cadastrante ou premiado vinculado) ou admin. |
+| Quem edita | Qualquer **envolvido** (cadastrante ou premiado vinculado) ou admin. Editar um prêmio a revisar é **confirmá-lo** (§10.9). |
 | Sair pela edição | O envolvido não pode se retirar da lista editando: deve usar **Sair do prêmio**. |
 | Quem exclui | Só o **cadastrante** ou admin (204). Os demais usam "Sair do prêmio". |
 | Comprovante | Pode ser trocado ou removido; o arquivo antigo só é apagado depois que a edição foi gravada. Download só para envolvidos/admin. |
-| Visibilidade | "Meus prêmios" lista os prêmios em que o usuário é envolvido. A coordenação vê todos (com origem e marca de possível duplicata). |
+| Visibilidade | "Meus prêmios" lista os prêmios em que o usuário é envolvido, com os a revisar numa seção própria. A coordenação vê todos (com estado, origem, link do post e marca de possível duplicata) e filtra por estado. |
 
 ### 10.3 Categorias
 
@@ -238,7 +250,7 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 ### 10.4 Duplicatas
 
 - **Identidade do premiado**: a conta (`u:<id>`) quando vinculado; senão tipo + nome normalizado.
-- **Chave de duplicata** (`awards.duplicate_key`, índice único) = hash de categoria + ano + nome do prêmio normalizado + identidades ordenadas. **Sem nome do prêmio não há chave** (logo, não há duplicata exata).
+- **Chave de duplicata** (`awards.duplicate_key`, índice único) = hash de categoria + ano + nome do prêmio normalizado + identidades ordenadas. **Sem nome do prêmio ou sem categoria não há chave** (logo, não há duplicata exata). O prêmio a revisar só passa pela checagem de duplicata na confirmação.
 - **Duplicata exata** → sempre recusada: 409 "Este prêmio já está registrado." com `duplicate_of`. Inclui cadastros simultâneos (a violação do índice é convertida no mesmo 409).
 - **Duplicata parcial** (mesma categoria e ano, ≥ 1 premiado em comum) → 409 com a lista `similar`; o usuário pode confirmar reenviando com `confirm_similar = true`.
 - **Recálculo da chave** quando a identidade de um premiado muda sem edição do prêmio (sair, reivindicar, usuário excluído). Se dois prêmios passarem a ter a mesma chave, **o mais antigo fica com a chave** e o mais novo fica sem chave, marcado com `possible_duplicate_of` (selo para a coordenação resolver). Editar um prêmio marcado sem mexer em categoria/ano/nome/premiados mantém a marca; excluir ou editar o prêmio "original" reavalia os marcados.
@@ -247,18 +259,52 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 
 - **Reivindicar**: o usuário vê prêmios com premiado **não vinculado** cujo nome normalizado é **igual** ao seu (o tipo não é comparado) e nos quais ainda não é premiado vinculado. Ao reivindicar, o premiado passa a apontar para a conta dele. Recusado se o premiado já estiver vinculado, se o usuário já for premiado ou se os nomes não baterem.
 - **Sair do prêmio**: um premiado vinculado que **não é o cadastrante** desfaz o próprio vínculo; o nome continua no prêmio (premiado não vinculado). O cadastrante recebe 422 (deve excluir); quem não é premiado vinculado recebe 403.
+- Quem sai **não volta pelo Lattes**, mesmo que nunca tenha enviado o currículo (tenha entrado por cadastro ou reivindicação): a recusa é registrada por pessoa, ano e nome do prêmio.
 
 ### 10.6 Importação em lote (planilha)
 
 - Disponível em "Meus prêmios" para qualquer usuário aprovado (até 500 linhas). Categoria referenciada pelo **nome exato**, que precisa existir.
 - Premiados são vinculados automaticamente quando há **exatamente uma** conta com o mesmo nome (sem diferenciar maiúsculas) e o mesmo tipo; senão ficam não vinculados e são listados no resultado.
 - Linhas **com nome do prêmio** que sejam duplicata de um prêmio existente (ou de uma linha anterior do lote) são **puladas** (`skipped_duplicates`). Linhas sem nome entram sem checagem.
-- O importador vira o cadastrante; origem `spreadsheet`.
+- Cada linha pode informar a **origem** (`source`): `spreadsheet` (padrão, quando omitida) ou `social_media`; e o **link do post** (`post_url`, só `http`/`https`, até 2048 caracteres), guardado na referência na origem. Origem ou link inválido recusa o lote inteiro (422).
+- O importador vira o cadastrante.
 
 ### 10.7 Listagem pública e dashboard
 
-- `GET /api/public/awards` (sem login, 60 req/min): todos os prêmios com nome, ano, categoria, abrangência, descrição, link e premiados (**só nome e tipo** — sem e-mail, conta, cadastrante ou comprovante). Os filtros (intervalo de anos, pessoa, categoria) rodam no navegador e ficam na URL de `/premios`.
+- Só prêmios **confirmados** aparecem na página pública e contam no dashboard; os a revisar ficam de fora de todos os indicadores.
+- `GET /api/public/awards` (sem login, 60 req/min): os prêmios confirmados com nome, ano, categoria, abrangência, descrição, link e premiados (**só nome e tipo** — sem e-mail, conta, cadastrante ou comprovante). Os filtros (intervalo de anos, pessoa, categoria) rodam no navegador e ficam na URL de `/premios`.
 - Dashboard da coordenação: totais por tipo de premiado (contando pessoas), por abrangência, por categoria e por ano; análise anual com prêmios nacionais/internacionais e prêmios com ao menos um discente/docente. Filtro por ano(s).
+
+### 10.8 Importação do Lattes
+
+Vale para o envio pelo portal, o envio pela coordenação em nome de alguém e a carga inicial dos XMLs guardados (`php artisan awards:import-lattes`, segura de repetir). O dono do currículo é sempre o cadastrante.
+
+Um **item** é identificado pelo currículo, pelo ano e pelo nome do prêmio normalizado (nome em inglês quando o português está vazio). Um item **casa** com os prêmios, confirmados ou a revisar, do mesmo ano e nome normalizado. Para cada item, na ordem:
+
+| Situação | Resultado no resumo | Efeito |
+|---|---|---|
+| Sem nome, ou ano ausente ou fora de 1900…ano atual | ignorado | Nada. |
+| Item já registrado (no prêmio, descartado ou recusado), ou o dono saiu de um prêmio com esse ano e nome, ou de um que casa | já existente | Nada. |
+| O dono já é premiado vinculado num prêmio que casa | já existente | Nada muda no prêmio. |
+| Casa com exatamente um prêmio que tem premiado não vinculado com o nome do dono | vinculado | O premiado passa a apontar para a conta dele. |
+| Casa com exatamente um prêmio sem o dono | acrescentado | O dono entra como premiado. |
+| Não casa, ou casa com mais de um | criado a revisar | Prêmio novo, sem categoria nem abrangência, origem Currículo Lattes, descrição "Concedido por {entidade}." (ou "Prêmio registrado no Currículo Lattes."). |
+
+- A importação **nunca apaga** prêmios nem muda o estado ou os dados de um prêmio existente; só acrescenta ou vincula o dono.
+- Envios simultâneos são **enfileirados**: uma importação de prêmios por vez, para o mesmo prêmio não ser criado duas vezes.
+- Na carga inicial, arquivo ausente ou inválido é listado com o motivo e não interrompe os demais. Ela inclui discentes mesmo com o envio de XML desligado (§16).
+
+### 10.9 Prêmio a revisar
+
+- **Confirmar**: um envolvido ou a coordenação salva o prêmio com os dados completos, como numa edição (categoria e abrangência obrigatórias; vale a checagem de duplicata, §10.4). Um prêmio confirmado **nunca volta** a ficar a revisar.
+- **Descartar**: só o cadastrante ou a coordenação (204). O prêmio some para todos, e os itens do Lattes de todos que entraram nele pela importação ficam descartados e não voltam. Prêmio confirmado não é descartado (422; use a exclusão). Os demais premiados usam "Sair do prêmio".
+- **"É este prêmio?"**: os candidatos são os prêmios do mesmo ano (exceto o próprio) em que o orientador, o coorientador ou os orientandos da pessoa são premiados vinculados, mais os de mesmo nome. Ao escolher um, a pessoa passa a ser premiada dele (vincula o premiado de mesmo nome ou é acrescentada) e sai do prêmio a revisar, que é removido se ficar sem premiado vinculado. Recusado (422) se ela já é premiada no candidato ou se o prêmio não está entre os candidatos. A coordenação faz isso em nome de um premiado vinculado (`user_id`).
+- Confirmar, descartar e "É este" simultâneos não se desfazem: quem chega depois de o prêmio ter sido confirmado ou removido recebe 422 ao descartar ou incluir.
+
+### 10.10 Aviso de inclusão e contador
+
+- Quando a importação vincula ou acrescenta alguém num prêmio **confirmado**, a pessoa vê o aviso "Você foi incluído a partir do seu Lattes" até dar **"Entendi"**.
+- O **contador** de "Meus prêmios" e da barra lateral soma os prêmios a revisar em que a pessoa é envolvida e as inclusões sem ciência. Sem pendências, não aparece.
 
 ## 11. Ações de internacionalização
 

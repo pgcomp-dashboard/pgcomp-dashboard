@@ -112,6 +112,8 @@ Armazenados no disco padrão (`FILESYSTEM_DISK`), servidos sempre via rota auten
 
 - **E-mails** (`app/Mail`): cadastro/aprovação (`RegistrationMail`, `AdminMail`, `UserMail`), verificação de discente, avisos de banca (`DefenseRequestMail`), e-mail à lista de bancas (`DefenseRequestListMail`), alerta de credenciamento e lembrete de Lattes. Destinos institucionais vêm de `PGCOMP_COORDINATION_EMAIL` e `PGCOMP_DEFENSE_LIST_EMAIL` (`config/services.php`); alguns endereços estão fixos no código (`CreateNewUser`, `AdminRequestController`).
 - **Fila**: só o job `RunScraping` (disparado pela coordenação).
+- **Comando manual** `awards:import-lattes`: carga inicial dos prêmios a partir dos XMLs do Lattes guardados; não é agendado e é seguro repetir.
+- **Trava** `lattes-award-import` (`Cache::lock`): enfileira as importações de prêmios. O `CACHE_DRIVER` precisa ser compartilhado entre os processos (`redis`, `file` ou `database`; nunca `array`).
 - **Agendador** (`app/Console/Kernel.php`):
   - `mail:send-accreditation-warning` — 1º de julho, 08:00;
   - `mail:send-lattes-reminder` — 1º de abril e 1º de outubro, 08:00.
@@ -148,6 +150,8 @@ users ──< project_user(role) >── projects
 users ──< user_emails (e-mail secundário do discente)
 users ──< defenses (cópia de users.defended_at)
 award_categories ──< awards ──< award_winners ──> users (nullable)
+users ──< lattes_award_items >── awards (nullable)   (itens de prêmio do Lattes por pessoa)
+users ──< award_inclusion_notices >── awards         (inclusões pelo Lattes sem ciência)
 internationalization_categories ──< internationalization_actions ──< internationalization_files
 users ──< defense_requests (user_id = quem abriu, student_user_id, advisor_user_id; soft delete)
 external_members (membros externos de banca reutilizáveis)
@@ -155,6 +159,12 @@ configurations, scraping_executions, personal_access_tokens, jobs
 Tabelas/views da carga histórica de bancas (fora das migrations): classified_historical_requests,
   historical_board_placement, board_source_answers, board_answer_reviews, board_portal_sources, board_review_edits
 ```
+
+Prêmios (regras em [regras-de-negocio.md](regras-de-negocio.md), §10):
+
+- `awards.status`: `confirmed` ou `to_review`; `award_category_id` e `scope` só ficam vazios em `to_review`. Página pública e indicadores usam `Award::confirmed()`.
+- `lattes_award_items`: um registro por pessoa, currículo (`lattes_id`), ano e nome normalizado (`title_key`, hash), com o prêmio e a situação (`in_award`, `discarded`, `declined`). É o que torna o reenvio e a carga inicial idempotentes. `lattes_id` vazio marca a recusa de quem saiu de um prêmio.
+- `award_inclusion_notices`: pessoa e prêmio, até o "Entendi".
 
 Campos de `users` que carregam regra de negócio: `type` (student/professor/manager), `is_admin`, `is_approved`, `admin_status` (pending/approved/rejected), `category` (permanente/colaborador/visitante), `pq`, `is_senior`, `is_external`, `registration` (matrícula), `siape`, `enrollment_year`, `defended_at`, `is_protected`, `lattes_xml_path`, `lattes_xml_uploaded_at`, `orcid`.
 
