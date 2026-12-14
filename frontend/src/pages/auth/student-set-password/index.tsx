@@ -14,6 +14,7 @@ import useAuth from "@/hooks/auth";
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { authService } from "@/services/modules/auth.service";
 import { ApiError } from "@/types/common";
+import { internalPath } from "@/utils/redirect";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -71,6 +72,7 @@ export default function StudentSetPasswordPage() {
   const registration = urlParams.get("registration");
   const isExternal = urlParams.get("is_external");
   const orcid = urlParams.get("orcid");
+  const redirect = internalPath(urlParams.get("redirect"));
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!token || !email || !secondaryEmail || !registration) {
@@ -96,7 +98,7 @@ export default function StudentSetPasswordPage() {
         duration: 6000,
       });
 
-      navigate("/admin");
+      navigate(redirect ?? "/admin");
     } catch (e: unknown) {
       const error = e as ApiError;
       console.error("Erro ao confirmar cadastro do estudante", error);
