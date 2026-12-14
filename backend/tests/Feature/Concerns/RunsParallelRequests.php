@@ -5,6 +5,7 @@ namespace Tests\Feature\Concerns;
 use Closure;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,8 +22,15 @@ trait RunsParallelRequests
         }
 
         $this->artisan('migrate:fresh');
-        // Trava compartilhada entre os processos (o "array" dos testes é de um processo só).
-        config(['cache.default' => 'file']);
+        // Trava compartilhada entre os processos (o "array" dos testes é de um processo só). Fica no
+        // /tmp: numa pasta montada do Windows (WSL), a trava em arquivo falha sob disputa.
+        $locks = sys_get_temp_dir() . '/parallel-requests-cache';
+        config([
+            'cache.default' => 'file',
+            'cache.stores.file.path' => $locks,
+            'cache.stores.file.lock_path' => $locks,
+        ]);
+        Cache::forgetDriver('file');
         $this->beforeApplicationDestroyed(fn () => RefreshDatabaseState::$migrated = false);
     }
 
