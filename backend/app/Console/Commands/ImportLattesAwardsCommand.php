@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\LattesAwardOutcome;
 use App\Enums\UserType;
 use App\Models\User;
 use App\Services\LattesAwardImporter;
@@ -70,11 +71,11 @@ class ImportLattesAwardsCommand extends Command
         $this->info(sprintf(
             'Total: %d criados a revisar, %d vinculados, %d acrescentados, %d já existentes, %d ignorados. '
                 . '%d usuário(s) processado(s), %d com arquivo ausente ou inválido.',
-            $total[LattesAwardImporter::CREATED_TO_REVIEW],
-            $total[LattesAwardImporter::LINKED],
-            $total[LattesAwardImporter::ADDED],
-            $total[LattesAwardImporter::ALREADY_EXISTING],
-            $total[LattesAwardImporter::IGNORED],
+            $total[LattesAwardOutcome::CREATED_TO_REVIEW->value],
+            $total[LattesAwardOutcome::LINKED->value],
+            $total[LattesAwardOutcome::ADDED->value],
+            $total[LattesAwardOutcome::ALREADY_EXISTING->value],
+            $total[LattesAwardOutcome::IGNORED->value],
             count($rows) - $failures,
             $failures,
         ));

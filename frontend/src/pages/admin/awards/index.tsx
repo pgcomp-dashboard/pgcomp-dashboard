@@ -1,13 +1,3 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +11,7 @@ import { AwardCandidatesPanel } from '@/features/awards/components/AwardCandidat
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DiscardAwardDialog } from '@/features/awards/components/DiscardAwardDialog';
 import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
 import { AwardsDashboard } from "@/features/awards/components/AwardsDashboard";
 import { AwardsAnnualAnalysis } from "@/features/awards/components/AwardsAnnualAnalysis";
@@ -268,30 +259,12 @@ export default function AwardsPage() {
           setAwardToDelete(null);
         }}
       />
-      <AlertDialog open={!!awardToDiscard} onOpenChange={(open) => !open && setAwardToDiscard(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Descartar prêmio?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {awardToDiscard ? `“${awardLabel(awardToDiscard)}” ` : ''}some para todas as pessoas envolvidas e não volta
-              nos próximos envios do Lattes.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={awardActions.discard.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={awardActions.discard.isPending}
-              onClick={async (event) => {
-                event.preventDefault();
-                if (awardToDiscard) await awardActions.discard.mutateAsync(awardToDiscard.id).catch(() => undefined);
-                setAwardToDiscard(null);
-              }}
-            >
-              {awardActions.discard.isPending ? 'Descartando…' : 'Descartar'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DiscardAwardDialog
+        award={awardToDiscard}
+        isDiscarding={awardActions.discard.isPending}
+        onDiscard={awardActions.discard.mutateAsync}
+        onClose={() => setAwardToDiscard(null)}
+      />
       <DeleteConfirmDialog
         open={!!categoryToDelete}
         onOpenChange={(open) => !open && setCategoryToDelete(null)}

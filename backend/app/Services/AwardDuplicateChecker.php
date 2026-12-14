@@ -107,6 +107,27 @@ class AwardDuplicateChecker
             ->value('id');
     }
 
+    /**
+     * Prêmios (confirmados ou a revisar) do ano com o mesmo nome já normalizado, do mais antigo
+     * ao mais novo. É o casamento do Lattes (CA-57 a CA-60); nome vazio não casa com nada.
+     *
+     * @return Collection<int, Award> com os premiados
+     */
+    public function awardsNamed(int $year, string $normalizedTitle): Collection
+    {
+        if ($normalizedTitle === '') {
+            return collect();
+        }
+
+        return Award::with('winners')
+            ->where('year', $year)
+            ->whereNotNull('title')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Award $award) => self::normalize($award->title) === $normalizedTitle)
+            ->values();
+    }
+
     /** @return Collection<int, Award> mesma categoria e ano, com pelo menos um premiado em comum */
     public function similarTo(int $categoryId, int $year, array $identities, ?int $exceptAwardId = null): Collection
     {

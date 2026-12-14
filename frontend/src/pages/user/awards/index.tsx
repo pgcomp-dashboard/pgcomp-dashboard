@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from '@/components/ui/skeleton';
 import { AwardCandidatesPanel } from '@/features/awards/components/AwardCandidatesPanel';
+import { DiscardAwardDialog } from '@/features/awards/components/DiscardAwardDialog';
 import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
 import { AwardImportDialog } from "@/features/awards/components/AwardImportDialog";
 import { AwardsTable, ToReviewBadge } from '@/features/awards/components/AwardsTable';
@@ -206,30 +207,12 @@ export default function MyAwardsPage() {
           setAwardToDelete(null);
         }}
       />
-      <AlertDialog open={!!awardToDiscard} onOpenChange={(open) => !open && setAwardToDiscard(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Descartar prêmio?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {awardToDiscard ? `“${awardLabel(awardToDiscard)}” ` : ''}some para todas as pessoas envolvidas e não volta
-              nos próximos envios do Lattes.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={actions.discard.isPending}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={actions.discard.isPending}
-              onClick={async (event) => {
-                event.preventDefault();
-                if (awardToDiscard) await actions.discard.mutateAsync(awardToDiscard.id).catch(() => undefined);
-                setAwardToDiscard(null);
-              }}
-            >
-              {actions.discard.isPending ? 'Descartando…' : 'Descartar'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DiscardAwardDialog
+        award={awardToDiscard}
+        isDiscarding={actions.discard.isPending}
+        onDiscard={actions.discard.mutateAsync}
+        onClose={() => setAwardToDiscard(null)}
+      />
       <AlertDialog open={!!awardToLeave} onOpenChange={(open) => !open && setAwardToLeave(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
