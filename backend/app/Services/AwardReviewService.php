@@ -26,13 +26,12 @@ class AwardReviewService
      */
     public function discard(Award $award): void
     {
-        if (! $award->isToReview()) {
-            throw ValidationException::withMessages([
-                'award' => 'Só prêmios a revisar podem ser descartados. Para um prêmio confirmado, use a exclusão.',
-            ]);
-        }
-
         DB::transaction(function () use ($award) {
+            $award = $this->lockToReview(
+                $award,
+                'Só prêmios a revisar podem ser descartados. Para um prêmio confirmado, use a exclusão.',
+            );
+
             LattesAwardItem::query()
                 ->where('award_id', $award->id)
                 ->where('status', LattesAwardItemStatus::IN_AWARD)
@@ -97,6 +96,8 @@ class AwardReviewService
         }
 
         DB::transaction(function () use ($toReview, $candidate, $user) {
+            $toReview = $this->lockToReview($toReview, 'Este prêmio não está mais a revisar.');
+
             $this->awards->joinAsWinner($candidate, $user);
 
             $toReview->winners()->where('user_id', $user->id)->delete();
@@ -111,5 +112,19 @@ class AwardReviewService
         });
 
         return $candidate->fresh()->load('category', 'user', 'winners');
+    }
+
+    /**
+     * Trava o prêmio até o fim da transação e devolve o estado atual dele, para uma confirmação
+     * simultânea não ser desfeita (CA-78). Deve ser a primeira leitura da transação.
+     */
+    private function lockToReview(Award $award, string $message): Award
+    {
+        $current = Award::query()->lockForUpdate()->find($award->id);
+        if (! $current?->isToReview()) {
+            throw ValidationException::withMessages(['award' => $message]);
+        }
+
+        return $current;
     }
 }
