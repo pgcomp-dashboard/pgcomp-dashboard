@@ -37,6 +37,19 @@ const importSchema = z
       award_category_name: z.string({ required_error: 'informe o nome da categoria' }).min(1, 'informe o nome da categoria'),
       description: z.string({ required_error: 'informe a descrição' }).min(10, 'a descrição deve ter pelo menos 10 caracteres').max(5000, 'a descrição deve ter no máximo 5.000 caracteres'),
       url: z.string({ required_error: 'informe uma URL válida ou null' }).url('informe uma URL válida ou null').max(2048, 'a URL deve ter no máximo 2.048 caracteres').nullable(),
+      source: z
+        .enum([ 'spreadsheet', 'social_media' ], {
+          errorMap: () => ({ message: 'use "spreadsheet" (planilha) ou "social_media" (redes sociais)' }),
+        })
+        .nullable()
+        .optional(),
+      post_url: z
+        .string({ invalid_type_error: 'informe uma URL válida ou null' })
+        .url('informe uma URL válida ou null')
+        .regex(/^https?:\/\//i, 'o link deve começar com http:// ou https://')
+        .max(2048, 'o link do post deve ter no máximo 2.048 caracteres')
+        .nullable()
+        .optional(),
       winners: z
         .array(
           z.object({
@@ -64,6 +77,8 @@ const exampleJson = `[
     "award_category_name": "Best paper",
     "description": "Melhor artigo no ECRTS 2014",
     "url": null,
+    "source": "spreadsheet",
+    "post_url": null,
     "winners": [
       {
         "name": "George Marconi de Araújo Lima",
@@ -80,6 +95,8 @@ const fieldLabels: Record<string, string> = {
   award_category_name: 'categoria',
   description: 'descrição',
   url: 'link',
+  source: 'origem',
+  post_url: 'link do post',
   winners: 'vencedores',
   name: 'nome do vencedor',
   recipient_type: 'tipo de vencedor',
@@ -146,6 +163,7 @@ Regras:
 - Não invente nem deduza dados ausentes. Se faltar uma informação obrigatória ou houver dúvida sobre vencedor, categoria, ano ou abrangência, pergunte antes de montar o JSON.
 - Use somente categorias da lista e copie o nome exatamente como está escrito.
 - Cada objeto pode ter title (nome do prêmio; com ele, prêmios já registrados são pulados) e deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
+- Cada objeto também pode ter source (origem: "spreadsheet" para planilha, o padrão, ou "social_media" para redes sociais) e post_url (link do post, começando com http:// ou https://, ou null). Use "social_media" quando os dados vierem de um post e não invente o link.
 - Cada vencedor deve conter name (nome completo) e recipient_type (${recipientTypesText}).
 - Retorne somente o array JSON, sem markdown nem explicações.
 
@@ -341,6 +359,14 @@ Dados de origem:
                 <li>
                   A descrição deve ter de 10 a 5.000 caracteres; o link deve ser
                   uma URL válida ou <code>null</code>.
+                </li>
+                <li>
+                  <code>source</code> é opcional e aceita <code>spreadsheet</code>{' '}
+                  (planilha, o padrão) ou <code>social_media</code> (redes sociais).
+                </li>
+                <li>
+                  <code>post_url</code> é opcional: o link do post, começando com{' '}
+                  <code>http://</code> ou <code>https://</code>. Só a coordenação o vê.
                 </li>
                 <li>
                   Cada prêmio precisa ter de 1 a 20 vencedores. O nome da pessoa

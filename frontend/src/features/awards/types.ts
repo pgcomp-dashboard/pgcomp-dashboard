@@ -29,6 +29,10 @@ export interface ImportAwardInput {
   award_category_name: string;
   description: string;
   url: string | null;
+  /** Sem origem, a linha entra como planilha. */
+  source?: 'spreadsheet' | 'social_media' | null;
+  /** Link do post de onde o prêmio veio; só a coordenação o vê. */
+  post_url?: string | null;
   winners: AwardWinner[];
 }
 

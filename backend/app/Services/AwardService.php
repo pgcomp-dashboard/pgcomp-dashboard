@@ -290,7 +290,7 @@ class AwardService
     }
 
     /**
-     * Importação em lote (origem "planilha"). Linhas com nome do prêmio que forem
+     * Importação em lote (origem "planilha", ou "redes sociais" quando a linha informar). Linhas com nome do prêmio que forem
      * duplicata de um prêmio existente, ou de uma linha anterior do lote, são puladas
      * e listadas em skipped_duplicates. Linhas sem nome entram como antes.
      */
@@ -353,7 +353,8 @@ class AwardService
                     'award_category_id' => $categoryId,
                     'description' => $record['description'],
                     'url' => $record['url'] ?? null,
-                    'source' => AwardSource::SPREADSHEET,
+                    'source' => $record['source'] ?? AwardSource::SPREADSHEET,
+                    'source_reference' => $record['post_url'] ?? null,
                 ]);
                 $award->duplicate_key = $key;
                 $award->save();
