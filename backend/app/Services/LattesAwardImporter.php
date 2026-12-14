@@ -6,6 +6,7 @@ use App\Domain\Lattes\LattesZipXml;
 use App\Enums\AwardSource;
 use App\Enums\AwardStatus;
 use App\Enums\LattesAwardItemStatus;
+use App\Enums\LattesAwardOutcome;
 use App\Models\Award;
 use App\Models\AwardInclusionNotice;
 use App\Models\LattesAwardItem;
@@ -30,12 +31,6 @@ use Illuminate\Support\Facades\DB;
  */
 class LattesAwardImporter
 {
-    public const CREATED_TO_REVIEW = 'created_to_review';
-    public const LINKED = 'linked';
-    public const ADDED = 'added';
-    public const ALREADY_EXISTING = 'already_existing';
-    public const IGNORED = 'ignored';
-
     public const DESCRIPTION_WITHOUT_PROMOTER = 'Prêmio registrado no Currículo Lattes.';
 
     private const MIN_YEAR = 1900;
@@ -45,20 +40,14 @@ class LattesAwardImporter
 
     private const LOCK_WAIT = 60;
 
-    public function __construct(private AwardService $awards)
+    public function __construct(private AwardService $awards, private AwardDuplicateChecker $checker)
     {
     }
 
     /** Resumo vazio, nas categorias do CA-56. */
     public static function emptySummary(): array
     {
-        return [
-            self::CREATED_TO_REVIEW => 0,
-            self::LINKED => 0,
-            self::ADDED => 0,
-            self::ALREADY_EXISTING => 0,
-            self::IGNORED => 0,
-        ];
+        return array_fill_keys(LattesAwardOutcome::values(), 0);
     }
 
     /**
@@ -87,7 +76,7 @@ class LattesAwardImporter
             function () use ($owner, $lattesId, $items) {
                 $summary = self::emptySummary();
                 foreach ($items as $item) {
-                    $summary[$this->importItem($owner, $lattesId, $item)]++;
+                    $summary[$this->importItem($owner, $lattesId, $item)->value]++;
                 }
 
                 return $summary;
@@ -95,7 +84,7 @@ class LattesAwardImporter
         ));
     }
 
-    private function importItem(User $owner, string $lattesId, array $item): string
+    private function importItem(User $owner, string $lattesId, array $item): LattesAwardOutcome
     {
         $title = trim((string) ($item['title'] ?? '')) !== '' ? $item['title'] : (string) ($item['title_en'] ?? '');
         $title = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $title)), 0, 255);
@@ -103,7 +92,7 @@ class LattesAwardImporter
         $year = trim((string) ($item['year'] ?? ''));
 
         if ($normalized === '' || ! ctype_digit($year) || (int) $year < self::MIN_YEAR || (int) $year > (int) date('Y')) {
-            return self::IGNORED;
+            return LattesAwardOutcome::IGNORED;
         }
         $year = (int) $year;
 
@@ -116,17 +105,17 @@ class LattesAwardImporter
 
         // Registrado antes (no prêmio, descartado ou recusado): não volta nem muda nada (CA-62, CA-63).
         if (LattesAwardItem::query()->where($identity)->exists()) {
-            return self::ALREADY_EXISTING;
+            return LattesAwardOutcome::ALREADY_EXISTING;
         }
 
-        $matches = $this->matching($year, $normalized);
+        $matches = $this->checker->awardsNamed($year, $normalized);
 
         // O dono saiu de um prêmio com este ano e nome, ou de um dos que casam (renomeado depois).
         if ($this->declinedBy($owner, $year, $identity['title_key'], $matches)) {
-            return self::ALREADY_EXISTING;
+            return LattesAwardOutcome::ALREADY_EXISTING;
         }
 
-        [$award, $outcome] = $this->place($owner, $matches, $title, $year, trim((string) ($item['promoter'] ?? '')), $lattesId);
+        [$award, $outcome] = $this->joinOrCreate($owner, $matches, $title, $year, trim((string) ($item['promoter'] ?? '')), $lattesId);
 
         LattesAwardItem::create([
             ...$identity,
@@ -152,13 +141,13 @@ class LattesAwardImporter
 
     /**
      * @param Collection<int, Award> $matches
-     * @return array{0: Award, 1: string} o prêmio a que o item levou e o resultado
+     * @return array{0: Award, 1: LattesAwardOutcome} o prêmio a que o item levou e o resultado
      */
-    private function place(User $owner, Collection $matches, string $title, int $year, string $promoter, string $lattesId): array
+    private function joinOrCreate(User $owner, Collection $matches, string $title, int $year, string $promoter, string $lattesId): array
     {
         $alreadyIn = $matches->first(fn (Award $award) => $award->winners->contains('user_id', $owner->id));
         if ($alreadyIn) {
-            return [$alreadyIn, self::ALREADY_EXISTING];
+            return [$alreadyIn, LattesAwardOutcome::ALREADY_EXISTING];
         }
 
         if ($matches->count() === 1) {
@@ -168,25 +157,15 @@ class LattesAwardImporter
         }
 
         // Sem casamento, ou casamento ambíguo (CA-60): nenhum prêmio existente é alterado.
-        return [$this->createToReview($owner, $title, $year, $promoter, $lattesId), self::CREATED_TO_REVIEW];
-    }
-
-    /** @return Collection<int, Award> prêmios (confirmados ou a revisar) do ano com o mesmo nome normalizado */
-    private function matching(int $year, string $normalized): Collection
-    {
-        return Award::with('winners')
-            ->where('year', $year)
-            ->whereNotNull('title')
-            ->orderBy('id')
-            ->get()
-            ->filter(fn (Award $award) => AwardDuplicateChecker::normalize($award->title) === $normalized)
-            ->values();
+        return [$this->createToReview($owner, $title, $year, $promoter, $lattesId), LattesAwardOutcome::CREATED_TO_REVIEW];
     }
 
     /** CA-57 (vincular o premiado com o nome do dono) ou CA-58 (acrescentar o dono). */
-    private function joinOwner(Award $award, User $owner): string
+    private function joinOwner(Award $award, User $owner): LattesAwardOutcome
     {
-        $outcome = $this->awards->joinAsWinner($award, $owner) ? self::LINKED : self::ADDED;
+        $outcome = $this->awards->joinAsWinner($award, $owner)
+            ? LattesAwardOutcome::LINKED
+            : LattesAwardOutcome::ADDED;
 
         if ($award->status === AwardStatus::CONFIRMED) {
             AwardInclusionNotice::firstOrCreate(['user_id' => $owner->id, 'award_id' => $award->id]);

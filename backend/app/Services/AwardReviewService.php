@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AwardReviewService
 {
-    public function __construct(private AwardService $awards)
+    public function __construct(private AwardService $awards, private AwardDuplicateChecker $checker)
     {
     }
 
@@ -67,9 +67,8 @@ class AwardReviewService
             ->whereHas('winners', fn ($q) => $q->whereIn('user_id', $relatedIds))
             ->pluck('id');
 
-        $title = AwardDuplicateChecker::normalize($award->title);
-        $byTitle = $title === '' ? collect() : (clone $sameYear)->whereNotNull('title')->get(['id', 'title'])
-            ->filter(fn (Award $other) => AwardDuplicateChecker::normalize($other->title) === $title)
+        $byTitle = $this->checker->awardsNamed($award->year, AwardDuplicateChecker::normalize($award->title))
+            ->reject(fn (Award $other) => $other->id === $award->id)
             ->pluck('id');
 
         return Award::with('category', 'winners')
