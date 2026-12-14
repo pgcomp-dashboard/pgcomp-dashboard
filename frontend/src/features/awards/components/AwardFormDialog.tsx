@@ -45,6 +45,9 @@ import {
   AwardCategory,
   AwardInput,
   AwardRecipientType,
+  AwardScope,
+  isToReview,
+  missingFieldsText,
   RECIPIENT_TYPE_ENABLED,
   RECIPIENT_TYPE_LABEL,
   SCOPE_LABEL,
@@ -54,7 +57,7 @@ import useAuth from "@/hooks/auth";
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { FieldPath, useFieldArray, useForm } from "react-hook-form";
 import { ApiError } from "@/types/common";
 import { Link } from "react-router";
@@ -88,7 +91,12 @@ function buildSchema(titleRequired: boolean) {
       .refine((v) => Number(v) >= 1900 && Number(v) <= currentYear, {
         message: `O ano deve estar entre 1900 e ${currentYear}`,
       }),
-    scope: z.enum(["national", "international"]),
+    // Prêmio a revisar chega sem abrangência: o campo começa vazio e precisa ser escolhido.
+    scope: z
+      .string()
+      .refine((v) => Object.keys(SCOPE_LABEL).includes(v), {
+        message: 'Selecione a abrangência',
+      }),
     category_id: z.string().min(1, "Selecione uma categoria"),
     description: z.string().min(10, "Descreva o prêmio em detalhes"),
     url: z
@@ -140,6 +148,8 @@ interface AwardFormDialogProps {
   /** Estado da lista de categorias, para o seletor mostrar carregando e erro. */
   categoriesStatus?: { isLoading: boolean; isError: boolean; refetch: () => unknown };
   onSave: (input: AwardInput) => Promise<void>;
+  /** Modo revisão (prêmio a revisar): painel "É este prêmio?" mostrado acima do formulário. */
+  reviewPanel?: ReactNode;
 }
 
 export function AwardFormDialog({
@@ -149,10 +159,13 @@ export function AwardFormDialog({
   categories,
   categoriesStatus,
   onSave,
+  reviewPanel,
 }: AwardFormDialogProps) {
   const auth = useAuth();
   const isAdmin = !!auth?.isAdmin;
   const people = useAwardPeople(open);
+  const reviewing = !!editing && isToReview(editing);
+  const missing = editing ? missingFieldsText(editing) : null;
   const peopleList = useMemo(() => people.data ?? [], [people.data]);
 
   const schema = useMemo(() => buildSchema(!isAdmin), [isAdmin]);
@@ -180,8 +193,8 @@ export function AwardFormDialog({
           recipient_type: winner.recipient_type,
         })),
         year: String(editing.year),
-        scope: editing.scope,
-        category_id: String(editing.category_id),
+        scope: editing.scope ?? '',
+        category_id: editing.category_id ? String(editing.category_id) : '',
         description: editing.description,
         url: editing.url ?? "",
         remove_attachment: false,
@@ -254,13 +267,15 @@ export function AwardFormDialog({
         return { user_id: null, name: winner.name.trim(), recipient_type: winner.recipient_type };
       }),
       year: Number(values.year),
-      scope: values.scope,
+      scope: values.scope as AwardScope,
       category_id: Number(values.category_id),
       description: values.description,
       url: values.url || null,
       attachment: values.attachment,
       remove_attachment: values.remove_attachment,
     });
+
+  const locked = reviewing && (!!categoriesStatus?.isLoading || people.isLoading);
 
   const winnersError = form.formState.errors.winners?.message ?? form.formState.errors.winners?.root?.message;
 
@@ -273,180 +288,241 @@ export function AwardFormDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? "Editar Prêmio" : "Cadastrar Prêmio"}</DialogTitle>
+            <DialogTitle>{reviewing ? 'Revisar Prêmio' : editing ? 'Editar Prêmio' : 'Cadastrar Prêmio'}</DialogTitle>
             <DialogDescription>
-              Um prêmio é registrado uma vez só e aparece para todas as pessoas premiadas.
+              {reviewing
+                ? `Este prêmio veio do Currículo Lattes. ${missing ? `${missing}. ` : ''}Complete os dados e confirme para ele aparecer na página pública.`
+                : 'Um prêmio é registrado uma vez só e aparece para todas as pessoas premiadas.'}
             </DialogDescription>
           </DialogHeader>
+          {reviewing && reviewPanel}
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4 pt-2">
-              {duplicateOf !== null && (
-                <div role="alert" className="flex gap-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-destructive mt-0.5" />
-                  <p>
-                    Este prêmio já está registrado.{" "}
-                    <Link to={`/premios?premio=${duplicateOf}`} target="_blank" className="font-medium text-primary underline-offset-4 hover:underline">
-                      Ver o prêmio registrado
-                    </Link>
-                    . Se você participa dele, ele já aparece em "Meus prêmios" ou em "Prêmios que podem ser seus".
-                  </p>
-                </div>
-              )}
-
-              <FormField
-                control={form.control}
-                name="title"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nome do prêmio e do evento{isAdmin ? " (opcional para a coordenação)" : ""}</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Ex.: Best Paper – SBES 2024" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+              {/* Na revisão, o formulário fica bloqueado até categorias e pessoas carregarem. */}
+              <fieldset disabled={locked} aria-busy={locked} className="space-y-4 disabled:opacity-60">
+                {duplicateOf !== null && (
+                  <div role="alert" className="flex gap-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-destructive mt-0.5" />
+                    <p>
+                      Este prêmio já está registrado.{' '}
+                      <Link to={`/premios?premio=${duplicateOf}`} target="_blank" className="font-medium text-primary underline-offset-4 hover:underline">
+                        Ver o prêmio registrado
+                      </Link>
+                      . Se você participa dele, ele já aparece em "Meus prêmios" ou em "Prêmios que podem ser seus".
+                    </p>
+                  </div>
                 )}
-              />
 
-              <div className="space-y-2">
-                <FormLabel>Pessoas premiadas</FormLabel>
-                {winnersError && <p role="alert" className="text-sm text-destructive">{winnersError}</p>}
-                {winners.fields.map((field, index) => {
-                  const linked = form.watch(`winners.${index}.linked`);
-                  return (
-                    <div key={field.id} className="space-y-2 rounded-md border p-3">
-                      {linked ? (
-                        <FormField
-                          control={form.control}
-                          name={`winners.${index}.user_id`}
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Docente ou discente</FormLabel>
-                              <PersonPicker
-                                people={peopleList}
-                                value={field.value}
-                                isLoading={people.isLoading}
-                                isError={people.isError}
-                                onRetry={() => people.refetch()}
-                                excludeIds={chosenIds}
-                                onChange={(person) => {
-                                  field.onChange(person.id);
-                                  form.setValue(`winners.${index}.name`, person.name);
-                                  form.setValue(`winners.${index}.recipient_type`, person.type);
-                                }}
-                                onUseNameOnly={(typedName) => {
-                                  form.setValue(`winners.${index}.linked`, false);
-                                  form.setValue(`winners.${index}.user_id`, null);
-                                  form.setValue(`winners.${index}.name`, typedName);
-                                }}
-                              />
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      ) : (
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="title"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nome do prêmio e do evento{isAdmin ? ' (opcional para a coordenação)' : ''}</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ex.: Best Paper – SBES 2024" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="space-y-2">
+                  <FormLabel>Pessoas premiadas</FormLabel>
+                  {winnersError && <p role="alert" className="text-sm text-destructive">{winnersError}</p>}
+                  {winners.fields.map((field, index) => {
+                    const linked = form.watch(`winners.${index}.linked`);
+                    return (
+                      <div key={field.id} className="space-y-2 rounded-md border p-3">
+                        {linked ? (
                           <FormField
                             control={form.control}
-                            name={`winners.${index}.name`}
+                            name={`winners.${index}.user_id`}
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Nome completo</FormLabel>
-                                <FormControl>
-                                  <Input placeholder="Informe o nome" {...field} />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                          <FormField
-                            control={form.control}
-                            name={`winners.${index}.recipient_type`}
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel>Vínculo</FormLabel>
-                                <Select value={field.value} onValueChange={(v: AwardRecipientType) => field.onChange(v)}>
-                                  <FormControl>
-                                    <SelectTrigger className="w-full">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                  </FormControl>
-                                  <SelectContent>
-                                    {(Object.entries(RECIPIENT_TYPE_LABEL) as [ AwardRecipientType, string ][]).map(([value, label]) => (
-                                      // Tipo desabilitado continua visível (e mantido em prêmios antigos), mas não pode ser escolhido.
-                                      <SelectItem key={value} value={value} disabled={!RECIPIENT_TYPE_ENABLED[value]}>
-                                        {label}
-                                        {!RECIPIENT_TYPE_ENABLED[value] && ' (indisponível)'}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <FormField
-                          control={form.control}
-                          name={`winners.${index}.linked`}
-                          render={({ field }) => (
-                            <FormItem className="flex items-center gap-2">
-                              <FormControl>
-                                <Checkbox
-                                  checked={!field.value}
-                                  onCheckedChange={(checked) => {
-                                    field.onChange(checked !== true);
-                                    if (checked === true) form.setValue(`winners.${index}.user_id`, null);
+                                <FormLabel>Docente ou discente</FormLabel>
+                                <PersonPicker
+                                  people={peopleList}
+                                  value={field.value}
+                                  isLoading={people.isLoading}
+                                  isError={people.isError}
+                                  onRetry={() => people.refetch()}
+                                  excludeIds={chosenIds}
+                                  onChange={(person) => {
+                                    field.onChange(person.id);
+                                    form.setValue(`winners.${index}.name`, person.name);
+                                    form.setValue(`winners.${index}.recipient_type`, person.type);
+                                  }}
+                                  onUseNameOnly={(typedName) => {
+                                    form.setValue(`winners.${index}.linked`, false);
+                                    form.setValue(`winners.${index}.user_id`, null);
+                                    form.setValue(`winners.${index}.name`, typedName);
                                   }}
                                 />
-                              </FormControl>
-                              <FormLabel className="cursor-pointer font-normal">
-                                Não tem conta no sistema (externo, técnico)
-                              </FormLabel>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        {winners.fields.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => winners.remove(index)}
-                          >
-                            <Trash2 className="mr-1 h-4 w-4" />
-                            Remover
-                          </Button>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        ) : (
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <FormField
+                              control={form.control}
+                              name={`winners.${index}.name`}
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Nome completo</FormLabel>
+                                  <FormControl>
+                                    <Input placeholder="Informe o nome" {...field} />
+                                  </FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                            <FormField
+                              control={form.control}
+                              name={`winners.${index}.recipient_type`}
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Vínculo</FormLabel>
+                                  <Select value={field.value} onValueChange={(v: AwardRecipientType) => field.onChange(v)}>
+                                    <FormControl>
+                                      <SelectTrigger className="w-full">
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {(Object.entries(RECIPIENT_TYPE_LABEL) as [ AwardRecipientType, string ][]).map(([ value, label ]) => (
+                                        // Tipo desabilitado continua visível (e mantido em prêmios antigos), mas não pode ser escolhido.
+                                        <SelectItem key={value} value={value} disabled={!RECIPIENT_TYPE_ENABLED[value]}>
+                                          {label}
+                                          {!RECIPIENT_TYPE_ENABLED[value] && ' (indisponível)'}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                          </div>
                         )}
-                      </div>
-                    </div>
-                  );
-                })}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-2"
-                  disabled={winners.fields.length >= 20}
-                  onClick={() => winners.append(emptyWinner)}
-                >
-                  <Plus className="h-4 w-4" />
-                  Adicionar pessoa premiada
-                </Button>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <FormField
+                            control={form.control}
+                            name={`winners.${index}.linked`}
+                            render={({ field }) => (
+                              <FormItem className="flex items-center gap-2">
+                                <FormControl>
+                                  <Checkbox
+                                    checked={!field.value}
+                                    onCheckedChange={(checked) => {
+                                      field.onChange(checked !== true);
+                                      if (checked === true) form.setValue(`winners.${index}.user_id`, null);
+                                    }}
+                                  />
+                                </FormControl>
+                                <FormLabel className="cursor-pointer font-normal">
+                                  Não tem conta no sistema (externo, técnico)
+                                </FormLabel>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          {winners.fields.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => winners.remove(index)}
+                            >
+                              <Trash2 className="mr-1 h-4 w-4" />
+                              Remover
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    disabled={winners.fields.length >= 20}
+                    onClick={() => winners.append(emptyWinner)}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Adicionar pessoa premiada
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="year"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Ano do prêmio</FormLabel>
+                        <FormControl>
+                          <Input inputMode="numeric" maxLength={4} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="scope"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Abrangência</FormLabel>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger className="w-full">
+                              <SelectValue placeholder="Selecione" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {Object.entries(SCOPE_LABEL).map(([ value, label ]) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
                 <FormField
                   control={form.control}
-                  name="year"
+                  name="category_id"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Ano do prêmio</FormLabel>
+                      <FormLabel>Categoria</FormLabel>
+                      <CategoryPicker
+                        categories={categories}
+                        value={field.value}
+                        onChange={field.onChange}
+                        isLoading={categoriesStatus?.isLoading}
+                        isError={categoriesStatus?.isError}
+                        onRetry={() => categoriesStatus?.refetch()}
+                      />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Descrição do prêmio</FormLabel>
                       <FormControl>
-                        <Input inputMode="numeric" maxLength={4} {...field} />
+                        <Textarea rows={4} {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -454,116 +530,61 @@ export function AwardFormDialog({
                 />
                 <FormField
                   control={form.control}
-                  name="scope"
+                  name="url"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Abrangência</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {Object.entries(SCOPE_LABEL).map(([value, label]) => (
-                            <SelectItem key={value} value={value}>
-                              {label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormLabel>Link para o prêmio (URL) — opcional</FormLabel>
+                      <FormControl>
+                        <Input placeholder="https://" {...field} />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              </div>
-              <FormField
-                control={form.control}
-                name="category_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Categoria</FormLabel>
-                    <CategoryPicker
-                      categories={categories}
-                      value={field.value}
-                      onChange={field.onChange}
-                      isLoading={categoriesStatus?.isLoading}
-                      isError={categoriesStatus?.isError}
-                      onRetry={() => categoriesStatus?.refetch()}
-                    />
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="description"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Descrição do prêmio</FormLabel>
-                    <FormControl>
-                      <Textarea rows={4} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="url"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Link para o prêmio (URL) — opcional</FormLabel>
-                    <FormControl>
-                      <Input placeholder="https://" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="attachment"
-                render={({ field: { onChange, ref, name, onBlur } }) => (
-                  <FormItem>
-                    <FormLabel>Comprovante — opcional (PDF ou imagem, até 10 MB)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="file"
-                        accept="application/pdf,image/*"
-                        ref={ref}
-                        name={name}
-                        onBlur={onBlur}
-                        onChange={(e) => onChange(e.target.files?.[0] ?? null)}
-                      />
-                    </FormControl>
-                    {editing?.attachment_name && (
-                      <p className="text-xs text-muted-foreground">
-                        Arquivo atual: {editing.attachment_name}. Enviar outro arquivo o substitui.
-                      </p>
-                    )}
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              {editing?.attachment_name && (
                 <FormField
                   control={form.control}
-                  name="remove_attachment"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center gap-2">
+                  name="attachment"
+                  render={({ field: { onChange, ref, name, onBlur } }) => (
+                    <FormItem>
+                      <FormLabel>Comprovante — opcional (PDF ou imagem, até 10 MB)</FormLabel>
                       <FormControl>
-                        <Checkbox
-                          checked={field.value}
-                          onCheckedChange={(checked) => field.onChange(checked === true)}
+                        <Input
+                          type="file"
+                          accept="application/pdf,image/*"
+                          ref={ref}
+                          name={name}
+                          onBlur={onBlur}
+                          onChange={(e) => onChange(e.target.files?.[0] ?? null)}
                         />
                       </FormControl>
-                      <FormLabel className="font-normal">Remover o arquivo atual</FormLabel>
+                      {editing?.attachment_name && (
+                        <p className="text-xs text-muted-foreground">
+                          Arquivo atual: {editing.attachment_name}. Enviar outro arquivo o substitui.
+                        </p>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              )}
+                {editing?.attachment_name && (
+                  <FormField
+                    control={form.control}
+                    name="remove_attachment"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center gap-2">
+                        <FormControl>
+                          <Checkbox
+                            checked={field.value}
+                            onCheckedChange={(checked) => field.onChange(checked === true)}
+                          />
+                        </FormControl>
+                        <FormLabel className="font-normal">Remover o arquivo atual</FormLabel>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </fieldset>
               <DialogFooter className="pt-4">
                 <Button
                   variant="outline"
@@ -573,8 +594,8 @@ export function AwardFormDialog({
                 >
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                  {form.formState.isSubmitting ? "Salvando…" : "Salvar"}
+                <Button type="submit" disabled={form.formState.isSubmitting || locked}>
+                  {form.formState.isSubmitting ? 'Salvando…' : reviewing ? 'Confirmar prêmio' : 'Salvar'}
                 </Button>
               </DialogFooter>
             </form>

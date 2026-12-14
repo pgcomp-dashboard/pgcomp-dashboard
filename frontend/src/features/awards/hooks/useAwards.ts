@@ -12,6 +12,8 @@ const MY_AWARDS_KEY = ["my-awards"];
 const MY_CATEGORIES_KEY = ["my-award-categories"];
 const CLAIMABLE_KEY = ["my-claimable-awards"];
 const PEOPLE_KEY = ["award-people"];
+const PENDING_KEY = [ 'my-awards-pending-count' ];
+const CANDIDATES_KEY = 'award-candidates';
 
 function invalidate(keys: string[][]) {
   keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
@@ -54,6 +56,57 @@ function useSaveAwardMutation<TVars>(
   });
 }
 
+/**
+ * "É este, me incluir": o erro (já incluído, fora da lista) aparece no painel,
+ * sem o aviso genérico.
+ */
+function useIncludeMutation<TVars>(
+  fn: (vars: TVars) => Promise<unknown>,
+  keys: string[][],
+  successMessage: string,
+) {
+  return useMutation({
+    mutationFn: fn,
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: () => {
+      invalidate(keys);
+      queryClient.invalidateQueries({ queryKey: [ CANDIDATES_KEY ] });
+      toast.success(successMessage);
+    },
+  });
+}
+
+/** Depois de um envio do Lattes: prêmios a revisar, inclusões e contador podem ter mudado. */
+export function refreshAwardsAfterLattes() {
+  invalidate([ MY_AWARDS_KEY, PENDING_KEY, CLAIMABLE_KEY, AWARDS_KEY ]);
+}
+
+/** Contador de "Meus prêmios" (a revisar + inclusões sem ciência). Falha fica silenciosa. */
+export function useAwardsPendingCount(enabled = true) {
+  return useQuery({
+    queryKey: PENDING_KEY,
+    queryFn: myAwardService.pendingCount,
+    enabled,
+    retry: false,
+    staleTime: 1000 * 60,
+  });
+}
+
+/** Candidatos de "É este prêmio?" de um prêmio a revisar. */
+export function useAwardCandidates(
+  area: 'portal' | 'admin',
+  awardId: number | null,
+  userId?: number,
+) {
+  const service = area === 'admin' ? awardService : myAwardService;
+  return useQuery({
+    queryKey: [ CANDIDATES_KEY, area, awardId, userId ?? 'all' ],
+    queryFn: () => service.listCandidates({ awardId: awardId as number, userId }),
+    enabled: awardId !== null,
+    retry: false,
+  });
+}
+
 export function useAwards() {
   const awardsQuery = useQuery({
     queryKey: AWARDS_KEY,
@@ -63,7 +116,7 @@ export function useAwards() {
     queryKey: CATEGORIES_KEY,
     queryFn: awardService.listCategories,
   });
-  const awardKeys = [AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY];
+  const awardKeys = [ AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY, PENDING_KEY ];
 
   // Categorias mostram a contagem de prêmios; o dashboard depende de ambos.
   return {
@@ -71,9 +124,13 @@ export function useAwards() {
     categories: categoriesQuery.data ?? [],
     categoriesStatus: categoriesQuery,
     isLoading: awardsQuery.isLoading || categoriesQuery.isLoading,
+    isError: awardsQuery.isError,
+    refetch: awardsQuery.refetch,
     awardActions: {
       update: useSaveAwardMutation(awardService.updateAward, awardKeys, "Prêmio atualizado com sucesso!"),
       remove: useAwardMutation(awardService.deleteAward, awardKeys, "Prêmio excluído com sucesso!"),
+      discard: useAwardMutation(awardService.discardAward, awardKeys, 'Prêmio descartado.'),
+      include: useIncludeMutation(awardService.includeInCandidate, awardKeys, 'Pessoa incluída no prêmio escolhido.'),
     },
     categoryActions: {
       add: useAwardMutation(awardService.createCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY], "Categoria cadastrada com sucesso!"),
@@ -125,7 +182,7 @@ export function useMyAwards() {
   });
 
   // Mudanças aqui também alteram o que a coordenação vê.
-  const keys = [MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY];
+  const keys = [ MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, PENDING_KEY ];
   const importMutation = useMutation({
     mutationFn: (records: ImportAwardInput[]) =>
       myAwardService.importAwards(records),
@@ -168,6 +225,9 @@ export function useMyAwards() {
       remove: useAwardMutation(myAwardService.deleteAward, keys, "Prêmio excluído com sucesso!"),
       leave: useAwardMutation(myAwardService.leave, keys, "Você saiu do prêmio."),
       claim: useAwardMutation(myAwardService.claim, keys, "Prêmio vinculado à sua conta!"),
+      discard: useAwardMutation(myAwardService.discardAward, keys, 'Prêmio descartado.'),
+      acknowledge: useAwardMutation(myAwardService.acknowledgeInclusion, [ MY_AWARDS_KEY, PENDING_KEY ], 'Aviso dispensado.'),
+      include: useIncludeMutation(myAwardService.includeInCandidate, keys, 'Você foi incluído no prêmio escolhido.'),
       import: importMutation,
     },
   };

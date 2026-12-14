@@ -6,14 +6,16 @@ import { Label } from "@/components/ui/label";
 import {
   Award,
   AwardCategory,
+  isToReview,
+  missingFieldsText,
   RECIPIENT_TYPE_LABEL,
   SCOPE_LABEL,
-  SOURCE_LABEL,
+  sourceLabel,
 } from "@/features/awards/types";
 import { ColumnDef, createColumnHelper, Row } from "@tanstack/react-table";
 import { Link } from "react-router";
 import { cn } from "@/lib/utils";
-import { LogOut, Paperclip, Pencil, Trash2 } from "lucide-react";
+import { ClipboardCheck, ExternalLink, LogOut, Paperclip, Pencil, Trash2, XCircle } from 'lucide-react';
 import { useMemo } from "react";
 import { toast } from "sonner";
 
@@ -32,6 +34,9 @@ interface AwardsTableProps {
   /** "Sair do prêmio": só aparece onde a função diz que pode. */
   canLeave?: (award: Award) => boolean;
   onLeave?: (award: Award) => void;
+  /** "Descartar" (só prêmio a revisar): aparece onde a função diz que pode. */
+  canDiscard?: (award: Award) => boolean;
+  onDiscard?: (award: Award) => void;
 }
 
 const columnHelper = createColumnHelper<Award>();
@@ -50,6 +55,36 @@ function PossibleDuplicateBadge({ award }: { award: Award }) {
   );
 }
 
+/** Selo "A revisar" com o que falta para confirmar (categoria, abrangência). */
+export function ToReviewBadge({ award }: { award: Award }) {
+  const missing = missingFieldsText(award);
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <Badge variant="secondary" className="w-fit">A revisar</Badge>
+      {missing && <span className="text-xs text-muted-foreground">{missing}</span>}
+    </span>
+  );
+}
+
+function SourceCell({ award }: { award: Award }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span>{sourceLabel(award) ?? '—'}</span>
+      {award.post_url && (
+        <a
+          href={award.post_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          <ExternalLink className="h-3 w-3" />
+          Ver post
+        </a>
+      )}
+    </div>
+  );
+}
+
 function TitleCell({ award, showDuplicate }: { award: Award; showDuplicate: boolean }) {
   return (
     <div className="flex max-w-xs flex-col gap-1 whitespace-normal">
@@ -57,6 +92,7 @@ function TitleCell({ award, showDuplicate }: { award: Award; showDuplicate: bool
         {award.title ?? <span className="text-muted-foreground italic">Sem nome</span>}
       </span>
       <span className="text-xs text-muted-foreground">#{award.id}</span>
+      {isToReview(award) && <ToReviewBadge award={award} />}
       {showDuplicate && <PossibleDuplicateBadge award={award} />}
     </div>
   );
@@ -87,9 +123,11 @@ export function AwardsTable({
   canDelete = () => true,
   canLeave = () => false,
   onLeave,
+  canDiscard = isToReview,
+  onDiscard,
 }: AwardsTableProps) {
-  const categoryName = (id: number) =>
-    categories.find((c) => c.id === id)?.name ?? "—";
+  const categoryName = (award: Award) =>
+    categories.find((c) => c.id === award.category_id)?.name ?? award.category_name ?? '—';
 
   const download = (award: Award) =>
     onDownload(award).catch(() => toast.error("Não foi possível baixar o anexo."));
@@ -107,11 +145,14 @@ export function AwardsTable({
       }),
       columnHelper.accessor("scope", {
         header: "Abrangência",
-        cell: (info) => SCOPE_LABEL[info.getValue() as Award["scope"]],
+        cell: (info) => {
+          const scope = info.getValue() as Award['scope'];
+          return scope ? SCOPE_LABEL[scope] : '—';
+        },
       }),
       columnHelper.accessor("category_id", {
         header: "Categoria",
-        cell: (info) => categoryName(info.getValue()),
+        cell: (info) => categoryName(info.row.original),
       }),
       columnHelper.accessor("year", {
         header: "Ano",
@@ -142,7 +183,7 @@ export function AwardsTable({
             }),
             columnHelper.accessor("source", {
               header: "Origem",
-              cell: (info) => (info.getValue() ? SOURCE_LABEL[info.getValue() as NonNullable<Award["source"]>] : "—"),
+            cell: (info) => <SourceCell award={info.row.original} />,
             }),
           ]
         : []),
@@ -155,12 +196,25 @@ export function AwardsTable({
               variant="ghost"
               size="icon"
               className="h-8 w-8"
-              aria-label="Editar prêmio"
+              aria-label={isToReview(info.row.original) ? 'Revisar e confirmar prêmio' : 'Editar prêmio'}
+              title={isToReview(info.row.original) ? 'Revisar e confirmar' : undefined}
               onClick={() => onEdit(info.row.original)}
             >
-              <Pencil className="h-4 w-4" />
+              {isToReview(info.row.original) ? <ClipboardCheck className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
             </Button>
-            {canDelete(info.row.original) && (
+            {onDiscard && isToReview(info.row.original) && canDiscard(info.row.original) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-destructive hover:text-destructive"
+                aria-label="Descartar prêmio"
+                title="Descartar"
+                onClick={() => onDiscard(info.row.original)}
+              >
+                <XCircle className="h-4 w-4" />
+              </Button>
+            )}
+            {!isToReview(info.row.original) && canDelete(info.row.original) && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -188,7 +242,7 @@ export function AwardsTable({
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [categories, onEdit, onDelete, onLeave, canDelete, canLeave, showSubmitter],
+    [ categories, onEdit, onDelete, onLeave, onDiscard, canDelete, canLeave, canDiscard, showSubmitter ],
   );
 
   const renderMobileCard = (row: Row<Award>) => {
@@ -203,9 +257,15 @@ export function AwardsTable({
         <div>
           <Label className="text-xs text-muted-foreground">Categoria</Label>
           <p>
-            {categoryName(award.category_id)} · {award.year}
+            {categoryName(award)} · {award.year}
           </p>
         </div>
+        {showSubmitter && (
+          <div>
+            <Label className="text-xs text-muted-foreground">Origem</Label>
+            <SourceCell award={award} />
+          </div>
+        )}
         <div>
           <Label className="text-xs text-muted-foreground">Descrição</Label>
           <p>{award.description}</p>
@@ -218,10 +278,20 @@ export function AwardsTable({
         )}
         <CardFooter className="flex gap-2 pt-2 border-t">
           <Button variant="outline" className="flex-1" onClick={() => onEdit(award)}>
-            <Pencil className="h-4 w-4 mr-2" />
-            Editar
+            {isToReview(award) ? <ClipboardCheck className="h-4 w-4 mr-2" /> : <Pencil className="h-4 w-4 mr-2" />}
+            {isToReview(award) ? 'Confirmar' : 'Editar'}
           </Button>
-          {canDelete(award) && (
+          {onDiscard && isToReview(award) && canDiscard(award) && (
+            <Button
+              variant="outline"
+              className="flex-1 text-destructive hover:text-destructive"
+              onClick={() => onDiscard(award)}
+            >
+              <XCircle className="h-4 w-4 mr-2" />
+              Descartar
+            </Button>
+          )}
+          {!isToReview(award) && canDelete(award) && (
             <Button
               variant="outline"
               className="flex-1 text-destructive hover:text-destructive"

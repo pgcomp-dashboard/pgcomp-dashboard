@@ -23,6 +23,8 @@ import { queryClient } from "@/lib/query-client";
 import { parseApiError } from "@/services/http-client";
 import { productionService } from "@/services/modules/production.service";
 import { useLattesXmlUploadAvailability } from "@/features/system-functions/hooks/useLattesXmlUploadAvailability";
+import { refreshAwardsAfterLattes } from '@/features/awards/hooks/useAwards';
+import { lattesAwardsSummaryText } from '@/features/awards/types';
 import {
   FileText,
   HelpCircle,
@@ -86,12 +88,24 @@ export default function UploadXMLForm({
     formData.append("file", file);
 
     try {
-      if (professorId) {
-        await productionService.uploadUserLattes(Number(professorId), formData);
-      } else {
-        await productionService.uploadLattes(formData);
-      }
-      toast.success("Produções cadastradas com sucesso");
+      const response = professorId
+        ? await productionService.uploadUserLattes(Number(professorId), formData)
+        : await productionService.uploadLattes(formData);
+      const awards = response?.awards_summary;
+      // Com algo a revisar, o aviso leva a quem revisa: o próprio usuário ou a coordenação.
+      const reviewPath = professorId ? '/admin/awards' : '/portal/awards';
+      toast.success('Produções cadastradas com sucesso', {
+        description: awards ? lattesAwardsSummaryText(awards) : undefined,
+        duration: awards && awards.created_to_review > 0 ? 15000 : undefined,
+        action:
+          awards && awards.created_to_review > 0
+            ? {
+              label: professorId ? 'Ver prêmios' : 'Ver Meus prêmios',
+              onClick: () => navigate(reviewPath),
+            }
+            : undefined,
+      });
+      refreshAwardsAfterLattes();
       setStatus("success");
 
       await queryClient.invalidateQueries({

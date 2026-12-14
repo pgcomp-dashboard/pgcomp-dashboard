@@ -1,9 +1,11 @@
 import {
   Award,
+  AwardCandidate,
   AwardCategory,
   AwardInput,
   AwardPerson,
   AwardsDashboardSummary,
+  AwardsPendingCount,
   ImportAwardInput,
   ImportAwardsResult,
 } from "@/features/awards/types";
@@ -50,6 +52,20 @@ function awardOperations(base: string) {
 
     async deleteAward(id: number) {
       await apiClient.delete<void>(`${base}/awards/${id}`);
+    },
+
+    /** Descarta um prêmio a revisar (confirmado usa a exclusão). */
+    async discardAward(id: number) {
+      await apiClient.post<void>(`${base}/awards/${id}/discard`, {});
+    },
+
+    /** Candidatos de "É este prêmio?"; na coordenação, `userId` restringe a uma pessoa premiada. */
+    async listCandidates({ awardId, userId }: { awardId: number; userId?: number }) {
+      const response = await apiClient.get<{ data: AwardCandidate[] }>(
+        `${base}/awards/${awardId}/candidates`,
+        userId ? { user_id: userId } : {},
+      );
+      return response.data;
     },
 
     async downloadAttachment(award: Pick<Award, "id" | "attachment_name">) {
@@ -113,6 +129,28 @@ export const myAwardService = {
     return response.data;
   },
 
+  /** Pendências do usuário para o contador de "Meus prêmios". */
+  async pendingCount() {
+    const response = await apiClient.get<{ data: AwardsPendingCount }>(
+      '/api/portal/awards/pending-count',
+    );
+    return response.data;
+  },
+
+  /** "Entendi": ciência da inclusão pelo Lattes. */
+  async acknowledgeInclusion(awardId: number) {
+    await apiClient.post<void>(`/api/portal/awards/${awardId}/acknowledge-inclusion`, {});
+  },
+
+  /** "É este, me incluir": devolve o candidato atualizado. */
+  async includeInCandidate({ awardId, candidateId }: { awardId: number; candidateId: number }) {
+    const response = await apiClient.post<{ data: Award }>(
+      `/api/portal/awards/${awardId}/candidates/${candidateId}/include`,
+      {},
+    );
+    return response.data;
+  },
+
   async leave(awardId: number) {
     await apiClient.post<void>(`/api/portal/awards/${awardId}/leave`, {});
   },
@@ -151,6 +189,23 @@ export const awardService = {
 
   async deleteCategory(id: number) {
     await apiClient.delete<void>(`/api/admin/award-categories/${id}`);
+  },
+
+  /** "É este" em nome de uma pessoa premiada vinculada do prêmio a revisar. */
+  async includeInCandidate({
+    awardId,
+    candidateId,
+    userId,
+  }: {
+    awardId: number;
+    candidateId: number;
+    userId: number;
+  }) {
+    const response = await apiClient.post<{ data: Award }>(
+      `/api/admin/awards/${awardId}/candidates/${candidateId}/include`,
+      { user_id: userId },
+    );
+    return response.data;
   },
 
   async getDashboard(years?: number[]) {

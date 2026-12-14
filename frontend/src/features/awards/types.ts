@@ -1,6 +1,9 @@
 export type AwardRecipientType = "professor" | "student" | "staff";
 export type AwardScope = "national" | "international";
 export type AwardSource = "manual" | "spreadsheet" | "lattes" | "social_media";
+/** Prêmio a revisar: veio do Lattes e ainda falta categoria ou abrangência. */
+export type AwardStatus = 'confirmed' | 'to_review';
+export type AwardMissingField = 'category' | 'scope';
 
 export interface AwardCategory {
   id: number;
@@ -54,18 +57,69 @@ export interface Award {
   title: string | null;
   winners: AwardWinner[];
   year: number;
-  scope: AwardScope;
-  category_id: number;
-  category_name?: string;
+  /** Null só em prêmio a revisar. */
+  scope: AwardScope | null;
+  /** Null só em prêmio a revisar. */
+  category_id: number | null;
+  category_name?: string | null;
   description: string;
   url: string | null;
   attachment_name: string | null;
   submitted_by?: AwardSubmitter | null;
+  status?: AwardStatus;
+  /** O que falta para confirmar um prêmio a revisar; vazio em confirmado. */
+  missing_fields?: AwardMissingField[];
   source?: AwardSource;
+  /** Origem por extenso, como a API descreve ("Currículo Lattes", "Planilha"…). */
+  source_label?: string;
+  /** Link do post de onde o prêmio veio; só nas rotas da coordenação. */
+  post_url?: string | null;
+  /** Só em "Meus prêmios": a importação do Lattes incluiu o usuário e ele ainda não deu "Entendi". */
+  inclusion_notice?: boolean;
   /** Prêmio mais antigo do qual este pode ser duplicata (visão da coordenação). */
   possible_duplicate_of?: number | null;
   /** Só em "Prêmios que podem ser seus": o premiado não vinculado com o nome do usuário. */
   claimable_winner_id?: number;
+}
+
+/** Prêmio oferecido em "É este prêmio?" para um prêmio a revisar. */
+export interface AwardCandidate {
+  id: number;
+  title: string | null;
+  year: number;
+  status: AwardStatus;
+  category_id: number | null;
+  category_name: string | null;
+  winners: { name: string; recipient_type: AwardRecipientType }[];
+}
+
+/** Pendências de prêmios do usuário: a revisar mais inclusões sem ciência. */
+export interface AwardsPendingCount {
+  to_review: number;
+  inclusion_notices: number;
+  total: number;
+}
+
+/** Resumo dos prêmios devolvido pelo envio do Lattes. */
+export interface LattesAwardsSummary {
+  created_to_review: number;
+  linked: number;
+  added: number;
+  already_existing: number;
+  ignored: number;
+}
+
+export const isToReview = (award: Pick<Award, 'status'>) => award.status === 'to_review';
+
+export const MISSING_FIELD_LABEL: Record<AwardMissingField, string> = {
+  category: 'categoria',
+  scope: 'abrangência',
+};
+
+/** "Falta categoria e abrangência", ou null se nada falta. */
+export function missingFieldsText(award: Pick<Award, 'missing_fields'>): string | null {
+  const labels = (award.missing_fields ?? []).map((field) => MISSING_FIELD_LABEL[field]);
+  return labels.length > 0 ? `Falta ${labels.join(' e ')}` : null;
 }
 
 /** Docente ou discente que pode ser escolhido como premiado. */
@@ -155,6 +209,26 @@ export const SOURCE_LABEL: Record<AwardSource, string> = {
   lattes: "Currículo Lattes",
   social_media: "Redes sociais",
 };
+
+/** Origem por extenso: o rótulo da API, ou o local se ela não mandar. */
+export const sourceLabel = (award: Pick<Award, 'source' | 'source_label'>) =>
+  award.source_label ?? (award.source ? SOURCE_LABEL[award.source] : null);
+
+/** Texto do resumo de prêmios do envio do Lattes, só com as contagens maiores que zero. */
+export function lattesAwardsSummaryText(summary: LattesAwardsSummary): string {
+  const parts = [
+    [ summary.created_to_review, 'a revisar' ],
+    [ summary.linked, 'vinculado(s)' ],
+    [ summary.added, 'acrescentado(s)' ],
+    [ summary.already_existing, 'já existente(s)' ],
+    [ summary.ignored, 'ignorado(s)' ],
+  ]
+    .filter(([ count ]) => Number(count) > 0)
+    .map(([ count, label ]) => `${count} ${label}`);
+  return parts.length > 0
+    ? `Prêmios do Lattes: ${parts.join(', ')}.`
+    : 'Nenhum prêmio encontrado no Lattes.';
+}
 
 /** Nomes dos vencedores separados por vírgula, para textos e diálogos. */
 export const winnerNames = (award: Pick<Award, "winners">) =>
