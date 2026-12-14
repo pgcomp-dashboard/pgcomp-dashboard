@@ -30,6 +30,8 @@ export default function ProjectsPage() {
   } = useProjectData();
 
   const crud = useProjectCrud(selectedProfessorId);
+  // As ações de escrita só existem nas rotas de admin, que pedem o id de um docente.
+  const canEdit = auth?.isAdmin === true && selectedProfessorId !== 'own';
 
   return (
     <div className="flex flex-col gap-6 max-w-[1400px] mx-auto px-4 py-8">
@@ -68,17 +70,17 @@ export default function ProjectsPage() {
 
         {chosenForm === 'none' ? (
           <div className="space-y-4">
-            <div className="flex justify-end gap-2">
-              {auth?.isAdmin && selectedProfessorId !== 'own' && (
+            {canEdit && (
+              <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setChosenForm('xml')}>
                   Importar XML
                 </Button>
-              )}
-              <ClearProjectsDialog onConfirm={crud.fullDelete} />
-              <Button onClick={() => setChosenForm('manual')}>
-                + Adicionar
-              </Button>
-            </div>
+                <ClearProjectsDialog onConfirm={crud.fullDelete} />
+                <Button onClick={() => setChosenForm('manual')}>
+                  + Adicionar
+                </Button>
+              </div>
+            )}
             <ProjectTable
               isLoading={isLoading}
               projects={projects}
@@ -89,6 +91,7 @@ export default function ProjectsPage() {
               confirmDelete={crud.deleteProject}
               selectedProject={crud.selectedProject}
               setProjectToDelete={crud.setSelectedProject}
+              readOnly={!canEdit}
             />
           </div>
         ) : chosenForm === 'xml' ? (

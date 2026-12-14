@@ -28,6 +28,7 @@ interface ProjectTableProps {
   confirmDelete: (id: number) => void;
   selectedProject?: Project;
   setProjectToDelete: (project: Project | undefined) => void;
+  readOnly?: boolean;
 }
 
 export function ProjectTable({
@@ -40,11 +41,12 @@ export function ProjectTable({
   confirmDelete,
   selectedProject,
   setProjectToDelete,
+  readOnly = false,
 }: ProjectTableProps) {
-  const columns = useMemo(
-    () => getProjectColumns({ onEdit, onDelete, confirmDelete, selectedProject, setProjectToDelete }),
-    [onEdit, onDelete, confirmDelete, selectedProject, setProjectToDelete],
-  );
+  const columns = useMemo(() => {
+    const all = getProjectColumns({ onEdit, onDelete, confirmDelete, selectedProject, setProjectToDelete });
+    return readOnly ? all.filter((column) => column.id !== 'actions') : all;
+  }, [onEdit, onDelete, confirmDelete, selectedProject, setProjectToDelete, readOnly]);
 
   const sorting = useMemo<SortingState>(
     () => [{ id: sortConfig.key, desc: sortConfig.direction === "desc" }],
@@ -94,51 +96,53 @@ export function ProjectTable({
             </div>
           </div>
         </div>
-        <CardFooter className="flex border-t mt-auto items-stretch p-0">
-          <Button
-            variant="ghost"
-            className="flex-1 rounded-none h-11 text-sm bg-transparent hover:bg-accent"
-            onClick={() => onEdit(project)}
-          >
-            <SquarePenIcon className="h-4 w-4 mr-2" /> Editar
-          </Button>
-          <div className="w-px bg-border" />
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="ghost"
-                className="flex-1 rounded-none h-11 text-sm text-red-500 hover:text-red-600 hover:bg-red-50"
-                onClick={() => onDelete(project)}
-              >
-                <Trash className="h-4 w-4 mr-2" /> Deletar
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogPortal>
-              <AlertDialogOverlay />
-              <AlertDialogContent className="max-w-[90vw] sm:max-w-lg mx-auto">
-                <AlertDialogTitle>Você tem certeza?</AlertDialogTitle>
-                <AlertDialogDescription className="text-sm">
-                  Essa ação não pode ser desfeita. Isso vai permanentemente deletar o projeto.
-                </AlertDialogDescription>
-                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 mt-4">
-                  <AlertDialogCancel asChild>
-                    <Button variant="outline" onClick={() => setProjectToDelete(undefined)}>
-                      Cancelar
-                    </Button>
-                  </AlertDialogCancel>
-                  <AlertDialogAction asChild>
-                    <Button
-                      className="bg-red-500 hover:bg-red-600"
-                      onClick={() => selectedProject && confirmDelete(selectedProject.id)}
-                    >
-                      Deletar
-                    </Button>
-                  </AlertDialogAction>
-                </div>
-              </AlertDialogContent>
-            </AlertDialogPortal>
-          </AlertDialog>
-        </CardFooter>
+        {!readOnly && (
+          <CardFooter className="flex border-t mt-auto items-stretch p-0">
+            <Button
+              variant="ghost"
+              className="flex-1 rounded-none h-11 text-sm bg-transparent hover:bg-accent"
+              onClick={() => onEdit(project)}
+            >
+              <SquarePenIcon className="h-4 w-4 mr-2" /> Editar
+            </Button>
+            <div className="w-px bg-border" />
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="flex-1 rounded-none h-11 text-sm text-red-500 hover:text-red-600 hover:bg-red-50"
+                  onClick={() => onDelete(project)}
+                >
+                  <Trash className="h-4 w-4 mr-2" /> Deletar
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogPortal>
+                <AlertDialogOverlay />
+                <AlertDialogContent className="max-w-[90vw] sm:max-w-lg mx-auto">
+                  <AlertDialogTitle>Você tem certeza?</AlertDialogTitle>
+                  <AlertDialogDescription className="text-sm">
+                    Essa ação não pode ser desfeita. Isso vai permanentemente deletar o projeto.
+                  </AlertDialogDescription>
+                  <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 mt-4">
+                    <AlertDialogCancel asChild>
+                      <Button variant="outline" onClick={() => setProjectToDelete(undefined)}>
+                        Cancelar
+                      </Button>
+                    </AlertDialogCancel>
+                    <AlertDialogAction asChild>
+                      <Button
+                        className="bg-red-500 hover:bg-red-600"
+                        onClick={() => selectedProject && confirmDelete(selectedProject.id)}
+                      >
+                        Deletar
+                      </Button>
+                    </AlertDialogAction>
+                  </div>
+                </AlertDialogContent>
+              </AlertDialogPortal>
+            </AlertDialog>
+          </CardFooter>
+        )}
       </div>
     );
   };

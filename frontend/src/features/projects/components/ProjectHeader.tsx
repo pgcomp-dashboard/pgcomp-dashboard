@@ -41,7 +41,9 @@ export function ProjectHeader({
   return (
     <div className="flex flex-col gap-2">
       <h1 className="text-3xl font-bold">Projetos</h1>
-      <p className="text-muted-foreground">Visualize, crie e edite projetos.</p>
+      <p className="text-muted-foreground">
+        {isAdmin ? 'Visualize, crie e edite projetos.' : 'Projetos de que você participa, importados do seu Lattes.'}
+      </p>
 
       <div className="flex flex-wrap items-end gap-4 mt-2 bg-muted/40 p-4 rounded-lg border">
         {isAdmin && (
