@@ -45,6 +45,7 @@ import {
   AwardCategory,
   AwardInput,
   AwardRecipientType,
+  RECIPIENT_TYPE_ENABLED,
   RECIPIENT_TYPE_LABEL,
   SCOPE_LABEL,
   SimilarAward,
@@ -370,8 +371,12 @@ export function AwardFormDialog({
                                     </SelectTrigger>
                                   </FormControl>
                                   <SelectContent>
-                                    {Object.entries(RECIPIENT_TYPE_LABEL).map(([value, label]) => (
-                                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                                    {(Object.entries(RECIPIENT_TYPE_LABEL) as [ AwardRecipientType, string ][]).map(([value, label]) => (
+                                      // Tipo desabilitado continua visível (e mantido em prêmios antigos), mas não pode ser escolhido.
+                                      <SelectItem key={value} value={value} disabled={!RECIPIENT_TYPE_ENABLED[value]}>
+                                        {label}
+                                        {!RECIPIENT_TYPE_ENABLED[value] && ' (indisponível)'}
+                                      </SelectItem>
                                     ))}
                                   </SelectContent>
                                 </Select>
