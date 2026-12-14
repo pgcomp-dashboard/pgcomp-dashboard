@@ -516,4 +516,37 @@ public static function extractProjects(string $storagePath): array
 
     return $data;
 }
+
+    /**
+     * Prêmios e títulos do currículo (DADOS-GERAIS/PREMIOS-TITULOS), como estão no XML.
+     * Quem decide o que é válido é o importador (App\Services\LattesAwardImporter).
+     *
+     * @return array{
+     *     lattes_id: string,
+     *     awards: list<array{title: string, title_en: string, promoter: string, year: string}>
+     * }
+     * @throws Exception arquivo que não é XML nem ZIP com um único arquivo
+     */
+    public static function extractAwards(string $storagePath): array
+    {
+        $loadXml = new static($storagePath, app(PublisherService::class));
+        $xml = $loadXml->loadFile();
+
+        $data = [
+            'lattes_id' => trim((string) $xml->attributes()['NUMERO-IDENTIFICADOR']),
+            'awards' => [],
+        ];
+
+        foreach ($xml->{'DADOS-GERAIS'}->{'PREMIOS-TITULOS'}->{'PREMIO-TITULO'} ?? [] as $item) {
+            $attrs = $item->attributes();
+            $data['awards'][] = [
+                'title' => trim((string) $loadXml->normalizeText((string) $attrs['NOME-DO-PREMIO-OU-TITULO'])),
+                'title_en' => trim((string) $loadXml->normalizeText((string) $attrs['NOME-DO-PREMIO-OU-TITULO-INGLES'])),
+                'promoter' => trim((string) $loadXml->normalizeText((string) $attrs['NOME-DA-ENTIDADE-PROMOTORA'])),
+                'year' => trim((string) $attrs['ANO-DA-PREMIACAO']),
+            ];
+        }
+
+        return $data;
+    }
 }

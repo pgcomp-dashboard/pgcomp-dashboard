@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AwardStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Award\AwardRequest;
 use App\Http\Resources\AwardResource;
 use App\Models\Award;
 use App\Services\AwardService;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Gestão de todos os prêmios pela coordenação. O cadastro é feito pelos
@@ -18,9 +21,16 @@ class AwardController extends Controller
     {
     }
 
-    public function index()
+    /** Todos os prêmios, com estado e origem; ?status=to_review|confirmed filtra pelo estado (CA-71). */
+    public function index(Request $request)
     {
-        $awards = Award::with('category', 'user', 'winners')->orderByDesc('year')->orderByDesc('id')->get();
+        $status = $request->validate(['status' => ['nullable', Rule::enum(AwardStatus::class)]])['status'] ?? null;
+
+        $awards = Award::with('category', 'user', 'winners')
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->orderByDesc('year')
+            ->orderByDesc('id')
+            ->get();
 
         return AwardResource::collection($awards);
     }

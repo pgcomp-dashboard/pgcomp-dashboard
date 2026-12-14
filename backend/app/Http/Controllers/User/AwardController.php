@@ -9,12 +9,15 @@ use App\Http\Requests\Admin\Award\ImportAwardsRequest;
 use App\Http\Resources\AwardCategoryResource;
 use App\Http\Resources\AwardPersonResource;
 use App\Http\Resources\AwardResource;
+use App\Enums\AwardStatus;
 use App\Models\Award;
+use App\Models\AwardInclusionNotice;
 use App\Models\AwardCategory;
 use App\Models\AwardWinner;
 use App\Services\AwardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -49,15 +52,57 @@ class AwardController extends Controller
         return AwardPersonResource::collection($this->service->people($request->user()));
     }
 
+    /** "Meus prêmios": confirmados e a revisar, com o estado e o aviso de inclusão (CA-68, CA-72). */
     public function index(Request $request)
     {
+        $status = $request->validate(['status' => ['nullable', Rule::enum(AwardStatus::class)]])['status'] ?? null;
+        $userId = $request->user()->id;
+
         $awards = Award::with('category', 'user', 'winners')
-            ->involving($request->user()->id)
+            ->involving($userId)
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->withExists(['inclusionNotices as inclusion_notice' => fn ($q) => $q->where('user_id', $userId)])
             ->orderByDesc('year')
             ->orderByDesc('id')
             ->get();
 
         return AwardResource::collection($awards);
+    }
+
+    /**
+     * Contador de pendências (CA-72): prêmios a revisar em que o usuário é envolvido, mais
+     * prêmios confirmados em que a importação do Lattes o incluiu sem que ele tenha dado ciência.
+     */
+    public function pendingCount(Request $request)
+    {
+        $userId = $request->user()->id;
+
+        $toReview = Award::toReview()->involving($userId)->count();
+        $notices = AwardInclusionNotice::query()
+            ->where('user_id', $userId)
+            ->whereHas('award', fn ($q) => $q->confirmed()->whereHas('winners', fn ($w) => $w->where('user_id', $userId)))
+            ->count();
+
+        return response()->json(['data' => [
+            'to_review' => $toReview,
+            'inclusion_notices' => $notices,
+            'total' => $toReview + $notices,
+        ]]);
+    }
+
+    /** "Entendi": o usuário dá ciência de que a importação o incluiu no prêmio (CA-72). */
+    public function acknowledgeInclusion(Request $request, Award $award)
+    {
+        if ($denied = $this->denyUnlessInvolved($request, $award, allowAdmin: false)) {
+            return $denied;
+        }
+
+        AwardInclusionNotice::query()
+            ->where('user_id', $request->user()->id)
+            ->where('award_id', $award->id)
+            ->delete();
+
+        return response()->noContent();
     }
 
     /** Prêmios que podem ser do usuário: premiado não vinculado com o mesmo nome dele. */
@@ -159,10 +204,10 @@ class AwardController extends Controller
      * Responde 403 direto, no formato de erro da API, em vez de lançar exceção
      * (o Handler global converte qualquer exceção em 500).
      */
-    private function denyUnlessInvolved(Request $request, Award $award): ?JsonResponse
+    private function denyUnlessInvolved(Request $request, Award $award, bool $allowAdmin = true): ?JsonResponse
     {
         $user = $request->user();
-        if ($user->is_admin || $award->isInvolving($user)) {
+        if (($allowAdmin && $user->is_admin) || $award->isInvolving($user)) {
             return null;
         }
 

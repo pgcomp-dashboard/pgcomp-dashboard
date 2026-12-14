@@ -143,6 +143,8 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::get('awards/{award}/attachment', [UserAwardController::class, 'attachment']);
         Route::post('awards/import', [UserAwardController::class, 'import']);
         Route::get('awards/claimable', [UserAwardController::class, 'claimable']);
+        Route::get('awards/pending-count', [UserAwardController::class, 'pendingCount']);
+        Route::post('awards/{award}/acknowledge-inclusion', [UserAwardController::class, 'acknowledgeInclusion']);
         Route::post('awards/{award}/winners/{winner}/claim', [UserAwardController::class, 'claim'])->scopeBindings();
         Route::post('awards/{award}/leave', [UserAwardController::class, 'leave']);
         // Atualização via POST: multipart não é lido em PUT.
