@@ -143,4 +143,19 @@ class AwardReviewConcurrencyTest extends TestCase
         $linked = array_column(collect($this->myAwards($this->ana))->firstWhere('id', $candidate)['winners'], 'user_id');
         $this->assertSame([$this->ana->id], array_values(array_filter($linked, fn ($u) => $u === $this->ana->id)));
     }
+
+    public function test_ca57_ca58_simultaneous_lattes_uploads_create_the_award_only_once(): void
+    {
+        // Orientadora e discente enviam o mesmo prêmio: os dois casam antes de qualquer um criar.
+        $matching = '/^select \* from `awards` where `year` = \?/';
+        $statuses = $this->inParallel([
+            'ana' => ['send' => fn () => $this->upload($this->ana, 'Best Paper SBES'), 'pauseAfter' => $matching, 'pause' => 1.5],
+            'carla' => ['send' => fn () => $this->upload($this->carla, 'Best Paper SBES'), 'pauseAfter' => $matching, 'pause' => 1.5, 'delay' => 0.2],
+        ]);
+
+        $this->assertSame([201, 201], [$statuses['ana'], $statuses['carla']]);
+        $anaAwards = $this->myAwards($this->ana);
+        $this->assertCount(1, $anaAwards);
+        $this->assertSame(array_column($anaAwards, 'id'), array_column($this->myAwards($this->carla), 'id'));
+    }
 }
