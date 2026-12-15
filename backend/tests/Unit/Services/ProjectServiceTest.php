@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\ProjectService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProjectServiceTest extends TestCase
@@ -113,5 +114,43 @@ class ProjectServiceTest extends TestCase
 
         $this->assertCount(1, $projects);
         $this->assertEquals($project1->id, $projects->first()->id);
+    }
+
+    // Regressão: uma PARTICIPACAO-EM-PROJETO pode listar vários projetos, e só o primeiro era importado.
+    public function test_import_from_lattes_reads_every_project_of_a_participation(): void
+    {
+        Storage::fake();
+        Storage::put('lattes-files/projetos.xml', <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<CURRICULO-VITAE NUMERO-IDENTIFICADOR="1111111111111111">
+  <DADOS-GERAIS>
+    <ATUACOES-PROFISSIONAIS>
+      <ATUACAO-PROFISSIONAL>
+        <ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO>
+          <PARTICIPACAO-EM-PROJETO CARGA-HORARIA-SEMANAL="4">
+            <PROJETO-DE-PESQUISA NOME-DO-PROJETO="Projeto A" ANO-INICIO="2020"/>
+            <PROJETO-DE-PESQUISA NOME-DO-PROJETO="Projeto B" ANO-INICIO="2021"/>
+          </PARTICIPACAO-EM-PROJETO>
+        </ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO>
+      </ATUACAO-PROFISSIONAL>
+      <ATUACAO-PROFISSIONAL>
+        <ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO>
+          <PARTICIPACAO-EM-PROJETO CARGA-HORARIA-SEMANAL="2">
+            <PROJETO-DE-PESQUISA NOME-DO-PROJETO="Projeto C" ANO-INICIO="2022"/>
+          </PARTICIPACAO-EM-PROJETO>
+        </ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO>
+      </ATUACAO-PROFISSIONAL>
+    </ATUACOES-PROFISSIONAIS>
+  </DADOS-GERAIS>
+</CURRICULO-VITAE>
+XML);
+        $professor = $this->makeProfessor();
+
+        $this->service->importFromLattes($professor, 'lattes-files/projetos.xml');
+
+        $this->assertEqualsCanonicalizing(
+            ['Projeto A', 'Projeto B', 'Projeto C'],
+            $professor->projects()->pluck('name')->all(),
+        );
     }
 }
