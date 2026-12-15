@@ -443,79 +443,91 @@ class LattesZipXml
     }
 
     /**
- * @return array{
- *     projects: array<int, array{
- *         name: string,
- *         home_page: string|null,
- *         start_year: int,
- *         end_year: int|null,
- *         status: string|null,
- *         nature: string|null,
- *         workload: int|null,
- *         role: string|null,
- *     }>
- * }
- */
-public static function extractProjects(string $storagePath): array
-{
-    $loadXml = new static($storagePath, app(PublisherService::class));
-    $xml = $loadXml->loadFile();
+     * @return array{
+     *     lattes_id: string,
+     *     projects: list<array{
+     *         name: string,
+     *         home_page: string|null,
+     *         start_year: int,
+     *         end_year: int|null,
+     *         status: string|null,
+     *         nature: string|null,
+     *         workload: int|null,
+     *         role: string,
+     *     }>
+     * }
+     */
+    public static function extractProjects(string $storagePath): array
+    {
+        $loadXml = new static($storagePath, app(PublisherService::class));
+        $xml = $loadXml->loadFile();
 
-    $data = [
-        'lattes_id' => (string)$xml->attributes()['NUMERO-IDENTIFICADOR'],
-        'projects' => [],
-    ];
+        $data = [
+            'lattes_id' => (string) $xml->attributes()['NUMERO-IDENTIFICADOR'],
+            'projects' => [],
+        ];
 
-    $activities = $xml->{'DADOS-GERAIS'}->{'ATUACOES-PROFISSIONAIS'}->{'ATUACAO-PROFISSIONAL'} ?? [];
+        $participations = $xml->xpath(
+            'DADOS-GERAIS/ATUACOES-PROFISSIONAIS/ATUACAO-PROFISSIONAL'
+            .'/ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO/PARTICIPACAO-EM-PROJETO'
+        ) ?: [];
 
-    foreach ($activities as $activity) {
-        $projectParticipations = $activity->{'ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO'} ?? [];
-
-        foreach ($projectParticipations as $participation) {
-            $items = $participation->{'PARTICIPACAO-EM-PROJETO'} ?? [];
-
-            foreach ($items as $item) {
-                $project = $item->{'PROJETO-DE-PESQUISA'} ?? null;
-                if (!$project) continue;
-
-                $attrs = $project->attributes();
-                $name = $loadXml->normalizeText((string)$attrs['NOME-DO-PROJETO']);
-                if (!$name) continue;
-
-                $startYear = (int)$attrs['ANO-INICIO'];
-                $endYear = (string)$attrs['ANO-FIM'];
-                $status = (string)$attrs['SITUACAO'];
-                $nature = (string)$attrs['NATUREZA'];
-                $workload = (int)$item->attributes()['CARGA-HORARIA-SEMANAL'];
-                $homePage = (string)$attrs['HOME-PAGE-DO-PROJETO'] ?: null;
-
-                $role = null;
-                $members = $project->{'EQUIPE-DO-PROJETO'}->{'INTEGRANTES-DO-PROJETO'} ?? [];
-                foreach ($members as $member) {
-                    $memberAttrs = $member->attributes();
-                    if ((string)$memberAttrs['FLAG-RESPONSAVEL'] === 'SIM') {
-                        $role = 'Coordenador';
-                        break;
-                    }
+        foreach ($participations as $participation) {
+            // O XSD deixa uma participação listar vários projetos; ler só o primeiro perdia 17 dos 50 de um CV real.
+            foreach ($participation->{'PROJETO-DE-PESQUISA'} ?? [] as $project) {
+                $parsed = $loadXml->parseProject($project, $participation, $data['lattes_id']);
+                if ($parsed !== null) {
+                    $data['projects'][] = $parsed;
                 }
-                $role = $role ?? 'Integrante';
-
-                $data['projects'][] = [
-                    'name' => $name,
-                    'home_page' => $homePage,
-                    'start_year' => $startYear,
-                    'end_year' => $endYear ? (int)$endYear : null,
-                    'status' => $status ?: null,
-                    'nature' => $nature ?: null,
-                    'workload' => $workload ?: null,
-                    'role' => $role,
-                ];
             }
         }
+
+        return $data;
     }
 
-    return $data;
-}
+    /**
+     * @return array{name: string, home_page: string|null, start_year: int, end_year: int|null,
+     *     status: string|null, nature: string|null, workload: int|null, role: string}|null
+     */
+    private function parseProject(SimpleXMLElement $project, SimpleXMLElement $participation, string $ownerLattesId): ?array
+    {
+        $attrs = $project->attributes();
+        $name = $this->normalizeText((string) $attrs['NOME-DO-PROJETO']);
+        if (! $name) {
+            return null;
+        }
+
+        $endYear = (string) $attrs['ANO-FIM'];
+
+        return [
+            'name' => $name,
+            'home_page' => (string) $attrs['HOME-PAGE-DO-PROJETO'] ?: null,
+            'start_year' => (int) $attrs['ANO-INICIO'],
+            'end_year' => $endYear ? (int) $endYear : null,
+            'status' => (string) $attrs['SITUACAO'] ?: null,
+            'nature' => (string) $attrs['NATUREZA'] ?: null,
+            'workload' => (int) $participation->attributes()['CARGA-HORARIA-SEMANAL'] ?: null,
+            'role' => $this->projectRole($project, $ownerLattesId),
+        ];
+    }
+
+    // FLAG-RESPONSAVEL marca quem coordena, que pode ser outra pessoa da equipe (#342).
+    private function projectRole(SimpleXMLElement $project, string $ownerLattesId): string
+    {
+        // Responsáveis de fora costumam vir sem NRO-ID-CNPQ; sem o id do CV, '' casaria com eles.
+        if ($ownerLattesId === '') {
+            return 'Integrante';
+        }
+
+        foreach ($project->{'EQUIPE-DO-PROJETO'}->{'INTEGRANTES-DO-PROJETO'} ?? [] as $member) {
+            $attrs = $member->attributes();
+            if ((string) $attrs['NRO-ID-CNPQ'] === $ownerLattesId && (string) $attrs['FLAG-RESPONSAVEL'] === 'SIM') {
+                return 'Coordenador';
+            }
+        }
+
+        return 'Integrante';
+    }
 
     /**
      * Prêmios e títulos do currículo (DADOS-GERAIS/PREMIOS-TITULOS), como estão no XML.
