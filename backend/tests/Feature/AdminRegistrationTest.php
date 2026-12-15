@@ -35,7 +35,8 @@ test('admin registration needs only basic account details and stays pending', fu
         ->getJson('/api/admin/admin-request')
         ->assertForbidden();
 
-    Mail::assertSent(AdminMail::class);
+    Mail::assertSent(AdminMail::class, fn (AdminMail $mail) => $mail->status === 'pending'
+        && $mail->hasSubject('Solicitação de acesso admin - Admin de Teste'));
     Mail::assertSent(RegistrationMail::class);
 });
 
