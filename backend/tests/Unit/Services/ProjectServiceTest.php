@@ -153,4 +153,45 @@ XML);
             $professor->projects()->pluck('name')->all(),
         );
     }
+
+    // Regressão (#342): o papel virava Coordenador se qualquer integrante fosse o responsável.
+    public function test_import_from_lattes_sets_coordinator_only_when_the_cv_owner_is_responsible(): void
+    {
+        Storage::fake();
+        Storage::put('lattes-files/papeis.xml', <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<CURRICULO-VITAE NUMERO-IDENTIFICADOR="1111111111111111">
+  <DADOS-GERAIS>
+    <ATUACOES-PROFISSIONAIS>
+      <ATUACAO-PROFISSIONAL>
+        <ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO>
+          <PARTICIPACAO-EM-PROJETO>
+            <PROJETO-DE-PESQUISA NOME-DO-PROJETO="Coordenado por mim" ANO-INICIO="2020">
+              <EQUIPE-DO-PROJETO>
+                <INTEGRANTES-DO-PROJETO NOME-COMPLETO="Dono do CV" FLAG-RESPONSAVEL="SIM" NRO-ID-CNPQ="1111111111111111"/>
+                <INTEGRANTES-DO-PROJETO NOME-COMPLETO="Outra Pessoa" FLAG-RESPONSAVEL="NAO" NRO-ID-CNPQ=""/>
+              </EQUIPE-DO-PROJETO>
+            </PROJETO-DE-PESQUISA>
+            <PROJETO-DE-PESQUISA NOME-DO-PROJETO="Coordenado por outra pessoa" ANO-INICIO="2021">
+              <EQUIPE-DO-PROJETO>
+                <INTEGRANTES-DO-PROJETO NOME-COMPLETO="Outra Pessoa" FLAG-RESPONSAVEL="SIM" NRO-ID-CNPQ=""/>
+                <INTEGRANTES-DO-PROJETO NOME-COMPLETO="Dono do CV" FLAG-RESPONSAVEL="NAO" NRO-ID-CNPQ="1111111111111111"/>
+              </EQUIPE-DO-PROJETO>
+            </PROJETO-DE-PESQUISA>
+          </PARTICIPACAO-EM-PROJETO>
+        </ATIVIDADES-DE-PARTICIPACAO-EM-PROJETO>
+      </ATUACAO-PROFISSIONAL>
+    </ATUACOES-PROFISSIONAIS>
+  </DADOS-GERAIS>
+</CURRICULO-VITAE>
+XML);
+        $professor = $this->makeProfessor();
+
+        $this->service->importFromLattes($professor, 'lattes-files/papeis.xml');
+
+        $this->assertEquals(
+            ['Coordenado por mim' => 'Coordenador', 'Coordenado por outra pessoa' => 'Integrante'],
+            $professor->projects()->get()->pluck('pivot.role', 'name')->all(),
+        );
+    }
 }
