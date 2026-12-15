@@ -475,7 +475,7 @@ class LattesZipXml
         foreach ($participations as $participation) {
             // O XSD deixa uma participação listar vários projetos; ler só o primeiro perdia 17 dos 50 de um CV real.
             foreach ($participation->{'PROJETO-DE-PESQUISA'} ?? [] as $project) {
-                $parsed = $loadXml->parseProject($project, $participation);
+                $parsed = $loadXml->parseProject($project, $participation, $data['lattes_id']);
                 if ($parsed !== null) {
                     $data['projects'][] = $parsed;
                 }
@@ -489,7 +489,7 @@ class LattesZipXml
      * @return array{name: string, home_page: string|null, start_year: int, end_year: int|null,
      *     status: string|null, nature: string|null, workload: int|null, role: string}|null
      */
-    private function parseProject(SimpleXMLElement $project, SimpleXMLElement $participation): ?array
+    private function parseProject(SimpleXMLElement $project, SimpleXMLElement $participation, string $ownerLattesId): ?array
     {
         $attrs = $project->attributes();
         $name = $this->normalizeText((string) $attrs['NOME-DO-PROJETO']);
@@ -507,14 +507,21 @@ class LattesZipXml
             'status' => (string) $attrs['SITUACAO'] ?: null,
             'nature' => (string) $attrs['NATUREZA'] ?: null,
             'workload' => (int) $participation->attributes()['CARGA-HORARIA-SEMANAL'] ?: null,
-            'role' => $this->projectRole($project),
+            'role' => $this->projectRole($project, $ownerLattesId),
         ];
     }
 
-    private function projectRole(SimpleXMLElement $project): string
+    // FLAG-RESPONSAVEL marca quem coordena, que pode ser outra pessoa da equipe (#342).
+    private function projectRole(SimpleXMLElement $project, string $ownerLattesId): string
     {
+        // Responsáveis de fora costumam vir sem NRO-ID-CNPQ; sem o id do CV, '' casaria com eles.
+        if ($ownerLattesId === '') {
+            return 'Integrante';
+        }
+
         foreach ($project->{'EQUIPE-DO-PROJETO'}->{'INTEGRANTES-DO-PROJETO'} ?? [] as $member) {
-            if ((string) $member->attributes()['FLAG-RESPONSAVEL'] === 'SIM') {
+            $attrs = $member->attributes();
+            if ((string) $attrs['NRO-ID-CNPQ'] === $ownerLattesId && (string) $attrs['FLAG-RESPONSAVEL'] === 'SIM') {
                 return 'Coordenador';
             }
         }
