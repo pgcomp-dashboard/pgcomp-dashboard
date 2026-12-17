@@ -17,6 +17,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  focusDialog,
 } from '@/components/ui/dialog';
 import { BoardHeader, BoardSections } from './BoardProfile';
 import { AnswersSummary } from '@/features/defense-requests/components/AnswersSummary';
@@ -151,8 +152,8 @@ export function DefenseRequestDetailsDialog({
             .join(' · ')}
         />
       ) : (
-        <Header>
-          <Title className="flex flex-wrap items-center gap-2">
+        <Header className="text-left">
+          <Title className="flex flex-wrap items-center gap-2 pr-8">
             {request?.type_label}
             {request && (
               <Badge variant="outline">{STATUS_LABEL[request.status]}</Badge>
@@ -316,7 +317,10 @@ export function DefenseRequestDetailsDialog({
         <section className="space-y-5">{contents}</section>
       ) : (
         <Dialog open={!!request} onOpenChange={onOpenChange}>
-          <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogContent
+            className="outline-none sm:max-w-3xl"
+            onOpenAutoFocus={focusDialog}
+          >
             {contents}
           </DialogContent>
         </Dialog>

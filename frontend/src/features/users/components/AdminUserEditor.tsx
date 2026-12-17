@@ -6,6 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  focusDialog,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,9 +17,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { ToggleField } from "@/components/ui/toggle-field";
 import { Area, Course } from "@/types/academic";
 import { AdminUser, AdminUserUpdate } from "@/types/user";
+import { orcidOrEmpty } from "@/utils/orcid";
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -35,6 +37,9 @@ interface AdminUserEditorProps {
   onSave: (data: AdminUserUpdate) => void;
   onApprove: (userId: number, isAdminRequest?: boolean) => void;
 }
+
+/** Leva a pessoa até o campo com erro. */
+const focusField = (id: string) => document.getElementById(id)?.focus();
 
 export function AdminUserEditor({
   user,
@@ -60,14 +65,14 @@ export function AdminUserEditor({
       type: user.type,
       email: user.email,
       secondary_email: user.secondary_email ?? "",
-      category:
-        user.type === "professor" ? (user.category ?? "permanente") : undefined,
+      // Só o que está gravado: "permanente" por padrão incluiria a pessoa nos avisos sem ninguém escolher.
+      category: user.category?.toLowerCase() || undefined,
       registration: user.registration,
       siape: user.siape,
       course_id: user.course_id,
       area_id: user.area_id,
       lattes_url: user.lattes_url,
-      orcid: user.orcid,
+      orcid: orcidOrEmpty(user.orcid) || null,
       pq: user.pq,
       is_senior: user.is_senior,
       is_external: user.is_external ?? false,
@@ -89,12 +94,16 @@ export function AdminUserEditor({
   const handleSave = () => {
     const invalidEmail = validateEmail(draft.email);
     setEmailError(invalidEmail);
-    if (invalidEmail) return;
+    if (invalidEmail) {
+      focusField("admin-user-email");
+      return;
+    }
     if (
       draft.type === "student" &&
       !draft.email?.trim().toLowerCase().endsWith("@ufba.br")
     ) {
       setEmailError("O email principal do discente deve ser @ufba.br.");
+      focusField("admin-user-email");
       return;
     }
     if (draft.type === "student") {
@@ -106,28 +115,40 @@ export function AdminUserEditor({
             ? "O email alternativo deve ser diferente do principal."
             : undefined;
       setSecondaryEmailError(invalidSecondaryEmail);
-      if (invalidSecondaryEmail) return;
+      if (invalidSecondaryEmail) {
+        focusField("admin-user-secondary-email");
+        return;
+      }
     }
 
     const data = { ...draft };
     if (!data.password) delete data.password;
-    if (data.type !== "professor") delete data.category;
+    if (data.type !== "professor" || !data.category) delete data.category;
     onSave(data);
   };
+
+  // Recusa da API (e-mail já em uso): o campo pode estar fora da tela, acima do rodapé fixo.
+  useEffect(() => {
+    if (emailServerError) focusField("admin-user-email");
+  }, [emailServerError]);
 
   const visibleEmailError = emailError ?? emailServerError;
 
   return (
     <Dialog open={!!user} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        // Só os campos rolam: "Salvar" fica sempre à vista.
+        className="flex flex-col gap-0 overflow-hidden p-0 outline-none sm:max-w-2xl"
+        onOpenAutoFocus={focusDialog}
+      >
         {user && (
           <>
-            <DialogHeader>
+            <DialogHeader className="border-b px-6 py-4 pr-14 text-left">
               <DialogTitle>Editar usuário</DialogTitle>
-              <DialogDescription>Atualize os dados da conta.</DialogDescription>
+              <DialogDescription>{user.name}</DialogDescription>
             </DialogHeader>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="admin-user-name">Nome</Label>
                 <Input
@@ -197,7 +218,7 @@ export function AdminUserEditor({
               )}
 
               <div className="space-y-2">
-                <Label>Tipo de usuário</Label>
+                <Label htmlFor="admin-user-type">Tipo de usuário</Label>
                 <Select
                   value={draft.type ?? user.type}
                   onValueChange={(value) => {
@@ -217,7 +238,7 @@ export function AdminUserEditor({
                     }));
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="admin-user-type" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -228,34 +249,25 @@ export function AdminUserEditor({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex items-center justify-between rounded-md border px-3 py-2">
-                <Label htmlFor="admin-user-is-external">
-                  Externo ao PGCOMP
-                </Label>
-                <Switch
-                  id="admin-user-is-external"
-                  checked={draft.is_external ?? false}
-                  onCheckedChange={(checked) =>
-                    setDraft((current) => ({
-                      ...current,
-                      is_external: checked,
-                    }))
-                  }
-                />
-              </div>
               {draft.type === "professor" && (
                 <div className="space-y-2">
                   <Label htmlFor="admin-user-category">Categoria</Label>
                   <Select
-                    value={draft.category ?? "permanente"}
+                    value={draft.category ?? ""}
                     onValueChange={(
                       value: NonNullable<AdminUserUpdate["category"]>,
                     ) =>
                       setDraft((current) => ({ ...current, category: value }))
                     }
                   >
-                    <SelectTrigger id="admin-user-category">
-                      <SelectValue placeholder="Selecione uma categoria" />
+                    <SelectTrigger
+                      id="admin-user-category"
+                      className="w-full"
+                      aria-describedby={
+                        draft.category ? undefined : "admin-user-category-hint"
+                      }
+                    >
+                      <SelectValue placeholder="Sem categoria" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="permanente">Permanente</SelectItem>
@@ -263,8 +275,24 @@ export function AdminUserEditor({
                       <SelectItem value="visitante">Visitante</SelectItem>
                     </SelectContent>
                   </Select>
+                  {!draft.category && (
+                    <p
+                      id="admin-user-category-hint"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Só permanentes recebem os avisos por e-mail.
+                    </p>
+                  )}
                 </div>
               )}
+              <ToggleField
+                id="admin-user-is-external"
+                label="Externo ao PGCOMP"
+                checked={draft.is_external ?? false}
+                onChange={(is_external) =>
+                  setDraft((current) => ({ ...current, is_external }))
+                }
+              />
               <div className="space-y-2">
                 <Label htmlFor="admin-user-orcid">ORCID</Label>
                 <Input
@@ -278,16 +306,14 @@ export function AdminUserEditor({
                   }
                 />
               </div>
-              <div className="flex items-center justify-between rounded-md border px-3 py-2">
-                <Label htmlFor="admin-user-is-admin">Administrador</Label>
-                <Switch
-                  id="admin-user-is-admin"
-                  checked={draft.is_admin ?? false}
-                  onCheckedChange={(checked) =>
-                    setDraft((current) => ({ ...current, is_admin: checked }))
-                  }
-                />
-              </div>
+              <ToggleField
+                id="admin-user-is-admin"
+                label="Administrador"
+                checked={draft.is_admin ?? false}
+                onChange={(is_admin) =>
+                  setDraft((current) => ({ ...current, is_admin }))
+                }
+              />
 
               {draft.type === "student" && (
                 <>
@@ -318,7 +344,7 @@ export function AdminUserEditor({
                         }))
                       }
                     >
-                      <SelectTrigger id="admin-user-course">
+                      <SelectTrigger id="admin-user-course" className="w-full">
                         <SelectValue placeholder="Selecione um curso" />
                       </SelectTrigger>
                       <SelectContent>
@@ -345,7 +371,7 @@ export function AdminUserEditor({
                         }))
                       }
                     >
-                      <SelectTrigger id="admin-user-area">
+                      <SelectTrigger id="admin-user-area" className="w-full">
                         <SelectValue placeholder="Selecione uma área" />
                       </SelectTrigger>
                       <SelectContent>
@@ -395,29 +421,22 @@ export function AdminUserEditor({
                       }
                     />
                   </div>
-                  <div className="flex items-center justify-between rounded-md border px-3 py-2">
-                    <Label htmlFor="admin-user-pq">Pesquisador PQ</Label>
-                    <Switch
-                      id="admin-user-pq"
-                      checked={draft.pq ?? false}
-                      onCheckedChange={(checked) =>
-                        setDraft((current) => ({ ...current, pq: checked }))
-                      }
-                    />
-                  </div>
-                  <div className="flex items-center justify-between rounded-md border px-3 py-2">
-                    <Label htmlFor="admin-user-senior">Sênior</Label>
-                    <Switch
-                      id="admin-user-senior"
-                      checked={draft.is_senior ?? false}
-                      onCheckedChange={(checked) =>
-                        setDraft((current) => ({
-                          ...current,
-                          is_senior: checked,
-                        }))
-                      }
-                    />
-                  </div>
+                  <ToggleField
+                    id="admin-user-pq"
+                    label="Pesquisador PQ"
+                    checked={draft.pq ?? false}
+                    onChange={(pq) =>
+                      setDraft((current) => ({ ...current, pq }))
+                    }
+                  />
+                  <ToggleField
+                    id="admin-user-senior"
+                    label="Sênior"
+                    checked={draft.is_senior ?? false}
+                    onChange={(is_senior) =>
+                      setDraft((current) => ({ ...current, is_senior }))
+                    }
+                  />
                 </>
               )}
 
@@ -455,13 +474,13 @@ export function AdminUserEditor({
               </div>
             </div>
 
-            <DialogFooter className="gap-2 sm:justify-between">
+            <DialogFooter className="flex-col gap-2 border-t px-6 py-4 sm:items-center sm:justify-end">
               {saveError && (
                 <p className="text-sm text-destructive sm:mr-auto" role="alert">
                   {saveError}
                 </p>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 empty:hidden">
                 {!user.is_approved &&
                   ((user.type === "professor" && !user.is_approved) ||
                     (user.type === "student" &&
@@ -493,12 +512,17 @@ export function AdminUserEditor({
               <div className="flex gap-2">
                 <Button
                   variant="outline"
+                  className="flex-1 sm:flex-none"
                   onClick={() => onOpenChange(false)}
                   disabled={isSaving || isApproving}
                 >
                   Cancelar
                 </Button>
-                <Button onClick={handleSave} disabled={isSaving || isApproving}>
+                <Button
+                  className="flex-1 sm:flex-none"
+                  onClick={handleSave}
+                  disabled={isSaving || isApproving}
+                >
                   {isSaving && (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   )}

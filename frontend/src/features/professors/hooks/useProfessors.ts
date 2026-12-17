@@ -1,5 +1,6 @@
 import useAuth from "@/hooks/auth";
 import { queryClient } from "@/lib/query-client";
+import { parseApiError } from "@/services/http-client";
 import { professorService } from "@/services/modules/professor.service";
 import { Professor } from "@/types/user";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -50,7 +51,7 @@ export function useProfessors() {
 
     if (categoryFilter !== "all") {
       list = list.filter(
-        (p) => p.category?.toLowerCase() === categoryFilter.toLowerCase(),
+        (p) => (p.category?.toLowerCase() || "none") === categoryFilter,
       );
     }
 
@@ -79,12 +80,13 @@ export function useProfessors() {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Partial<Professor> }) =>
       professorService.updateProfessor(id, data),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["professors"] });
       toast.success("Docente atualizado com sucesso!");
     },
-    onError: () => {
-      toast.error("Erro ao atualizar docente. Por favor, tente novamente.");
+    onError: (error) => {
+      toast.error(parseApiError(error));
     },
   });
 

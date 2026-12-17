@@ -1,3 +1,4 @@
+import { orcidOrEmpty } from '@/utils/orcid';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -67,7 +68,7 @@ export function useUserConfig() {
         lattes_url: userInfo.type !== 'manager' ? (userInfo.lattes_url ?? '') : '',
         pq: userInfo.type === 'professor' ? userInfo.pq : false,
         is_external: userInfo.is_external ?? false,
-        orcid: userInfo.type === 'professor' ? userInfo.orcid ?? '' : '',
+        orcid: userInfo.type === 'professor' ? orcidOrEmpty(userInfo.orcid) : '',
       }
       : undefined,
     resetOptions: {

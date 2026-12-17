@@ -103,7 +103,7 @@ export function ProfessorTable({
             {info
               .getValue()
               ?.replace(/^./, (match: string) => match.toUpperCase()) ||
-              "Não Encontrado"}
+              "Sem categoria"}
           </div>
         ),
       }),
@@ -283,6 +283,7 @@ export function ProfessorTable({
               <SelectItem value="permanente">Permanente</SelectItem>
               <SelectItem value="colaborador">Colaborador</SelectItem>
               <SelectItem value="visitante">Visitante</SelectItem>
+              <SelectItem value="none">Sem categoria</SelectItem>
             </SelectContent>
           </Select>
         </div>
