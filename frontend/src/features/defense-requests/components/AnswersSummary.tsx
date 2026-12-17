@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { LinkedText } from "@/components/ui/copyable-link";
 import {
   DefenseAnswers,
   DefenseForm,
@@ -53,7 +54,7 @@ export function AnswersSummary({ form, answers, skipSections = [], onEditSection
               <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
                 {shown.map((field) => (
                   <div key={field.key} className={field.type === "textarea" || field.type === "confirm" ? "sm:col-span-2" : undefined}>
-                    <dt className="text-xs text-muted-foreground">{labels[field.key] ?? field.label}</dt>
+                    <dt className="text-xs text-muted-foreground"><LinkedText text={labels[field.key] ?? field.label} /></dt>
                     <dd className={`whitespace-pre-wrap text-sm ${field.type === "textarea" ? "text-justify" : ""}`}>
                       <AnswerValue field={field} value={answers[field.key]} advisor={answers.advisor} />
                     </dd>

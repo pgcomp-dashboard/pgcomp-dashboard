@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { LinkedText } from "@/components/ui/copyable-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -845,23 +846,6 @@ function ShortNoticeWarning({ date }: { date: string | null | undefined }) {
       <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
       {days === 0 ? "A data é hoje." : `Faltam ${days} dia${days === 1 ? "" : "s"}.`} O usual é {MIN_DAYS_AHEAD} ou mais.
     </p>
-  );
-}
-
-/** Texto com as URLs clicáveis (nova aba). Dentro de um <label>, o clique no link não marca a caixa. */
-function LinkedText({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(https?:\/\/[^\s()]+)/).map((part, i) =>
-        i % 2 ? (
-          <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
-            {part}
-          </a>
-        ) : (
-          part
-        ),
-      )}
-    </>
   );
 }
 

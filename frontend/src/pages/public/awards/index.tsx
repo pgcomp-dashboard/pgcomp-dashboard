@@ -8,6 +8,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { CopyableLink } from "@/components/ui/copyable-link";
 import { DataTable } from "@/components/ui/data-table";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -24,7 +25,7 @@ import PublicLayout from "@/layouts/public/public-layout";
 import { publicService, PublicAward } from "@/services/modules/public.service";
 import { useQuery } from "@tanstack/react-query";
 import { ColumnDef, createColumnHelper, Row } from "@tanstack/react-table";
-import { Check, ChevronsUpDown, ExternalLink, Plus, X } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -57,19 +58,7 @@ function Winners({ award }: { award: PublicAward }) {
   );
 }
 
-function LinkCell({ url }: { url: string | null }) {
-  if (!url) return null;
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-    >
-      Ver <ExternalLink className="h-3.5 w-3.5" />
-    </a>
-  );
-}
+const linkName = (award: PublicAward) => awardFullName(award) ?? award.category_name;
 
 const columns: ColumnDef<PublicAward, any>[] = [
   columnHelper.accessor("year", {
@@ -107,7 +96,7 @@ const columns: ColumnDef<PublicAward, any>[] = [
   columnHelper.display({
     id: "link",
     header: "Link",
-    cell: (info) => <LinkCell url={info.row.original.url} />,
+    cell: ({ row }) => row.original.url && <CopyableLink url={row.original.url} name={linkName(row.original)} />,
   }),
 ];
 
@@ -125,7 +114,7 @@ const renderMobileCard = (row: Row<PublicAward>) => {
       </div>
       <Winners award={award} />
       <p className="text-sm">{award.description}</p>
-      <LinkCell url={award.url} />
+      {award.url && <CopyableLink url={award.url} name={linkName(award)} />}
     </div>
   );
 };

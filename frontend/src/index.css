@@ -191,6 +191,24 @@
     }
   }
 
+  /* Chave, caixa e opção mantêm a forma no celular; só a área de toque cresce. */
+  [role='switch'], [role='checkbox'], [role='radio'] {
+    min-height: auto;
+    min-width: auto;
+  }
+
+  @media (max-width: 767px) {
+    :is([data-slot='switch'], [data-slot='checkbox'], [data-slot='radio-group-item']) {
+      position: relative;
+    }
+
+    :is([data-slot='switch'], [data-slot='checkbox'], [data-slot='radio-group-item'])::after {
+      content: '';
+      position: absolute;
+      inset: -8px;
+    }
+  }
+
   :root {
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
