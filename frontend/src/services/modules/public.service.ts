@@ -8,6 +8,8 @@ import { apiClient } from "../http-client";
 export interface PublicAward {
   id: number;
   title: string | null;
+  granting_type_name: string | null;
+  grantor_name: string | null;
   year: number;
   category_name: string;
   scope: AwardScope;

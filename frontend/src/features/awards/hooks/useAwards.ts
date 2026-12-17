@@ -1,8 +1,8 @@
 import { queryClient } from "@/lib/query-client";
 import { awardService, myAwardService } from "@/services/modules/award.service";
 import { parseApiError } from "@/services/http-client";
-import { asAwardDuplicate, ImportAwardInput } from "@/features/awards/types";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { asAwardDuplicate, AwardOptionKind, ImportAwardInput } from "@/features/awards/types";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 const AWARDS_KEY = ["awards"];
@@ -13,7 +13,11 @@ const MY_CATEGORIES_KEY = ["my-award-categories"];
 const CLAIMABLE_KEY = ["my-claimable-awards"];
 const PEOPLE_KEY = ["award-people"];
 const PENDING_KEY = [ 'my-awards-pending-count' ];
+/** Prefixo das listas de formas de concessão e de concedentes. */
+const OPTIONS_KEY = [ 'award-options' ];
 const CANDIDATES_KEY = 'award-candidates';
+/** Criação, dentro do formulário, de categoria, concedente ou forma de concessão. */
+const CREATE_OPTION_KEY = [ 'create-award-option' ];
 
 function invalidate(keys: string[][]) {
   keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
@@ -78,7 +82,7 @@ function useIncludeMutation<TVars>(
 
 /** Depois de um envio do Lattes: prêmios a revisar, inclusões e contador podem ter mudado. */
 export function refreshAwardsAfterLattes() {
-  invalidate([ MY_AWARDS_KEY, PENDING_KEY, CLAIMABLE_KEY, AWARDS_KEY ]);
+  invalidate([ MY_AWARDS_KEY, PENDING_KEY, CLAIMABLE_KEY, AWARDS_KEY, OPTIONS_KEY ]);
 }
 
 /** Contador de "Meus prêmios" (a revisar + inclusões sem ciência). Falha fica silenciosa. */
@@ -116,7 +120,7 @@ export function useAwards() {
     queryKey: CATEGORIES_KEY,
     queryFn: awardService.listCategories,
   });
-  const awardKeys = [ AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY, PENDING_KEY ];
+  const awardKeys = [ AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY, PENDING_KEY, OPTIONS_KEY ];
 
   // Categorias mostram a contagem de prêmios; o dashboard depende de ambos.
   return {
@@ -160,10 +164,66 @@ export function useAwardPeople(enabled: boolean) {
 /** Categoria criada durante o cadastro: a API devolve a existente se o nome for equivalente. */
 export function useCreateAwardCategory() {
   return useMutation({
+    mutationKey: CREATE_OPTION_KEY,
     mutationFn: myAwardService.createCategory,
     onSuccess: () => invalidate([MY_CATEGORIES_KEY, CATEGORIES_KEY]),
     onError: (error) => toast.error(parseApiError(error)),
   });
+}
+
+/** Formas de concessão ou concedentes oferecidos no formulário. */
+export function useAwardOptions(kind: AwardOptionKind, enabled: boolean) {
+  return useQuery({
+    queryKey: [ ...OPTIONS_KEY, kind, 'portal' ],
+    queryFn: () => myAwardService.listOptions(kind),
+    enabled,
+  });
+}
+
+/** Concedente criado durante o cadastro: a API devolve o existente se o nome for equivalente. */
+export function useCreateAwardGrantor() {
+  return useMutation({
+    mutationKey: CREATE_OPTION_KEY,
+    mutationFn: myAwardService.createGrantor,
+    onSuccess: () => invalidate([ OPTIONS_KEY ]),
+    onError: (error) => toast.error(parseApiError(error)),
+  });
+}
+
+/** Forma de concessão criada durante o cadastro; a API só aceita da coordenação. */
+export function useCreateAwardGrantingType() {
+  return useMutation({
+    mutationKey: CREATE_OPTION_KEY,
+    mutationFn: ({ name }: { name: string }) => awardService.createOption({ kind: 'granting-types', name }),
+    onSuccess: () => invalidate([ OPTIONS_KEY ]),
+    onError: (error) => toast.error(parseApiError(error)),
+  });
+}
+
+/** Há item sendo criado no formulário: salvar agora gravaria o prêmio sem ele. */
+export function useIsCreatingAwardOption() {
+  return useIsMutating({ mutationKey: CREATE_OPTION_KEY }) > 0;
+}
+
+/** Gestão de uma das listas pela coordenação, com a contagem de prêmios. */
+export function useManageAwardOptions(kind: AwardOptionKind) {
+  const query = useQuery({
+    queryKey: [ ...OPTIONS_KEY, kind, 'admin' ],
+    queryFn: () => awardService.listOptions(kind),
+  });
+  // O nome aparece nos prêmios: renomear atualiza as listagens também.
+  const keys = [ OPTIONS_KEY, AWARDS_KEY, MY_AWARDS_KEY ];
+
+  return {
+    query,
+    add: useAwardMutation((name: string) => awardService.createOption({ kind, name }), [ OPTIONS_KEY ], 'Item cadastrado com sucesso!'),
+    update: useAwardMutation(
+      ({ id, name }: { id: number; name: string }) => awardService.updateOption({ kind, id, name }),
+      keys,
+      'Item atualizado com sucesso!',
+    ),
+    remove: useAwardMutation((id: number) => awardService.deleteOption({ kind, id }), [ OPTIONS_KEY ], 'Item excluído com sucesso!'),
+  };
 }
 
 /** Prêmios em que o usuário logado é envolvido (área do portal). */
@@ -182,7 +242,7 @@ export function useMyAwards() {
   });
 
   // Mudanças aqui também alteram o que a coordenação vê.
-  const keys = [ MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, PENDING_KEY ];
+  const keys = [ MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, PENDING_KEY, OPTIONS_KEY ];
   const importMutation = useMutation({
     mutationFn: (records: ImportAwardInput[]) =>
       myAwardService.importAwards(records),

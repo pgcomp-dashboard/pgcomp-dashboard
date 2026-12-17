@@ -1,3 +1,4 @@
+import { GrantedBy } from '@/features/awards/components/GrantedBy';
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardFooter } from "@/components/ui/card";
@@ -137,6 +138,10 @@ export function AwardsTable({
       columnHelper.accessor("title", {
         header: "Prêmio",
         cell: (info) => <TitleCell award={info.row.original} showDuplicate={showSubmitter} />,
+      }),
+      columnHelper.accessor("grantor_name", {
+        header: "Concedido por",
+        cell: (info) => <GrantedBy award={info.row.original} />,
       }),
       columnHelper.accessor("winners", {
         header: "Vencedor(es)",

@@ -18,6 +18,8 @@ class Award extends Model
     protected $fillable = [
         'user_id',
         'title',
+        'granting_type_id',
+        'grantor_id',
         'year',
         'scope',
         'award_category_id',
@@ -28,6 +30,9 @@ class Award extends Model
         'source',
         'source_reference',
     ];
+
+    /** Mostrados em toda listagem, e o concedente entra no nome por extenso. */
+    protected $with = ['grantingType', 'grantor'];
 
     protected $attributes = [
         'source' => 'manual',
@@ -49,6 +54,12 @@ class Award extends Model
     public function winners(): HasMany
     {
         return $this->hasMany(AwardWinner::class)->with('user')->orderBy('id');
+    }
+
+    /** Nome do prêmio com o concedente, se houver: "Best Paper – SBES". */
+    public function fullName(): string
+    {
+        return implode(' – ', array_filter([$this->title, $this->grantor?->name], fn (?string $part) => filled($part)));
     }
 
     /** Só prêmios confirmados: os que aparecem na página pública e contam nos indicadores. */
@@ -116,6 +127,16 @@ class Award extends Model
     public function isInvolving(User $user): bool
     {
         return $this->isSubmittedBy($user) || $this->hasLinkedWinner($user);
+    }
+
+    public function grantingType(): BelongsTo
+    {
+        return $this->belongsTo(AwardGrantingType::class, 'granting_type_id');
+    }
+
+    public function grantor(): BelongsTo
+    {
+        return $this->belongsTo(AwardGrantor::class, 'grantor_id');
     }
 
     public function category(): BelongsTo

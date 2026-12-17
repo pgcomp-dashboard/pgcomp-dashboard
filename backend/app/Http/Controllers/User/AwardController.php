@@ -14,6 +14,8 @@ use App\Enums\AwardStatus;
 use App\Models\Award;
 use App\Models\AwardInclusionNotice;
 use App\Models\AwardCategory;
+use App\Models\AwardGrantingType;
+use App\Models\AwardGrantor;
 use App\Models\AwardWinner;
 use App\Services\AwardReviewService;
 use App\Services\AwardService;
@@ -46,6 +48,28 @@ class AwardController extends Controller
         return AwardCategoryResource::make($category)
             ->response()
             ->setStatusCode($created ? 201 : 200);
+    }
+
+    /** Formas de concessão: o usuário só escolhe; quem cria é a coordenação. */
+    public function grantingTypes()
+    {
+        return response()->json(['data' => AwardGrantingType::listed()->get(['id', 'name'])]);
+    }
+
+    public function grantors()
+    {
+        return response()->json(['data' => AwardGrantor::listed()->get(['id', 'name'])]);
+    }
+
+    /** Cria o concedente durante o cadastro do prêmio, ou devolve o existente com nome equivalente. */
+    public function storeGrantor(AwardCategorySuggestRequest $request)
+    {
+        $grantor = $this->service->findOrCreateGrantor($request->validated()['name']);
+
+        return response()->json(
+            ['data' => $grantor->only(['id', 'name'])],
+            $grantor->wasRecentlyCreated ? 201 : 200,
+        );
     }
 
     /** Docentes e discentes para escolher como premiados. */

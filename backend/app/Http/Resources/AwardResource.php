@@ -12,6 +12,10 @@ class AwardResource extends JsonResource
         return [
             'id' => $this->id,
             'title' => $this->title,
+            'granting_type_id' => $this->granting_type_id,
+            'grantor_id' => $this->grantor_id,
+            'granting_type_name' => $this->grantingType?->name,
+            'grantor_name' => $this->grantor?->name,
             'winners' => $this->whenLoaded('winners', fn () => $this->winners->map(fn ($w) => [
                 'id' => $w->id,
                 'user_id' => $w->user_id,

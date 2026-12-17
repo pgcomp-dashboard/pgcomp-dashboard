@@ -18,7 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { AwardRecipientType, RECIPIENT_TYPE_LABEL, SCOPE_LABEL } from "@/features/awards/types";
+import { GrantedBy } from '@/features/awards/components/GrantedBy';
+import { awardFullName, AwardRecipientType, RECIPIENT_TYPE_LABEL, SCOPE_LABEL } from "@/features/awards/types";
 import PublicLayout from "@/layouts/public/public-layout";
 import { publicService, PublicAward } from "@/services/modules/public.service";
 import { useQuery } from "@tanstack/react-query";
@@ -86,6 +87,10 @@ const columns: ColumnDef<PublicAward, any>[] = [
       </div>
     ),
   }),
+  columnHelper.accessor("grantor_name", {
+    header: "Concedido por",
+    cell: (info) => <GrantedBy award={info.row.original} />,
+  }),
   columnHelper.display({
     id: "winners",
     header: "Vencedor(es)",
@@ -113,8 +118,9 @@ const renderMobileCard = (row: Row<PublicAward>) => {
       <div>
         <Label className="text-xs text-muted-foreground">
           {award.year} · {SCOPE_LABEL[award.scope]}
+          {award.granting_type_name && ` · ${award.granting_type_name}`}
         </Label>
-        <h3 className="font-semibold text-base">{award.title ?? award.category_name}</h3>
+        <h3 className="font-semibold text-base">{awardFullName(award) ?? award.category_name}</h3>
         {award.title && <p className="text-sm text-muted-foreground">{award.category_name}</p>}
       </div>
       <Winners award={award} />

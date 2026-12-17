@@ -10,6 +10,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { useAwardOptions } from '@/features/awards/hooks/useAwards';
 import { AwardCategory, ENABLED_RECIPIENT_TYPES, ImportAwardInput } from '@/features/awards/types';
 import { parseApiError } from '@/services/http-client';
 import { ClipboardCopy, FileJson2, Upload, X } from 'lucide-react';
@@ -27,6 +28,8 @@ const importSchema = z
   .array(
     z.object({
       title: z.string().max(255, 'o nome do prêmio deve ter no máximo 255 caracteres').nullable().optional(),
+      granting_type_name: z.string().nullable().optional(),
+      granted_by: z.string().min(2, 'informe pelo menos 2 caracteres ou null').max(255, 'deve ter no máximo 255 caracteres').nullable().optional(),
       year: z.number({
         required_error: 'campo obrigatório',
         invalid_type_error: 'informe um ano como número',
@@ -71,7 +74,9 @@ const importSchema = z
 
 const exampleJson = `[
   {
-    "title": "Best Paper – ECRTS 2014",
+    "title": "Best Paper",
+    "granting_type_name": "Evento",
+    "granted_by": "ECRTS",
     "year": 2014,
     "scope": "international",
     "award_category_name": "Best paper",
@@ -90,6 +95,8 @@ const exampleJson = `[
 
 const fieldLabels: Record<string, string> = {
   title: 'nome do prêmio',
+  granting_type_name: 'forma de concessão',
+  granted_by: 'concedido por',
   year: 'ano',
   scope: 'abrangência',
   award_category_name: 'categoria',
@@ -157,18 +164,23 @@ export function AwardImportDialog({
   const [ promptCopyStatus, setPromptCopyStatus ] = useState<'idle' | 'copied' | 'error'>('idle');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const categoryNames = categories.map((category) => category.name);
+  const grantingTypes = useAwardOptions('granting-types', open);
+  const grantingTypeNames = (grantingTypes.data ?? []).map((type) => type.name);
   const suggestedPrompt = `Transforme os dados que vou fornecer em um array JSON válido para importar prêmios.
 
 Regras:
 - Não invente nem deduza dados ausentes. Se faltar uma informação obrigatória ou houver dúvida sobre vencedor, categoria, ano ou abrangência, pergunte antes de montar o JSON.
 - Use somente categorias da lista e copie o nome exatamente como está escrito.
-- Cada objeto pode ter title (nome do prêmio; com ele, prêmios já registrados são pulados) e deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
+- Cada objeto pode ter title (só o nome do prêmio, sem evento nem ano; com ele, prêmios já registrados são pulados), granting_type_name (forma de concessão, copiada exatamente da lista, ou null) e granted_by (evento, instituição ou grupo que deu o prêmio, ex.: "SBES", ou null), e deve conter year (número inteiro), scope ("national" ou "international"), award_category_name, description (10 a 5000 caracteres), url (URL válida ou null) e winners (array com 1 a 20 itens).
 - Cada objeto também pode ter source (origem: "spreadsheet" para planilha, o padrão, ou "social_media" para redes sociais) e post_url (link do post, começando com http:// ou https://, ou null). Use "social_media" quando os dados vierem de um post e não invente o link.
 - Cada vencedor deve conter name (nome completo) e recipient_type (${recipientTypesText}).
 - Retorne somente o array JSON, sem markdown nem explicações.
 
 Categorias disponíveis:
 ${categoryNames.length > 0 ? categoryNames.map((name) => `- ${name}`).join('\n') : '(categorias indisponíveis; solicite a lista antes de continuar)'}
+
+Formas de concessão disponíveis:
+${grantingTypeNames.length > 0 ? grantingTypeNames.map((name) => `- ${name}`).join('\n') : '(indisponíveis; use null)'}
 
 Dados de origem:
 [COLE AQUI AS INFORMAÇÕES DOS PRÊMIOS]`;
@@ -347,6 +359,17 @@ Dados de origem:
               <h3 className="font-semibold">Formato e limites</h3>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>O arquivo deve ser um array JSON com 1 a 500 prêmios.</li>
+                <li>
+                  <code>title</code> é opcional: só o nome do prêmio, sem o evento nem o ano.
+                </li>
+                <li>
+                  <code>granting_type_name</code> (forma de concessão) é opcional
+                  {grantingTypeNames.length > 0 && ` e aceita: ${grantingTypeNames.join(', ')}`}.
+                </li>
+                <li>
+                  <code>granted_by</code> (concedido por) é opcional: o evento, a instituição ou o
+                  grupo. Se o nome ainda não existir, é adicionado.
+                </li>
                 <li>O ano deve ser um número inteiro entre 1900 e {currentYear}.</li>
                 <li>
                   <code>scope</code> aceita <code>national</code> ou{' '}

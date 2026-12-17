@@ -33,6 +33,9 @@ interface CategoryFormDialogProps {
   onOpenChange: (open: boolean) => void;
   editing: AwardCategory | null;
   onSave: (name: string) => Promise<void>;
+  noun?: string;
+  description?: string;
+  placeholder?: string;
 }
 
 export function CategoryFormDialog({
@@ -40,6 +43,9 @@ export function CategoryFormDialog({
   onOpenChange,
   editing,
   onSave,
+  noun = 'Categoria',
+  description = 'Categorias agrupam os prêmios, como “Melhor Dissertação”.',
+  placeholder = 'Ex: Melhor Dissertação',
 }: CategoryFormDialogProps) {
   const form = useForm<CategoryFormValues>({
     resolver: zodResolver(categorySchema),
@@ -62,10 +68,10 @@ export function CategoryFormDialog({
       <DialogContent className="sm:max-w-106">
         <DialogHeader>
           <DialogTitle>
-            {editing ? "Editar Categoria" : "Adicionar Categoria"}
+            {editing ? `Editar ${noun}` : `Adicionar ${noun}`}
           </DialogTitle>
           <DialogDescription>
-            Categorias agrupam os prêmios, como “Melhor Dissertação”.
+            {description}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -78,9 +84,9 @@ export function CategoryFormDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Nome da Categoria</FormLabel>
+                  <FormLabel>Nome</FormLabel>
                   <FormControl>
-                    <Input placeholder="Ex: Melhor Dissertação" {...field} />
+                    <Input placeholder={placeholder} {...field} />
                   </FormControl>
                 </FormItem>
               )}

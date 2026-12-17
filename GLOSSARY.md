@@ -30,8 +30,16 @@ Reconhecimento recebido por uma ou mais pessoas. É um registro único, comparti
 _Avoid_: Premiação (como registro), título
 
 **Nome do prêmio**:
-Identifica um prêmio específico dentro da categoria, por exemplo "Best Paper – SBES 2024".
+Identifica um prêmio específico dentro da categoria, por exemplo "Best Paper". Não inclui o concedente nem o ano, que são dados próprios.
 _Avoid_: Título (ambíguo com título acadêmico)
+
+**Forma de concessão**:
+Como o prêmio foi dado: evento, votação, título honorífico, edital ou concurso, outro. Só a coordenação cria formas novas.
+_Avoid_: Tipo de prêmio, origem (que é a do registro)
+
+**Concedente**:
+Evento, instituição ou grupo que deu o prêmio, por exemplo "SBES" ou "UFBA". Na interface, "Concedido por". Qualquer usuário aprovado pode acrescentar.
+_Avoid_: Evento (nem todo concedente é um), entidade promotora (termo do Lattes)
 
 **Categoria de prêmio**:
 Tipo de reconhecimento, por exemplo "Melhor dissertação de mestrado" ou "Best paper".
@@ -57,7 +65,7 @@ Cadastrante ou premiado vinculado de um prêmio.
 _Avoid_: Participante
 
 **Duplicata**:
-Prêmio com a mesma categoria, o mesmo ano, o mesmo nome do prêmio e os mesmos premiados de outro já registrado.
+Prêmio com a mesma categoria, o mesmo ano, o mesmo nome do prêmio, o mesmo concedente e os mesmos premiados de outro já registrado.
 
 **Duplicata parcial**:
 Prêmio com a mesma categoria e o mesmo ano de outro, com pelo menos um premiado em comum, que não é duplicata.

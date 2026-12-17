@@ -11,6 +11,10 @@ export interface AwardCategory {
   awards_count?: number;
 }
 
+/** Item das listas de forma de concessão e de concedente. */
+export type AwardOption = AwardCategory;
+export type AwardOptionKind = 'granting-types' | 'grantors';
+
 export interface AwardSubmitter {
   id: number;
   name: string;
@@ -27,6 +31,10 @@ export interface AwardWinner {
 
 export interface ImportAwardInput {
   title?: string | null;
+  /** Nome de uma forma de concessão já cadastrada. */
+  granting_type_name?: string | null;
+  /** Evento, instituição ou grupo; criado se ainda não existir. */
+  granted_by?: string | null;
   year: number;
   scope: AwardScope;
   award_category_name: string;
@@ -53,8 +61,14 @@ export interface ImportAwardsResult {
 
 export interface Award {
   id: number;
-  /** Nome do prêmio. Prêmios antigos podem não ter. */
+  /** Nome do prêmio, sem concedente nem ano. Prêmios antigos podem não ter. */
   title: string | null;
+  /** Forma de concessão: como o prêmio foi dado (evento, votação…). */
+  granting_type_id: number | null;
+  granting_type_name: string | null;
+  /** Concedente: evento, instituição ou grupo que deu o prêmio. */
+  grantor_id: number | null;
+  grantor_name: string | null;
   winners: AwardWinner[];
   year: number;
   /** Null só em prêmio a revisar. */
@@ -86,6 +100,7 @@ export interface Award {
 export interface AwardCandidate {
   id: number;
   title: string | null;
+  grantor_name: string | null;
   year: number;
   status: AwardStatus;
   category_id: number | null;
@@ -135,6 +150,7 @@ export interface AwardPerson {
 export interface SimilarAward {
   id: number;
   title: string | null;
+  grantor_name: string | null;
   year: number;
   category_name: string | null;
   winners: { name: string; recipient_type: AwardRecipientType }[];
@@ -142,6 +158,8 @@ export interface SimilarAward {
 
 export interface AwardInput {
   title: string | null;
+  granting_type_id: number | null;
+  grantor_id: number | null;
   winners: AwardWinner[];
   year: number;
   scope: AwardScope;
@@ -234,9 +252,13 @@ export function lattesAwardsSummaryText(summary: LattesAwardsSummary): string {
 export const winnerNames = (award: Pick<Award, "winners">) =>
   award.winners.map((w) => w.name).join(", ");
 
+/** "Best Paper – SBES", só o nome se não houver concedente, ou null se o prêmio não tem nome. */
+export const awardFullName = (award: Pick<Award, "title" | "grantor_name">) =>
+  award.title && award.grantor_name ? `${award.title} – ${award.grantor_name}` : award.title;
+
 /** Nome do prêmio para textos e diálogos (prêmios antigos não têm nome). */
-export const awardLabel = (award: Pick<Award, "title" | "winners">) =>
-  award.title ?? winnerNames(award);
+export const awardLabel = (award: Pick<Award, "title" | "grantor_name" | "winners">) =>
+  awardFullName(award) ?? winnerNames(award);
 
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 

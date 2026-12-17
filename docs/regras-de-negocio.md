@@ -38,7 +38,7 @@
 | **Premiado vinculado / não vinculado** | `award_winners.user_id` preenchido (aponta uma conta) ou nulo (só nome + tipo). |
 | **Cadastrante** | Quem criou o prêmio (`awards.user_id`). |
 | **Envolvido** | Cadastrante ou premiado vinculado. |
-| **Duplicata / duplicata parcial** | Mesma categoria + ano + nome do prêmio + mesmos premiados / mesma categoria + ano com ao menos um premiado em comum. |
+| **Duplicata / duplicata parcial** | Mesma categoria + ano + nome do prêmio + concedente + mesmos premiados / mesma categoria + ano com ao menos um premiado em comum. |
 | **Solicitação de banca** | Pedido de composição de banca de qualificação ou defesa (`defense_requests`). |
 | **Ativas / Arquivadas** | Os dois "baldes" do registro de bancas. |
 
@@ -223,7 +223,7 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 
 ### 10.1 Dados
 
-- Prêmio: **nome do prêmio** (`title`), ano (1900…ano atual), abrangência (**nacional/internacional**), **categoria**, descrição (10–5000), link opcional, **comprovante** opcional (PDF/imagem até 10 MB), **origem** (`manual`, `spreadsheet`, `lattes`, `social_media`) e **premiados** (1 a 20).
+- Prêmio: **nome do prêmio** (`title`, sem concedente nem ano), **forma de concessão** opcional (`granting_type_id`: evento, votação, título honorífico…), **concedente** opcional (`grantor_id`, "Concedido por": evento, instituição ou grupo), ano (1900…ano atual), abrangência (**nacional/internacional**), **categoria**, descrição (10–5000), link opcional, **comprovante** opcional (PDF/imagem até 10 MB), **origem** (`manual`, `spreadsheet`, `lattes`, `social_media`) e **premiados** (1 a 20).
 - **Estado** (`awards.status`): **confirmado** (`confirmed`) ou **a revisar** (`to_review`). Só o prêmio a revisar, criado pela importação do Lattes, pode ficar sem categoria e sem abrangência. Os demais nascem confirmados.
 - **Referência na origem** (`source_reference`): o endereço do currículo Lattes ou o link do post (`post_url`). Só a coordenação vê o link do post.
 - Premiado: conta vinculada (docente ou discente) **ou** nome + tipo (*Docente*, *Discente*, *Técnico Administrativo*). Para o vinculado, nome e tipo vêm sempre da conta, não do que o cliente enviou.
@@ -234,6 +234,7 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 | Regra | Detalhe |
 |---|---|
 | Nome do prêmio | Obrigatório para não-admin; opcional para admin. |
+| Forma de concessão e concedente | Opcionais para todos. Prêmios anteriores aos campos ficam sem eles; o nome deles não é separado automaticamente. |
 | Autoinclusão | Não-admin **precisa estar entre os premiados** ao cadastrar. Admin cadastra em nome de outros. |
 | Repetição | A mesma pessoa não pode aparecer duas vezes na lista (422). |
 | Quem edita | Qualquer **envolvido** (cadastrante ou premiado vinculado) ou admin. Editar um prêmio a revisar é **confirmá-lo** (§10.9). |
@@ -247,39 +248,43 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 - Durante o cadastro, qualquer usuário aprovado pode **criar uma categoria**: se já existir uma com nome equivalente (ignorando maiúsculas, acentos e espaços extras), a existente é devolvida (200) em vez de criar outra (201).
 - A coordenação faz o CRUD de categorias (nome único). **Categoria com prêmios não pode ser excluída** (409).
 
+- **Formas de concessão**: só a coordenação cria, renomeia e exclui (`/api/admin/award-granting-types`); os demais só escolhem. Iniciais: Evento, Votação, Título honorífico, Edital ou concurso e Outro.
+- **Concedentes**: qualquer usuário aprovado acrescenta durante o cadastro, e um nome equivalente devolve o existente, como nas categorias. A coordenação renomeia e exclui (`/api/admin/award-grantors`).
+- Forma ou concedente **em uso não pode ser excluído** (409).
+
 ### 10.4 Duplicatas
 
 - **Identidade do premiado**: a conta (`u:<id>`) quando vinculado; senão tipo + nome normalizado.
-- **Chave de duplicata** (`awards.duplicate_key`, índice único) = hash de categoria + ano + nome do prêmio normalizado + identidades ordenadas. **Sem nome do prêmio ou sem categoria não há chave** (logo, não há duplicata exata). O prêmio a revisar só passa pela checagem de duplicata na confirmação.
+- **Chave de duplicata** (`awards.duplicate_key`, índice único) = hash de categoria + ano + nome do prêmio normalizado + concedente (id, se houver) + identidades ordenadas. **Sem nome do prêmio ou sem categoria não há chave** (logo, não há duplicata exata). O prêmio a revisar só passa pela checagem de duplicata na confirmação.
 - **Duplicata exata** → sempre recusada: 409 "Este prêmio já está registrado." com `duplicate_of`. Inclui cadastros simultâneos (a violação do índice é convertida no mesmo 409).
 - **Duplicata parcial** (mesma categoria e ano, ≥ 1 premiado em comum) → 409 com a lista `similar`; o usuário pode confirmar reenviando com `confirm_similar = true`.
-- **Recálculo da chave** quando a identidade de um premiado muda sem edição do prêmio (sair, reivindicar, usuário excluído). Se dois prêmios passarem a ter a mesma chave, **o mais antigo fica com a chave** e o mais novo fica sem chave, marcado com `possible_duplicate_of` (selo para a coordenação resolver). Editar um prêmio marcado sem mexer em categoria/ano/nome/premiados mantém a marca; excluir ou editar o prêmio "original" reavalia os marcados.
+- **Recálculo da chave** quando a identidade de um premiado muda sem edição do prêmio (sair, reivindicar, usuário excluído). Se dois prêmios passarem a ter a mesma chave, **o mais antigo fica com a chave** e o mais novo fica sem chave, marcado com `possible_duplicate_of` (selo para a coordenação resolver). Editar um prêmio marcado sem mexer em categoria/ano/nome/concedente/premiados mantém a marca; excluir ou editar o prêmio "original" reavalia os marcados.
 
 ### 10.5 Reivindicar e sair
 
 - **Reivindicar**: o usuário vê prêmios com premiado **não vinculado** cujo nome normalizado é **igual** ao seu (o tipo não é comparado) e nos quais ainda não é premiado vinculado. Ao reivindicar, o premiado passa a apontar para a conta dele. Recusado se o premiado já estiver vinculado, se o usuário já for premiado ou se os nomes não baterem.
 - **Sair do prêmio**: um premiado vinculado que **não é o cadastrante** desfaz o próprio vínculo; o nome continua no prêmio (premiado não vinculado). O cadastrante recebe 422 (deve excluir); quem não é premiado vinculado recebe 403.
-- Quem sai **não volta pelo Lattes**, mesmo que nunca tenha enviado o currículo (tenha entrado por cadastro ou reivindicação): a recusa é registrada por pessoa, ano e nome do prêmio.
+- Quem sai **não volta pelo Lattes**, mesmo que nunca tenha enviado o currículo (tenha entrado por cadastro ou reivindicação): a recusa é registrada por pessoa, ano e nome do prêmio com o concedente.
 
 ### 10.6 Importação em lote (planilha)
 
 - Disponível em "Meus prêmios" para qualquer usuário aprovado (até 500 linhas). Categoria referenciada pelo **nome exato**, que precisa existir.
 - Premiados são vinculados automaticamente quando há **exatamente uma** conta com o mesmo nome (sem diferenciar maiúsculas) e o mesmo tipo; senão ficam não vinculados e são listados no resultado.
-- Linhas **com nome do prêmio** que sejam duplicata de um prêmio existente (ou de uma linha anterior do lote) são **puladas** (`skipped_duplicates`). Linhas sem nome entram sem checagem.
+- Linhas **com nome do prêmio** que sejam duplicata de um prêmio existente (ou de uma linha anterior do lote) são **puladas** (`skipped_duplicates`). Linhas sem nome entram sem checagem. A forma de concessão (`granting_type_name`) é opcional e precisa existir. O concedente (`granted_by`) é opcional e é criado se ainda não existir.
 - Cada linha pode informar a **origem** (`source`): `spreadsheet` (padrão, quando omitida) ou `social_media`; e o **link do post** (`post_url`, só `http`/`https`, até 2048 caracteres), guardado na referência na origem. Origem ou link inválido recusa o lote inteiro (422).
 - O importador vira o cadastrante.
 
 ### 10.7 Listagem pública e dashboard
 
 - Só prêmios **confirmados** aparecem na página pública e contam no dashboard; os a revisar ficam de fora de todos os indicadores.
-- `GET /api/public/awards` (sem login, 60 req/min): os prêmios confirmados com nome, ano, categoria, abrangência, descrição, link e premiados (**só nome e tipo** — sem e-mail, conta, cadastrante ou comprovante). Os filtros (intervalo de anos, pessoa, categoria) rodam no navegador e ficam na URL de `/premios`.
+- `GET /api/public/awards` (sem login, 60 req/min): os prêmios confirmados com nome, forma de concessão, concedente, ano, categoria, abrangência, descrição, link e premiados (**só nome e tipo** — sem e-mail, conta, cadastrante ou comprovante). Os filtros (intervalo de anos, pessoa, categoria) rodam no navegador e ficam na URL de `/premios`.
 - Dashboard da coordenação: totais por tipo de premiado (contando pessoas), por abrangência, por categoria e por ano; análise anual com prêmios nacionais/internacionais e prêmios com ao menos um discente/docente. Filtro por ano(s).
 
 ### 10.8 Importação do Lattes
 
 Vale para o envio pelo portal, o envio pela coordenação em nome de alguém e a carga inicial dos XMLs guardados (`php artisan awards:import-lattes`, segura de repetir). O dono do currículo é sempre o cadastrante.
 
-Um **item** é identificado pelo currículo, pelo ano e pelo nome do prêmio normalizado (nome em inglês quando o português está vazio). Um item **casa** com os prêmios, confirmados ou a revisar, do mesmo ano e nome normalizado. Para cada item, na ordem:
+Um **item** é identificado pelo currículo, pelo ano e pelo nome do prêmio normalizado (nome em inglês quando o português está vazio). Um item **casa** com os prêmios, confirmados ou a revisar, do mesmo ano e nome normalizado. O Lattes costuma trazer o evento dentro do nome. Por isso, um prêmio **com concedente** casa por nome + concedente, sem contar pontuação nem o ano: o item "Best Paper – SBES 2024" casa com o prêmio "Best Paper" concedido por "SBES". Só o nome igual basta quando o prêmio não tem concedente, ainda está a revisar, já cita o concedente no nome ou tem como concedente a entidade promotora do item. Nos demais casos não vincula, mas o prêmio é oferecido em "É este prêmio?". Para cada item, na ordem:
 
 | Situação | Resultado no resumo | Efeito |
 |---|---|---|
@@ -288,7 +293,7 @@ Um **item** é identificado pelo currículo, pelo ano e pelo nome do prêmio nor
 | O dono já é premiado vinculado num prêmio que casa | já existente | Nada muda no prêmio. |
 | Casa com exatamente um prêmio que tem premiado não vinculado com o nome do dono | vinculado | O premiado passa a apontar para a conta dele. |
 | Casa com exatamente um prêmio sem o dono | acrescentado | O dono entra como premiado. |
-| Não casa, ou casa com mais de um | criado a revisar | Prêmio novo, sem categoria nem abrangência, origem Currículo Lattes, descrição "Concedido por {entidade}." (ou "Prêmio registrado no Currículo Lattes."). |
+| Não casa, ou casa com mais de um | criado a revisar | Prêmio novo, sem categoria nem abrangência, origem Currículo Lattes, concedente = entidade promotora (criado se não existir), descrição "Concedido por {entidade}." (ou "Prêmio registrado no Currículo Lattes."). |
 
 - A importação **nunca apaga** prêmios nem muda o estado ou os dados de um prêmio existente; só acrescenta ou vincula o dono.
 - Envios simultâneos são **enfileirados**: uma importação de prêmios por vez, para o mesmo prêmio não ser criado duas vezes.

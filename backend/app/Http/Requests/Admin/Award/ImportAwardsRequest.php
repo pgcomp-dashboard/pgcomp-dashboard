@@ -26,6 +26,9 @@ class ImportAwardsRequest extends FormRequest
             'awards' => ['required', 'array', 'min:1', 'max:500'],
             'awards.*' => ['required', 'array'],
             'awards.*.title' => ['nullable', 'string', 'max:255'],
+            // A forma precisa existir (só a coordenação cria); o concedente novo é criado na importação.
+            'awards.*.granting_type_name' => ['nullable', 'string', 'exists:award_granting_types,name'],
+            'awards.*.granted_by' => ['nullable', 'string', 'min:2', 'max:255'],
             'awards.*.year' => ['required', 'integer', 'min:1900', 'max:' . date('Y')],
             'awards.*.scope' => ['required', Rule::enum(AwardScope::class)],
             'awards.*.award_category_name' => ['required', 'string', 'exists:award_categories,name'],

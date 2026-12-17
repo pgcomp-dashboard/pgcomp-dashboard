@@ -12,6 +12,7 @@ class AwardCandidateResource extends JsonResource
         return [
             'id' => $this->id,
             'title' => $this->title,
+            'grantor_name' => $this->grantor?->name,
             'year' => $this->year,
             'status' => $this->status?->value,
             'category_id' => $this->award_category_id,

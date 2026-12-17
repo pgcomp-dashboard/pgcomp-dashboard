@@ -44,7 +44,7 @@ class AwardReviewService
     /**
      * Candidatos de "É este prêmio?" (CA-83): prêmios do mesmo ano, exceto o próprio, em que
      * orientador, coorientador, orientandos ou coorientandos das pessoas de referência são
-     * premiados vinculados, mais os que casam por ano + nome normalizado (CA-60).
+     * premiados vinculados, mais os do mesmo ano com o mesmo nome normalizado, de qualquer concedente (CA-60).
      *
      * @param iterable<User> $people
      * @return Collection<int, Award>
@@ -67,7 +67,7 @@ class AwardReviewService
             ->whereHas('winners', fn ($q) => $q->whereIn('user_id', $relatedIds))
             ->pluck('id');
 
-        $byTitle = $this->checker->awardsNamed($award->year, AwardDuplicateChecker::normalize($award->title))
+        $byTitle = $this->checker->awardsNamed($award->year, AwardDuplicateChecker::normalize($award->title), anyGrantor: true)
             ->reject(fn (Award $other) => $other->id === $award->id)
             ->pluck('id');
 

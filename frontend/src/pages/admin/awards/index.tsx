@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DiscardAwardDialog } from '@/features/awards/components/DiscardAwardDialog';
+import { AwardOptionsManager } from '@/features/awards/components/AwardOptionsManager';
 import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
 import { AwardsDashboard } from "@/features/awards/components/AwardsDashboard";
 import { AwardsAnnualAnalysis } from "@/features/awards/components/AwardsAnnualAnalysis";
@@ -82,7 +83,7 @@ export default function AwardsPage() {
       </header>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
+        <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
           <TabsTrigger value="annual-analysis">Análise anual</TabsTrigger>
           <TabsTrigger value="awards" className="gap-2">
@@ -94,6 +95,8 @@ export default function AwardsPage() {
             )}
           </TabsTrigger>
           <TabsTrigger value="categories">Categorias</TabsTrigger>
+          <TabsTrigger value="granting-types">Formas de concessão</TabsTrigger>
+          <TabsTrigger value="grantors">Concedentes</TabsTrigger>
         </TabsList>
 
         <TabsContent value="dashboard" className="pt-4">
@@ -201,6 +204,12 @@ export default function AwardsPage() {
             onEdit={(category) => setCategoryForm({ open: true, editing: category })}
             onDelete={setCategoryToDelete}
           />
+        </TabsContent>
+        <TabsContent value="granting-types" className="pt-4">
+          <AwardOptionsManager kind="granting-types" />
+        </TabsContent>
+        <TabsContent value="grantors" className="pt-4">
+          <AwardOptionsManager kind="grantors" />
         </TabsContent>
       </Tabs>
 

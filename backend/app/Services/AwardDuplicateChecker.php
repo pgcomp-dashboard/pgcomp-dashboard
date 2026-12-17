@@ -14,8 +14,8 @@ use Illuminate\Support\Str;
  * Regras de duplicata de prêmio, num lugar só (cadastro, edição, importação,
  * reivindicação, sair do prêmio, exclusão de usuário e importadores futuros).
  *
- * - Duplicata: mesma chave (categoria + ano + nome do prêmio + identidades dos
- *   premiados). Barrada também pelo índice único em awards.duplicate_key.
+ * - Duplicata: mesma chave (categoria + ano + nome do prêmio + concedente, se houver +
+ *   identidades dos premiados). Barrada também pelo índice único em awards.duplicate_key.
  * - Duplicata parcial: mesma categoria e ano, com premiado em comum, sem ser duplicata.
  *
  * Decisão e consequências: docs/adr/0001-chave-de-duplicata-de-premios.md.
@@ -60,16 +60,20 @@ class AwardDuplicateChecker
 
     /**
      * Chave de duplicata. Sem nome do prêmio não há duplicata exata, e sem categoria
-     * (prêmio a revisar) também não: nos dois casos a chave é null.
+     * (prêmio a revisar) também não: nos dois casos a chave é null. O concedente só entra na
+     * chave quando informado, o que mantém válidas as chaves dos prêmios sem concedente.
+     * Entra pelo id: corrigir o nome dele não muda a chave.
      */
-    public function keyFor(?int $categoryId, int $year, ?string $title, array $identities): ?string
+    public function keyFor(?int $categoryId, int $year, ?string $title, ?int $grantorId, array $identities): ?string
     {
         $normalizedTitle = self::normalize($title);
         if ($normalizedTitle === '' || $categoryId === null) {
             return null;
         }
 
-        return hash('sha256', implode("\n", [$categoryId, $year, $normalizedTitle, ...$identities]));
+        $grantorPart = $grantorId === null ? [] : ["g:{$grantorId}"];
+
+        return hash('sha256', implode("\n", [$categoryId, $year, $normalizedTitle, ...$grantorPart, ...$identities]));
     }
 
     /**
@@ -111,9 +115,15 @@ class AwardDuplicateChecker
      * Prêmios (confirmados ou a revisar) do ano com o mesmo nome já normalizado, do mais antigo
      * ao mais novo. É o casamento do Lattes (CA-57 a CA-60); nome vazio não casa com nada.
      *
+     * O Lattes costuma trazer o evento dentro do nome ("Best Paper – SBES 2024"). Por isso, o
+     * prêmio com concedente casa pelo nome junto do concedente. Só o nome, que se repete entre
+     * eventos, não basta: ver isNamed().
+     *
+     * @param string $promoter entidade promotora informada pelo Lattes
+     * @param bool $anyGrantor aceita também o mesmo nome de qualquer concedente (para oferecer, não para vincular)
      * @return Collection<int, Award> com os premiados
      */
-    public function awardsNamed(int $year, string $normalizedTitle): Collection
+    public function awardsNamed(int $year, string $normalizedTitle, string $promoter = '', bool $anyGrantor = false): Collection
     {
         if ($normalizedTitle === '') {
             return collect();
@@ -124,8 +134,36 @@ class AwardDuplicateChecker
             ->whereNotNull('title')
             ->orderBy('id')
             ->get()
-            ->filter(fn (Award $award) => self::normalize($award->title) === $normalizedTitle)
+            ->filter(fn (Award $award) => self::isNamed($award, $normalizedTitle, $promoter)
+                || ($anyGrantor && self::normalize($award->title) === $normalizedTitle))
             ->values();
+    }
+
+    /**
+     * O mesmo nome basta se o prêmio não tem concedente, se ainda está a revisar (o nome é o do
+     * Lattes, sem separar o evento), se o nome já cita o concedente ou se a entidade é a mesma.
+     */
+    private static function isNamed(Award $award, string $normalizedTitle, string $promoter): bool
+    {
+        $words = fn (?string $text) => self::words($text, $award->year);
+        $grantor = $words($award->grantor?->name);
+
+        if (self::normalize($award->title) === $normalizedTitle) {
+            return $grantor === ''
+                || $award->isToReview()
+                || $words($promoter) === $grantor
+                || str_contains(" {$words($award->title)} ", " {$grantor} ");
+        }
+
+        return $grantor !== '' && $words($award->fullName()) === $words($normalizedTitle);
+    }
+
+    /** Só as palavras do texto normalizado, sem pontuação e sem o ano do prêmio. */
+    private static function words(?string $text, int $year): string
+    {
+        $words = preg_split('/[^a-z0-9]+/', self::normalize($text), -1, PREG_SPLIT_NO_EMPTY);
+
+        return implode(' ', array_filter($words, fn (string $word) => $word !== (string) $year));
     }
 
     /** @return Collection<int, Award> mesma categoria e ano, com pelo menos um premiado em comum */
@@ -189,6 +227,7 @@ class AwardDuplicateChecker
             $award->award_category_id,
             $award->year,
             $award->title,
+            $award->grantor_id,
             $this->identitiesOf($award->winners),
         );
 
