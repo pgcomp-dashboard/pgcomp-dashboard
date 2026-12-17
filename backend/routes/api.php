@@ -13,6 +13,8 @@ use App\Http\Controllers\Admin\AwardController;
 use App\Http\Controllers\Admin\DefenseRequestController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\Admin\AwardDashboardController;
+use App\Http\Controllers\Admin\AwardGrantingTypeController;
+use App\Http\Controllers\Admin\AwardGrantorController;
 use App\Http\Controllers\Admin\InternationalizationActionController;
 use App\Http\Controllers\Admin\InternationalizationCategoryController;
 use App\Http\Controllers\Admin\InternationalizationDashboardController;
@@ -139,6 +141,9 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::delete('defense-requests/{defense_request}/permanent', [UserDefenseRequestController::class, 'forceDestroy'])->withTrashed();
         Route::get('award-categories', [UserAwardController::class, 'categories']);
         Route::post('award-categories', [UserAwardController::class, 'storeCategory']);
+        Route::get('award-granting-types', [UserAwardController::class, 'grantingTypes']);
+        Route::get('award-grantors', [UserAwardController::class, 'grantors']);
+        Route::post('award-grantors', [UserAwardController::class, 'storeGrantor']);
         Route::get('award-people', [UserAwardController::class, 'people']);
         Route::get('awards/{award}/attachment', [UserAwardController::class, 'attachment']);
         Route::post('awards/import', [UserAwardController::class, 'import']);
@@ -190,6 +195,8 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
 
         // Prêmios
         Route::apiResource('award-categories', AwardCategoryController::class)->except(['show']);
+        Route::apiResource('award-granting-types', AwardGrantingTypeController::class)->except(['show'])->parameters(['award-granting-types' => 'id']);
+        Route::apiResource('award-grantors', AwardGrantorController::class)->except(['show'])->parameters(['award-grantors' => 'id']);
         Route::get('board-register', [\App\Http\Controllers\Admin\BoardRegisterController::class, 'index']);
         Route::get('board-register/{kind}/{stamp}', [\App\Http\Controllers\Admin\BoardRegisterController::class, 'show']);
         Route::put('board-register/{kind}/{stamp}', [\App\Http\Controllers\Admin\BoardRegisterController::class, 'update']);

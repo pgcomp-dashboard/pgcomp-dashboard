@@ -12,6 +12,9 @@ interface CategoriesTableProps {
   isLoading: boolean;
   onEdit: (category: AwardCategory) => void;
   onDelete: (category: AwardCategory) => void;
+  /** Nome do item, para reaproveitar a tabela nas outras listas de prêmios. */
+  noun?: string;
+  emptyMessage?: string;
 }
 
 const columnHelper = createColumnHelper<AwardCategory>();
@@ -21,11 +24,13 @@ export function CategoriesTable({
   isLoading,
   onEdit,
   onDelete,
+  noun = 'Categoria',
+  emptyMessage = 'Nenhuma categoria cadastrada.',
 }: CategoriesTableProps) {
   const columns = useMemo<ColumnDef<AwardCategory, any>[]>(
     () => [
       columnHelper.accessor("name", {
-        header: "Categoria",
+        header: noun,
         cell: (info) => <div className="font-medium">{info.getValue()}</div>,
       }),
       columnHelper.display({
@@ -44,7 +49,7 @@ export function CategoriesTable({
               variant="ghost"
               size="icon"
               className="h-8 w-8"
-              aria-label="Editar categoria"
+              aria-label={`Editar ${noun.toLowerCase()}`}
               onClick={() => onEdit(info.row.original)}
             >
               <Pencil className="h-4 w-4" />
@@ -53,7 +58,7 @@ export function CategoriesTable({
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-destructive hover:text-destructive"
-              aria-label="Excluir categoria"
+              aria-label={`Excluir ${noun.toLowerCase()}`}
               onClick={() => onDelete(info.row.original)}
             >
               <Trash2 className="h-4 w-4" />
@@ -62,7 +67,7 @@ export function CategoriesTable({
         ),
       }),
     ],
-    [onEdit, onDelete],
+    [onEdit, onDelete, noun],
   );
 
   const renderMobileCard = (row: Row<AwardCategory>) => {
@@ -70,7 +75,7 @@ export function CategoriesTable({
     return (
       <div className="flex flex-col gap-3">
         <div>
-          <Label className="text-xs text-muted-foreground">Categoria</Label>
+          <Label className="text-xs text-muted-foreground">{noun}</Label>
           <h3 className="font-semibold text-base">{category.name}</h3>
         </div>
         <div>
@@ -100,7 +105,7 @@ export function CategoriesTable({
       columns={columns}
       data={categories}
       isLoading={isLoading}
-      emptyMessage="Nenhuma categoria cadastrada."
+      emptyMessage={emptyMessage}
       renderMobileCard={renderMobileCard}
     />
   );

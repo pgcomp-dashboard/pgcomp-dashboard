@@ -4,7 +4,7 @@ namespace App\Http\Requests\Admin\Award;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Categoria criada por um usuário durante o cadastro de um prêmio. */
+/** Categoria ou concedente criado por um usuário durante o cadastro de um prêmio. */
 class AwardCategorySuggestRequest extends FormRequest
 {
     public function authorize(): bool

@@ -108,14 +108,15 @@ class LattesAwardImporter
             return LattesAwardOutcome::ALREADY_EXISTING;
         }
 
-        $matches = $this->checker->awardsNamed($year, $normalized);
+        $promoter = trim((string) ($item['promoter'] ?? ''));
+        $matches = $this->checker->awardsNamed($year, $normalized, $promoter);
 
         // O dono saiu de um prêmio com este ano e nome, ou de um dos que casam (renomeado depois).
         if ($this->declinedBy($owner, $year, $identity['title_key'], $matches)) {
             return LattesAwardOutcome::ALREADY_EXISTING;
         }
 
-        [$award, $outcome] = $this->joinOrCreate($owner, $matches, $title, $year, trim((string) ($item['promoter'] ?? '')), $lattesId);
+        [$award, $outcome] = $this->joinOrCreate($owner, $matches, $title, $year, $promoter, $lattesId);
 
         LattesAwardItem::create([
             ...$identity,
@@ -179,6 +180,7 @@ class LattesAwardImporter
         $award = new Award([
             'user_id' => $owner->id,
             'title' => $title,
+            'grantor_id' => $this->awards->findOrCreateGrantor($promoter)?->id,
             'year' => $year,
             'description' => $promoter !== '' ? "Concedido por {$promoter}." : self::DESCRIPTION_WITHOUT_PROMOTER,
             'source' => AwardSource::LATTES,

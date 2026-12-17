@@ -26,6 +26,8 @@ class AwardRequest extends FormRequest
     {
         return [
             'title' => [Rule::requiredIf(fn () => ! $this->isAdmin()), 'nullable', 'string', 'max:255'],
+            'granting_type_id' => ['nullable', 'integer', 'exists:award_granting_types,id'],
+            'grantor_id' => ['nullable', 'integer', 'exists:award_grantors,id'],
             'winners' => ['required', 'array', 'min:1', 'max:20'],
             'winners.*.user_id' => [
                 'nullable',

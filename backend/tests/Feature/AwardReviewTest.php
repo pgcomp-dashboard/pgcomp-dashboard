@@ -153,8 +153,9 @@ class AwardReviewTest extends TestCase
         $existing = $this->manualAward($this->carla, ['winners' => [$this->link($this->ana), $this->link($this->carla)]]);
         $id = $this->anaToReview('Prêmio CTD', 2024);
 
-        // Duplicata: mesmo nome, categoria, ano e premiados.
+        // Duplicata: mesmo nome, categoria, ano, concedente (nenhum) e premiados.
         $this->actingAs($this->ana)->postJson("/api/portal/awards/{$id}", $this->payload([
+            'grantor_id' => null,
             'winners' => [$this->link($this->ana), $this->link($this->carla)],
         ]))->assertStatus(409)->assertJsonPath('duplicate_of', $existing);
         $this->assertSame('to_review', collect($this->myAwards($this->ana))->firstWhere('id', $id)['status']);

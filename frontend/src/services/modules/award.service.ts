@@ -3,6 +3,8 @@ import {
   AwardCandidate,
   AwardCategory,
   AwardInput,
+  AwardOption,
+  AwardOptionKind,
   AwardPerson,
   AwardsDashboardSummary,
   AwardsPendingCount,
@@ -15,6 +17,8 @@ function toFormData(input: AwardInput): FormData {
   const form = new FormData();
   // Vazio vira null no backend (prêmios antigos e cadastros da coordenação podem não ter nome).
   form.append("title", input.title ?? "");
+  form.append("granting_type_id", String(input.granting_type_id ?? ""));
+  form.append("grantor_id", String(input.grantor_id ?? ""));
   input.winners.forEach((winner, index) => {
     // Premiado vinculado vai pela conta escolhida, não pelo nome (homônimos).
     if (winner.user_id) form.append(`winners[${index}][user_id]`, String(winner.user_id));
@@ -105,6 +109,18 @@ export const myAwardService = {
     return response.data;
   },
 
+  /** Formas de concessão ou concedentes, para escolher no formulário. */
+  async listOptions(kind: AwardOptionKind) {
+    const response = await apiClient.get<{ data: AwardOption[] }>(`/api/portal/award-${kind}`);
+    return response.data;
+  },
+
+  /** Cria o concedente, ou devolve o existente com nome equivalente. */
+  async createGrantor(input: { name: string }) {
+    const response = await apiClient.post<{ data: AwardOption }>('/api/portal/award-grantors', input);
+    return response.data;
+  },
+
   /** Docentes e discentes que podem ser escolhidos como premiados. */
   async listPeople() {
     const response = await apiClient.get<{ data: AwardPerson[] }>(
@@ -189,6 +205,25 @@ export const awardService = {
 
   async deleteCategory(id: number) {
     await apiClient.delete<void>(`/api/admin/award-categories/${id}`);
+  },
+
+  async listOptions(kind: AwardOptionKind) {
+    const response = await apiClient.get<{ data: AwardOption[] }>(`/api/admin/award-${kind}`);
+    return response.data;
+  },
+
+  async createOption({ kind, name }: { kind: AwardOptionKind; name: string }) {
+    const response = await apiClient.post<{ data: AwardOption }>(`/api/admin/award-${kind}`, { name });
+    return response.data;
+  },
+
+  async updateOption({ kind, id, name }: { kind: AwardOptionKind; id: number; name: string }) {
+    const response = await apiClient.put<{ data: AwardOption }>(`/api/admin/award-${kind}/${id}`, { name });
+    return response.data;
+  },
+
+  async deleteOption({ kind, id }: { kind: AwardOptionKind; id: number }) {
+    await apiClient.delete<void>(`/api/admin/award-${kind}/${id}`);
   },
 
   /** "É este" em nome de uma pessoa premiada vinculada do prêmio a revisar. */

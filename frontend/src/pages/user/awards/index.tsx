@@ -18,7 +18,7 @@ import { AwardImportDialog } from "@/features/awards/components/AwardImportDialo
 import { AwardsTable, ToReviewBadge } from '@/features/awards/components/AwardsTable';
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { useAwardsPendingCount, useMyAwards } from '@/features/awards/hooks/useAwards';
-import { Award, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, winnerNames } from '@/features/awards/types';
+import { Award, awardFullName, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, winnerNames } from '@/features/awards/types';
 import useAuth from "@/hooks/auth";
 import { myAwardService } from "@/services/modules/award.service";
 import { Check, ClipboardCheck, Download, Info, Loader2, LogOut, Plus, UserCheck, XCircle } from 'lucide-react';
@@ -386,7 +386,7 @@ function ClaimableSection({ awards, isLoading, isError, claimingId, onClaim }: C
           return (
             <li key={award.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <p className="font-medium">{award.title ?? award.category_name ?? 'Prêmio sem nome'}</p>
+                <p className="font-medium">{awardFullName(award) ?? award.category_name ?? 'Prêmio sem nome'}</p>
                 <p className="text-sm text-muted-foreground">
                   {award.category_name ?? 'Sem categoria'} · {award.year} · {award.winners.map((w) => w.name).join(', ')}
                 </p>

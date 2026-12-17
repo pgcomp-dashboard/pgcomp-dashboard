@@ -13,4 +13,5 @@ O Currículo Lattes informa, para cada prêmio, só o nome, a entidade promotora
 ## Consequências
 
 - Nomes muito genéricos no Lattes (ex.: "Best Paper") no mesmo ano podem casar com o prêmio errado. A tela de revisão mitiga parte disso: oferece "É este prêmio?" com os prêmios do mesmo ano do orientador ou dos orientandos. O vínculo automático acontece **só** com o dono do currículo, nunca com terceiros.
+- O Lattes traz o evento dentro do nome. Desde 2026-12-15, com o concedente em campo separado, um prêmio com concedente casa por ano + nome + concedente, sem contar pontuação nem o ano no texto. Só o nome basta se o prêmio ainda está a revisar ou se a entidade promotora é o próprio concedente.
 - O vínculo automático é uma exceção à regra de que criar conta nunca vincula premiados. Aqui a evidência é o próprio currículo da pessoa, e não a coincidência de nomes.

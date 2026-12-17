@@ -36,11 +36,13 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { CategoryPicker } from "@/features/awards/components/CategoryPicker";
+import { GrantingTypePicker, GrantorPicker } from "@/features/awards/components/GrantingPickers";
 import { PersonPicker } from "@/features/awards/components/PersonPicker";
-import { useAwardPeople } from "@/features/awards/hooks/useAwards";
+import { useAwardPeople, useIsCreatingAwardOption } from '@/features/awards/hooks/useAwards';
 import {
   ATTACHMENT_MAX_BYTES,
   asAwardDuplicate,
+  awardFullName,
   Award,
   AwardCategory,
   AwardInput,
@@ -72,8 +74,10 @@ function buildSchema(titleRequired: boolean) {
       .string()
       .max(255, "O nome do prêmio deve ter no máximo 255 caracteres")
       .refine((v) => !titleRequired || v.trim().length > 0, {
-        message: "Informe o nome do prêmio e do evento",
+        message: "Informe o nome do prêmio",
       }),
+    granting_type_id: z.string(),
+    grantor_id: z.string(),
     winners: z
       .array(
         z.object({
@@ -164,6 +168,7 @@ export function AwardFormDialog({
   const auth = useAuth();
   const isAdmin = !!auth?.isAdmin;
   const people = useAwardPeople(open);
+  const creatingOption = useIsCreatingAwardOption();
   const reviewing = !!editing && isToReview(editing);
   const missing = editing ? missingFieldsText(editing) : null;
   const peopleList = useMemo(() => people.data ?? [], [people.data]);
@@ -186,6 +191,8 @@ export function AwardFormDialog({
     if (editing) {
       form.reset({
         title: editing.title ?? "",
+        granting_type_id: String(editing.granting_type_id ?? ""),
+        grantor_id: String(editing.grantor_id ?? ""),
         winners: editing.winners.map((winner) => ({
           linked: !!winner.user_id,
           user_id: winner.user_id ?? null,
@@ -208,6 +215,8 @@ export function AwardFormDialog({
     const myType = me?.type === "professor" || me?.type === "student" ? me.type : null;
     form.reset({
       title: "",
+      granting_type_id: "",
+      grantor_id: "",
       winners: [
         !isAdmin && me?.id && myType
           ? { linked: true, user_id: me.id, name: me.name, recipient_type: myType }
@@ -255,6 +264,8 @@ export function AwardFormDialog({
   const handleSubmit = (values: AwardFormValues) =>
     submit({
       title: values.title.trim() || null,
+      granting_type_id: Number(values.granting_type_id) || null,
+      grantor_id: Number(values.grantor_id) || null,
       winners: values.winners.map((winner) => {
         if (winner.linked && winner.user_id) {
           const person = peopleList.find((p) => p.id === winner.user_id);
@@ -318,14 +329,39 @@ export function AwardFormDialog({
                   name="title"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Nome do prêmio e do evento{isAdmin ? ' (opcional para a coordenação)' : ''}</FormLabel>
+                      <FormLabel>Nome do prêmio{isAdmin ? ' (opcional para a coordenação)' : ''}</FormLabel>
                       <FormControl>
-                        <Input placeholder="Ex.: Best Paper – SBES 2024" {...field} />
+                        <Input placeholder="Ex.: Best Paper" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="granting_type_id"
+                    render={({ field }) => (
+                      <FormItem className="grid-cols-1">
+                        <FormLabel>Forma de concessão (opcional)</FormLabel>
+                        <GrantingTypePicker value={field.value ?? ""} onChange={field.onChange} enabled={open} />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="grantor_id"
+                    render={({ field }) => (
+                      <FormItem className="grid-cols-1">
+                        <FormLabel>Concedido por (opcional)</FormLabel>
+                        <GrantorPicker value={field.value ?? ""} onChange={field.onChange} enabled={open} />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
 
                 <div className="space-y-2">
                   <FormLabel>Pessoas premiadas</FormLabel>
@@ -501,7 +537,7 @@ export function AwardFormDialog({
                   control={form.control}
                   name="category_id"
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="grid-cols-1">
                       <FormLabel>Categoria</FormLabel>
                       <CategoryPicker
                         categories={categories}
@@ -594,7 +630,7 @@ export function AwardFormDialog({
                 >
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={form.formState.isSubmitting || locked}>
+                <Button type="submit" disabled={form.formState.isSubmitting || locked || creatingOption}>
                   {form.formState.isSubmitting ? 'Salvando…' : reviewing ? 'Confirmar prêmio' : 'Salvar'}
                 </Button>
               </DialogFooter>
@@ -615,7 +651,7 @@ export function AwardFormDialog({
           <ul className="space-y-2 text-sm">
             {similar?.awards.map((award) => (
               <li key={award.id} className="rounded-md border p-2">
-                <p className="font-medium">{award.title ?? "Prêmio sem nome"}</p>
+                <p className="font-medium">{awardFullName(award) ?? "Prêmio sem nome"}</p>
                 <p className="text-muted-foreground">
                   {award.category_name} · {award.year}
                 </p>

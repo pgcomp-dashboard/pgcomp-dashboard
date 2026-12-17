@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAwardCandidates } from '@/features/awards/hooks/useAwards';
-import { Award, AwardCandidate, RECIPIENT_TYPE_LABEL } from '@/features/awards/types';
+import { Award, AwardCandidate, awardFullName, RECIPIENT_TYPE_LABEL } from '@/features/awards/types';
 import { parseApiError } from '@/services/http-client';
 import { Loader2, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -103,7 +103,7 @@ export function AwardCandidatesPanel({ area, award, onInclude, isIncluding }: Aw
             <li key={candidate.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
-                  {candidate.title ?? 'Prêmio sem nome'}{' '}
+                  {awardFullName(candidate) ?? 'Prêmio sem nome'}{' '}
                   <span className="text-xs font-normal text-muted-foreground">#{candidate.id}</span>
                 </p>
                 <p className="text-muted-foreground">

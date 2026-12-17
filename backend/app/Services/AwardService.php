@@ -10,6 +10,8 @@ use App\Enums\UserType;
 use App\Exceptions\AwardDuplicate;
 use App\Models\Award;
 use App\Models\AwardCategory;
+use App\Models\AwardGrantingType;
+use App\Models\AwardGrantor;
 use App\Models\AwardWinner;
 use App\Models\LattesAwardItem;
 use App\Models\User;
@@ -74,12 +76,14 @@ class AwardService
         unset($data['winners'], $data['confirm_similar']);
         $data['award_category_id'] = (int) $data['award_category_id'];
         $data['year'] = (int) $data['year'];
+        // Cliente que não envia o concedente não o apaga, e a chave considera o que fica gravado.
+        $data += ['grantor_id' => $award->grantor_id];
 
-        // Prêmio marcado como possível duplicata, editado sem mexer em categoria, ano, nome ou
+        // Prêmio marcado como possível duplicata, editado sem mexer em categoria, ano, nome, concedente ou
         // premiados: a coincidência continua, então não há o que recusar e a marca fica.
         $keepsMark = $award->possible_duplicate_of !== null
-            && $this->checker->keyFor($data['award_category_id'], $data['year'], $data['title'] ?? null, $this->checker->identitiesOf($winners))
-                === $this->checker->keyFor($award->award_category_id, $award->year, $award->title, $this->checker->identitiesOf($award->winners));
+            && $this->checker->keyFor($data['award_category_id'], $data['year'], $data['title'] ?? null, $data['grantor_id'], $this->checker->identitiesOf($winners))
+                === $this->checker->keyFor($award->award_category_id, $award->year, $award->title, $award->grantor_id, $this->checker->identitiesOf($award->winners));
 
         $key = $keepsMark ? null : $this->assertAccepted($data, $winners, $award->id, $confirmSimilar);
 
@@ -108,7 +112,7 @@ class AwardService
                 // A edição pode ter desfeito a coincidência com prêmios marcados como duplicata deste.
                 $this->checker->refreshDependentsOf($award->id);
 
-                return $award->load('category', 'user', 'winners');
+                return $award->load('category', 'grantingType', 'grantor', 'user', 'winners');
             });
         } catch (QueryException $e) {
             if ($attachment) {
@@ -152,12 +156,13 @@ class AwardService
                 ->where('award_id', $award->id)
                 ->update(['status' => LattesAwardItemStatus::DECLINED]);
 
-            $title = AwardDuplicateChecker::normalize($award->title);
-            if ($title !== '') {
+            if (AwardDuplicateChecker::normalize($award->title) !== '') {
+                // Com o concedente, para a recusa não valer para o prêmio de mesmo nome de outro evento.
+                $title = $award->fullName();
                 // Sem currículo (lattes_id vazio): a recusa vale para qualquer envio da pessoa.
                 LattesAwardItem::updateOrCreate(
-                    ['user_id' => $user->id, 'lattes_id' => '', 'year' => $award->year, 'title_key' => LattesAwardItem::titleKey($title)],
-                    ['title' => $award->title, 'award_id' => $award->id, 'status' => LattesAwardItemStatus::DECLINED],
+                    ['user_id' => $user->id, 'lattes_id' => '', 'year' => $award->year, 'title_key' => LattesAwardItem::titleKey(AwardDuplicateChecker::normalize($title))],
+                    ['title' => mb_substr($title, 0, 255), 'award_id' => $award->id, 'status' => LattesAwardItemStatus::DECLINED],
                 );
             }
 
@@ -210,15 +215,32 @@ class AwardService
      */
     public function findOrCreateCategory(string $name): array
     {
+        $category = $this->findOrCreateNamed(AwardCategory::class, $name);
+
+        return [$category, $category->wasRecentlyCreated];
+    }
+
+    /** Concedente com nome equivalente, ou um novo; null se o nome vier vazio. */
+    public function findOrCreateGrantor(?string $name): ?AwardGrantor
+    {
+        return AwardDuplicateChecker::normalize($name) === '' ? null : $this->findOrCreateNamed(AwardGrantor::class, $name);
+    }
+
+    /**
+     * @template T of AwardCategory|AwardGrantor
+     * @param class-string<T> $model
+     * @return T
+     */
+    private function findOrCreateNamed(string $model, string $name): AwardCategory|AwardGrantor
+    {
         $normalized = AwardDuplicateChecker::normalize($name);
-        $existing = AwardCategory::query()->orderBy('id')->get()
-            ->first(fn (AwardCategory $c) => AwardDuplicateChecker::normalize($c->name) === $normalized);
+        $existing = $model::query()->orderBy('id')->get()
+            ->first(fn ($option) => AwardDuplicateChecker::normalize($option->name) === $normalized);
 
-        if ($existing) {
-            return [$existing, false];
-        }
-
-        return [AwardCategory::create(['name' => trim((string) preg_replace('/\s+/', ' ', $name))]), true];
+        // createOrFirst: se outra pessoa criar o mesmo nome ao mesmo tempo, devolve o dela.
+        return $existing ?? $model::createOrFirst([
+            'name' => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $name)), 0, 255),
+        ]);
     }
 
     /**
@@ -311,6 +333,8 @@ class AwardService
         $categoryIds = AwardCategory::query()
             ->whereIn('name', array_unique(array_column($records, 'award_category_name')))
             ->pluck('id', 'name');
+        $grantingTypeIds = AwardGrantingType::pluck('id', 'name')
+            ->mapWithKeys(fn (int $id, string $name) => [AwardDuplicateChecker::normalize($name) => $id]);
 
         $allWinners = [];
         foreach ($records as $awardIndex => $record) {
@@ -332,6 +356,7 @@ class AwardService
             $records,
             $ownerId,
             $categoryIds,
+            $grantingTypeIds,
             $resolvedWinners,
             &$importedAwards,
             &$linkedWinners,
@@ -344,10 +369,12 @@ class AwardService
                 $winnerOffset += count($record['winners']);
 
                 $categoryId = (int) $categoryIds[$record['award_category_name']];
+                $grantorId = $this->findOrCreateGrantor($record['granted_by'] ?? null)?->id;
                 $key = $this->checker->keyFor(
                     $categoryId,
                     (int) $record['year'],
                     $record['title'] ?? null,
+                    $grantorId,
                     $this->checker->identitiesOf($winners),
                 );
 
@@ -360,6 +387,8 @@ class AwardService
                 $award = new Award([
                     'user_id' => $ownerId,
                     'title' => $record['title'] ?? null,
+                    'granting_type_id' => $grantingTypeIds[AwardDuplicateChecker::normalize($record['granting_type_name'] ?? null)] ?? null,
+                    'grantor_id' => $grantorId,
                     'year' => $record['year'],
                     'scope' => $record['scope'],
                     'award_category_id' => $categoryId,
@@ -413,7 +442,7 @@ class AwardService
     private function assertAccepted(array $data, array $winners, ?int $exceptAwardId, bool $confirmSimilar): ?string
     {
         $identities = $this->checker->identitiesOf($winners);
-        $key = $this->checker->keyFor($data['award_category_id'], $data['year'], $data['title'] ?? null, $identities);
+        $key = $this->checker->keyFor($data['award_category_id'], $data['year'], $data['title'] ?? null, $data['grantor_id'] ?? null, $identities);
 
         $this->checker->assertAccepted(
             $data['award_category_id'],

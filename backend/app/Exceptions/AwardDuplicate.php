@@ -50,6 +50,7 @@ class AwardDuplicate extends RuntimeException
             $body['similar'] = $this->similar->map(fn (Award $award) => [
                 'id' => $award->id,
                 'title' => $award->title,
+                'grantor_name' => $award->grantor?->name,
                 'year' => $award->year,
                 'category_name' => $award->category?->name,
                 'winners' => $award->winners->map(fn ($w) => [
