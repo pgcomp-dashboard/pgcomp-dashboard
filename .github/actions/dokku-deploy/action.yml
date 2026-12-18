@@ -1,0 +1,62 @@
+name: Deploy no Dokku da Rede IC
+description: Envia uma pasta do monorepo como aplicação Dokku em app.ic.ufba.br e falha se o deploy falhar.
+
+inputs:
+  app:
+    description: Nome da aplicação no Dokku (o subdomínio antes de .app.ic.ufba.br)
+    required: true
+  directory:
+    description: Pasta do repositório que vira a raiz da aplicação (backend ou frontend)
+    required: true
+  ssh-private-key:
+    description: Chave privada SSH cadastrada pelo suporte do IC
+    required: true
+  known-hosts:
+    description: Saída de `ssh-keyscan -p 9999 app.ic.ufba.br`
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Configurar o acesso SSH ao Dokku
+      shell: bash
+      env:
+        SSH_KEY: ${{ inputs.ssh-private-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        set -euo pipefail
+        if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+          echo "::error::Configure os secrets DOKKU_SSH_PRIVATE_KEY e DOKKU_SSH_KNOWN_HOSTS."
+          exit 1
+        fi
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "$SSH_KEY" > ~/.ssh/dokku
+        chmod 600 ~/.ssh/dokku
+        printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
+        cat >> ~/.ssh/config <<'EOF'
+        Host app.ic.ufba.br
+          Port 9999
+          User dokku
+          IdentityFile ~/.ssh/dokku
+          IdentitiesOnly yes
+        EOF
+
+    - name: Enviar ${{ inputs.directory }} para ${{ inputs.app }}
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        DIRECTORY: ${{ inputs.directory }}
+        GIT_AUTHOR_NAME: github-actions[bot]
+        GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        GIT_COMMITTER_NAME: github-actions[bot]
+        GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      run: |
+        set -euo pipefail
+        # O Dokku constrói a raiz do repositório recebido; um commit só com a árvore da pasta
+        # transforma backend/ ou frontend/ nessa raiz sem precisar do histórico (git subtree).
+        tree=$(git rev-parse "HEAD:$DIRECTORY")
+        commit=$(git commit-tree "$tree" -m "Deploy de $DIRECTORY em $GITHUB_SHA")
+        # A documentação da Rede IC exige que o remoto se chame "dokku".
+        git remote add dokku "dokku@app.ic.ufba.br:$APP"
+        # Cada commit de deploy não tem relação com o anterior, então o push é sempre forçado.
+        git push --force dokku "$commit:refs/heads/master"

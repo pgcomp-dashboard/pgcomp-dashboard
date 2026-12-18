@@ -1,0 +1,150 @@
+name: Testes e deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy por vez; um push novo espera o anterior terminar em vez de interrompê-lo no meio.
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+env:
+  BACKEND_APP: ${{ vars.DOKKU_BACKEND_APP || 'pgcomp-api' }}
+  FRONTEND_APP: ${{ vars.DOKKU_FRONTEND_APP || 'pgcomp' }}
+
+jobs:
+  backend-tests:
+    name: Testes do backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: testing
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -ppassword"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Variáveis de ambiente prevalecem sobre o .env.testing versionado, que aponta para o Sail.
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: testing
+      DB_USERNAME: root
+      DB_PASSWORD: password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PASSWORD: "null"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: dom, libxml, simplexml, zip, gd, pdo_mysql, redis, pcntl, posix
+          coverage: none
+
+      - name: Cache do Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: composer-
+
+      - name: Instalar dependências
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Gerar APP_KEY
+        run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Aplicar as migrations num banco vazio
+        run: php artisan migrate --force
+
+      - name: Rodar os testes
+        run: php vendor/bin/pest --colors=always
+
+  frontend-build:
+    name: Typecheck e build do frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Typecheck e build
+        run: npm run build
+        env:
+          VITE_API_ENDPOINT: https://${{ env.BACKEND_APP }}.app.ic.ufba.br
+
+  deploy-backend:
+    name: Deploy do backend
+    needs: [backend-tests, frontend-build]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ env.BACKEND_APP }}.app.ic.ufba.br/api/healthcheck
+    steps:
+      - uses: actions/checkout@v4
+
+      # As migrations rodam no predeploy do Dokku (backend/app.json, comando deploy:migrate). Se
+      # falharem, o comando desfaz o que aplicou, o push falha e os containers atuais seguem no ar.
+      - uses: ./.github/actions/dokku-deploy
+        with:
+          app: ${{ env.BACKEND_APP }}
+          directory: backend
+          ssh-private-key: ${{ secrets.DOKKU_SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.DOKKU_SSH_KNOWN_HOSTS }}
+
+      - name: Conferir se a API responde
+        run: >-
+          curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors
+          "https://$BACKEND_APP.app.ic.ufba.br/api/healthcheck"
+
+  deploy-frontend:
+    name: Deploy do frontend
+    # Depois do backend: o frontend novo não vai ao ar se a API nova (ou a migration) falhar.
+    needs: [deploy-backend]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ env.FRONTEND_APP }}.app.ic.ufba.br
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/dokku-deploy
+        with:
+          app: ${{ env.FRONTEND_APP }}
+          directory: frontend
+          ssh-private-key: ${{ secrets.DOKKU_SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.DOKKU_SSH_KNOWN_HOSTS }}
+
+      - name: Conferir se o frontend responde
+        run: >-
+          curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 6
+          --retry-all-errors "https://$FRONTEND_APP.app.ic.ufba.br/"
