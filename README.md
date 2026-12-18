@@ -172,10 +172,8 @@ npm run dev
 _TODO_
 
 ### Ambiente de produção
-_TODO_
 
-### Ambiente de produção
-_TODO_
+O deploy é automático a cada push na `main`, depois que os testes passam. Veja [docs/deploy.md](docs/deploy.md).
 
 
 #### Testes
