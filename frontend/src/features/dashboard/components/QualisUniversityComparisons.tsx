@@ -28,6 +28,10 @@ type Qualis = (typeof QUALIS_ORDER)[number];
 type ComparativeProgram = {
   university: string;
 } & Record<Qualis, number>;
+type QualisProductionData = {
+  years: number[];
+  data: { label: string; data: number[] }[];
+};
 
 const CONCEPT_SEVEN_PROGRAMS: ComparativeProgram[] = [
   { university: "PUCRS", A1: 27, A2: 37, A3: 31, A4: 26 },
@@ -52,6 +56,31 @@ const CONCEPT_SIX_PROGRAMS: ComparativeProgram[] = [
 
 function sumQualis(program: ComparativeProgram): number {
   return QUALIS_ORDER.reduce((total, qualis) => total + program[qualis], 0);
+}
+
+function ufbaProgramForPeriod(
+  production: QualisProductionData,
+  startYear: number,
+  endYear: number,
+): ComparativeProgram {
+  const program: ComparativeProgram = {
+    university: `PGCOMP/UFBA (${startYear}–${endYear})`,
+    A1: 0,
+    A2: 0,
+    A3: 0,
+    A4: 0,
+  };
+
+  for (const qualis of QUALIS_ORDER) {
+    const series = production.data.find((entry) => entry.label === qualis);
+    program[qualis] =
+      series?.data.reduce((sum, value, index) => {
+        const year = production.years[index];
+        return year >= startYear && year <= endYear ? sum + value : sum;
+      }, 0) ?? 0;
+  }
+
+  return program;
 }
 
 function sortByKnownSubtotal(
@@ -110,6 +139,10 @@ function ProgramQualisChart({
                   tick={{ fontSize: 12 }}
                 />
                 <Tooltip
+                  itemSorter={(item) =>
+                    QUALIS_ORDER.length -
+                    QUALIS_ORDER.indexOf(item.dataKey as Qualis)
+                  }
                   formatter={(value, name) => [value, `Qualis ${name}`]}
                   labelFormatter={(label, payload) => {
                     const program = payload[0]?.payload as
@@ -182,8 +215,8 @@ export default function QualisUniversityComparisons() {
     data: localJournalQualis,
     isLoading,
     isError,
-  } = useQuery({
-    queryKey: ["dashboard-comparative-journal-qualis-ufba-2025-2026"],
+  } = useQuery<QualisProductionData>({
+    queryKey: ["dashboard-comparative-journal-qualis-ufba"],
     queryFn: () => dashboardService.productionPerQualis("journal"),
     enabled: !!auth?.isAdmin,
   });
@@ -191,7 +224,7 @@ export default function QualisUniversityComparisons() {
   if (isLoading) {
     return (
       <p className="text-sm text-muted-foreground">
-        Carregando publicações da UFBA para 2025–2026...
+        Carregando publicações da UFBA...
       </p>
     );
   }
@@ -199,44 +232,41 @@ export default function QualisUniversityComparisons() {
   if (isError || !localJournalQualis) {
     return (
       <p className="text-sm text-destructive">
-        Não foi possível carregar as publicações da UFBA para 2025–2026.
+        Não foi possível carregar as publicações da UFBA.
       </p>
     );
   }
 
-  const ufbaProgram: ComparativeProgram = {
-    university: "PGCOMP/UFBA (2025–2026)",
-    A1: 0,
-    A2: 0,
-    A3: 0,
-    A4: 0,
-  };
-
-  for (const qualis of QUALIS_ORDER) {
-    const series = localJournalQualis.data.find(
-      (entry) => entry.label === qualis,
-    );
-    ufbaProgram[qualis] =
-      series?.data.reduce((sum, value, index) => {
-        const year = localJournalQualis.years[index];
-        return year === 2025 || year === 2026 ? sum + value : sum;
-      }, 0) ?? 0;
-  }
+  const ufbaProgram2021To2024 = ufbaProgramForPeriod(
+    localJournalQualis,
+    2021,
+    2024,
+  );
+  const ufbaProgram2025To2026 = ufbaProgramForPeriod(
+    localJournalQualis,
+    2025,
+    2026,
+  );
 
   return (
     <div className="space-y-6">
       <ProgramQualisChart
         title="Periódicos por Qualis — UFBA vs. programas conceito 7"
-        description="Dados dos programas conceito 7 obtidos na plataforma APOEMA-PG/USP; dados da UFBA/PGCOMP obtidos no sistema em 2025–2026."
+        description="Dados dos programas conceito 7 obtidos na plataforma APOEMA-PG/USP; dados da UFBA/PGCOMP obtidos no sistema nos períodos 2021–2024 e 2025–2026."
         programs={sortByKnownSubtotal([
           ...CONCEPT_SEVEN_PROGRAMS,
-          ufbaProgram,
+          ufbaProgram2021To2024,
+          ufbaProgram2025To2026,
         ])}
       />
       <ProgramQualisChart
         title="Periódicos por Qualis — programas conceito 6"
-        description="Dados dos programas conceito 6 obtidos na plataforma APOEMA-PG/USP; dados da UFBA/PGCOMP obtidos no sistema em 2025–2026."
-        programs={sortByKnownSubtotal([...CONCEPT_SIX_PROGRAMS, ufbaProgram])}
+        description="Dados dos programas conceito 6 obtidos na plataforma APOEMA-PG/USP; dados da UFBA/PGCOMP obtidos no sistema nos períodos 2021–2024 e 2025–2026."
+        programs={sortByKnownSubtotal([
+          ...CONCEPT_SIX_PROGRAMS,
+          ufbaProgram2021To2024,
+          ufbaProgram2025To2026,
+        ])}
       />
       <p className="text-xs text-muted-foreground">
         Fonte dos dados externos: análise do{" "}
