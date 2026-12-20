@@ -72,7 +72,7 @@ export function AppRoutes() {
       {/* Rotas Protegidas (Geral) */}
       <Route element={<EnsureAuthenticated />}>
         <Route
-          path="portal/internationalization"
+          path="portal/internacionalizacao"
           element={
             <AdminLayout>
               <MyInternationalizationPage />

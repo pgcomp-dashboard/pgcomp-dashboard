@@ -40,7 +40,7 @@ export default function WaitingApprovalPage() {
           <div className="grid gap-4">
             {auth?.isAuthenticated && (
               <Button asChild className="w-full">
-                <Link to="/portal/internationalization">
+                <Link to="/portal/internacionalizacao">
                   Cadastrar ação de internacionalização
                 </Link>
               </Button>
