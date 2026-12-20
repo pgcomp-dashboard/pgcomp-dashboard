@@ -29,36 +29,6 @@ export interface AwardWinner {
   recipient_type: AwardRecipientType;
 }
 
-export interface ImportAwardInput {
-  title?: string | null;
-  /** Nome de uma forma de concessão já cadastrada. */
-  granting_type_name?: string | null;
-  /** Evento, instituição ou grupo; criado se ainda não existir. */
-  granted_by?: string | null;
-  year: number;
-  scope: AwardScope;
-  award_category_name: string;
-  description: string;
-  url: string | null;
-  /** Sem origem, a linha entra como planilha. */
-  source?: 'spreadsheet' | 'social_media' | null;
-  /** Link do post de onde o prêmio veio; só a coordenação o vê. */
-  post_url?: string | null;
-  winners: AwardWinner[];
-}
-
-export interface ImportAwardsResult {
-  imported_count: number;
-  linked_winners_count: number;
-  unlinked_winners: {
-    award_index: number;
-    name: string;
-    recipient_type: AwardRecipientType;
-  }[];
-  /** Linhas com nome do prêmio que já estavam registradas (índice começa em 1). */
-  skipped_duplicates: { award_index: number; duplicate_of: number }[];
-}
-
 export interface Award {
   id: number;
   /** Nome do prêmio, sem concedente nem ano. Prêmios antigos podem não ter. */

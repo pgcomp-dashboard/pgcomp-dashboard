@@ -8,8 +8,7 @@ import {
   AwardPerson,
   AwardsDashboardSummary,
   AwardsPendingCount,
-  ImportAwardInput,
-  ImportAwardsResult,
+  LattesAwardsSummary,
 } from "@/features/awards/types";
 import { apiClient } from "../http-client";
 
@@ -93,6 +92,14 @@ export const myAwardService = {
     return response.data;
   },
 
+  /** Mesmo endpoint do cadastro manual: com o campo "lattes", só os prêmios do currículo são importados. */
+  async importLattes(file: File) {
+    const form = new FormData();
+    form.append('lattes', file);
+    const response = await apiClient.post<{ awards_summary: LattesAwardsSummary }>('/api/portal/awards', form);
+    return response.awards_summary;
+  },
+
   async listCategories() {
     const response = await apiClient.get<{ data: AwardCategory[] }>(
       "/api/portal/award-categories",
@@ -169,10 +176,6 @@ export const myAwardService = {
 
   async leave(awardId: number) {
     await apiClient.post<void>(`/api/portal/awards/${awardId}/leave`, {});
-  },
-
-  async importAwards(input: ImportAwardInput[]) {
-    return apiClient.post<ImportAwardsResult>("/api/portal/awards/import", input);
   },
 };
 

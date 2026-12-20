@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Domain\Lattes\LattesZipXml;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Award\AwardCategorySuggestRequest;
 use App\Http\Requests\Admin\Award\AwardRequest;
-use App\Http\Requests\Admin\Award\ImportAwardsRequest;
 use App\Http\Resources\AwardCandidateResource;
 use App\Http\Resources\AwardCategoryResource;
 use App\Http\Resources\AwardPersonResource;
 use App\Http\Resources\AwardResource;
 use App\Enums\AwardStatus;
+use App\Enums\UserType;
 use App\Models\Award;
 use App\Models\AwardInclusionNotice;
 use App\Models\AwardCategory;
@@ -19,16 +20,22 @@ use App\Models\AwardGrantor;
 use App\Models\AwardWinner;
 use App\Services\AwardReviewService;
 use App\Services\AwardService;
+use App\Services\LattesAwardImporter;
+use App\Services\SystemFunctionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Prêmios em que o usuário logado é envolvido (cadastrante ou premiado vinculado).
  */
 class AwardController extends Controller
 {
+    private const SUBMISSION_DISABLED_MESSAGE = 'Não é possível enviar prêmios agora, a função foi desabilitada';
+
     public function __construct(private AwardService $service, private AwardReviewService $review)
     {
     }
@@ -142,27 +149,34 @@ class AwardController extends Controller
         return new AwardResource($this->service->claim($award, $winner, $request->user()));
     }
 
-    public function store(AwardRequest $request)
+    /**
+     * Um só endpoint para o prêmio entrar: o formulário manual ou, com o campo "lattes",
+     * o XML (ou ZIP) do currículo, de onde só os prêmios são importados.
+     */
+    public function store(Request $request, LattesAwardImporter $importer, SystemFunctionService $systemFunctions)
     {
+        // A função "Envio de XML Lattes" desligada barra o discente nos dois envios, para o
+        // formulário não virar um caminho alternativo enquanto o envio está fechado.
+        if ($request->user()->type === UserType::STUDENT && ! $systemFunctions->isLattesXmlUploadEnabled()) {
+            return $this->forbidden(self::SUBMISSION_DISABLED_MESSAGE);
+        }
+
+        if ($request->has('lattes')) {
+            return $this->importFromLattes($request, $importer);
+        }
+
+        // Resolvido aqui, e não na assinatura, porque o FormRequest valida ao ser resolvido
+        // e as regras do formulário não valem para o envio do Lattes.
+        $form = app(AwardRequest::class);
+
         $award = $this->service->create(
-            $request->safe()->except(['attachment', 'remove_attachment']),
-            $request->user()->id,
-            $request->file('attachment'),
-            $request->boolean('confirm_similar'),
+            $form->safe()->except(['attachment', 'remove_attachment']),
+            $form->user()->id,
+            $form->file('attachment'),
+            $form->boolean('confirm_similar'),
         );
 
         return (new AwardResource($award))->response()->setStatusCode(201);
-    }
-
-    public function import(ImportAwardsRequest $request)
-    {
-        return response()->json(
-            $this->service->import(
-                $request->validated()['awards'],
-                $request->user()->id,
-            ),
-            201,
-        );
     }
 
     /**
@@ -260,6 +274,41 @@ class AwardController extends Controller
         }
 
         return $this->service->download($award);
+    }
+
+    /**
+     * Diferente do envio em Produções, não substitui produções e projetos nem troca o
+     * currículo guardado do usuário: o arquivo só é lido e apagado em seguida.
+     */
+    private function importFromLattes(Request $request, LattesAwardImporter $importer): JsonResponse
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'lattes' => [
+                'required',
+                'file',
+                'mimetypes:application/zip,application/x-zip-compressed,application/xml,text/xml',
+                'max:5120',
+            ],
+        ]);
+
+        $path = $request->file('lattes')->store('lattes-award-uploads');
+
+        try {
+            $curriculum = LattesZipXml::extractAwards($path);
+        } catch (Throwable $e) {
+            report($e);
+            throw ValidationException::withMessages([
+                'lattes' => 'Não foi possível ler o currículo. Envie o XML exportado do Lattes ou o ZIP dessa exportação.',
+            ]);
+        } finally {
+            Storage::delete($path);
+        }
+
+        $summary = $importer->import($user, $curriculum['lattes_id'], $curriculum['awards']);
+
+        return response()->json(['awards_summary' => $summary], 201);
     }
 
     /**

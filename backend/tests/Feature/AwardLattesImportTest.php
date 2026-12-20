@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Award;
 use App\Models\AwardCategory;
 use App\Models\User;
 use App\Services\SystemFunctionService;
@@ -323,14 +324,7 @@ XML;
     public function test_ca64_resending_lattes_deletes_no_award_of_any_source(): void
     {
         $manual = $this->manualAward([$this->link($this->carla), $this->link($this->ana)], ['title' => 'Prêmio manual']);
-        $this->actingAs($this->ana)->postJson('/api/portal/awards/import', [[
-            'title' => 'Prêmio da planilha',
-            'year' => 2021,
-            'scope' => 'national',
-            'award_category_name' => 'Best paper',
-            'description' => 'Prêmio importado por planilha para o teste.',
-            'winners' => [['name' => 'Ana Souza', 'recipient_type' => 'student']],
-        ]])->assertCreated();
+        Award::factory()->create(['user_id' => $this->ana->id, 'title' => 'Prêmio da planilha', 'source' => 'spreadsheet']);
 
         $this->upload($this->ana, $this->xml([$this->item('Outro prêmio')]))->assertCreated();
         $this->upload($this->ana, $this->xml([]))->assertCreated();

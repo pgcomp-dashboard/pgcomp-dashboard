@@ -123,70 +123,13 @@ class AwardCatalogTest extends TestCase
 
     // ── RF-09 Importação e RF-10 origem ───────────────────────────────────────
 
-    private function importRow(array $overrides = []): array
-    {
-        return array_merge([
-            'year' => 2024,
-            'scope' => 'national',
-            'award_category_name' => 'Best paper',
-            'description' => 'Melhor artigo em evento nacional.',
-            'url' => null,
-            'winners' => [['name' => 'Pessoa Externa', 'recipient_type' => 'staff']],
-        ], $overrides);
-    }
-
-    public function test_ca43_import_skips_duplicates_of_existing_awards_and_of_earlier_rows(): void
-    {
-        $admin = $this->admin();
-        $this->actingAs($admin)->postJson('/api/portal/awards/import', [
-            $this->importRow(['title' => 'Best Paper – SBES 2024']),
-        ])->assertCreated();
-        $existingId = Award::firstOrFail()->id;
-
-        $this->actingAs($admin)->postJson('/api/portal/awards/import', [
-            $this->importRow(['title' => 'best paper – sbes 2024']),        // duplicata de prêmio existente
-            $this->importRow(['title' => 'Melhor ferramenta 2024']),        // nova
-            $this->importRow(['title' => 'Melhor Ferramenta 2024']),        // duplicata da linha anterior
-        ])
-            ->assertCreated()
-            ->assertJsonPath('imported_count', 1)
-            ->assertJsonCount(2, 'skipped_duplicates')
-            ->assertJsonPath('skipped_duplicates.0.award_index', 1)
-            ->assertJsonPath('skipped_duplicates.0.duplicate_of', $existingId)
-            ->assertJsonPath('skipped_duplicates.1.award_index', 3);
-
-        $this->assertDatabaseCount('awards', 2);
-    }
-
-    public function test_ca43_batch_made_only_of_duplicates_succeeds_importing_nothing(): void
-    {
-        $admin = $this->admin();
-        $row = $this->importRow(['title' => 'Best Paper – SBES 2024']);
-        $this->actingAs($admin)->postJson('/api/portal/awards/import', [$row])->assertCreated();
-
-        $this->actingAs($admin)->postJson('/api/portal/awards/import', [$row, $row])
-            ->assertCreated()
-            ->assertJsonPath('imported_count', 0)
-            ->assertJsonCount(2, 'skipped_duplicates');
-    }
-
-    public function test_ca44_rows_without_title_are_imported_as_before(): void
-    {
-        $admin = $this->admin();
-
-        $this->actingAs($admin)->postJson('/api/portal/awards/import', [$this->importRow(), $this->importRow()])
-            ->assertCreated()
-            ->assertJsonPath('imported_count', 2)
-            ->assertJsonCount(0, 'skipped_duplicates');
-    }
-
     public function test_ca45_ca46_source_is_shown_to_the_coordination(): void
     {
         $admin = $this->admin();
         $student = $this->student();
         $legacy = Award::factory()->create();
 
-        $this->actingAs($admin)->postJson('/api/portal/awards/import', [$this->importRow()])->assertCreated();
+        Award::factory()->create(['title' => 'Prêmio da planilha', 'source' => 'spreadsheet']);
         $this->actingAs($student)->postJson('/api/portal/awards', [
             'title' => 'Prêmio manual',
             'winners' => [['user_id' => $student->id, 'name' => $student->name, 'recipient_type' => 'student']],
@@ -201,7 +144,7 @@ class AwardCatalogTest extends TestCase
 
         $this->assertSame('manual', $sources["#{$legacy->id}"]);
         $this->assertSame('manual', $sources['Prêmio manual']);
-        $this->assertContains('spreadsheet', $sources->values()->all());
+        $this->assertSame('spreadsheet', $sources['Prêmio da planilha']);
     }
 
     // ── RF-11 Listagem pública ────────────────────────────────────────────────
