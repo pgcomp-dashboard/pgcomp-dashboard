@@ -18,13 +18,14 @@ class ImportSigaaDefenses extends Command
 {
     protected $signature = 'defenses:import-sigaa
         {file=- : Caminho do JSON, ou - para ler da entrada padrão}
+        {--base64= : O JSON compactado com gzip e em base64, no lugar do arquivo (o dokku run não repassa a entrada padrão)}
         {--dry-run : Mostra o resultado e desfaz tudo}';
 
     protected $description = 'Importa defesas do SIGAA a partir do JSON gerado pela raspagem';
 
     public function handle(SigaaDefenseImporter $importer): int
     {
-        $defenses = $this->readDefenses($this->argument('file'));
+        $defenses = $this->readDefenses($this->readJson());
         if ($defenses === null) {
             return self::FAILURE;
         }
@@ -47,10 +48,21 @@ class ImportSigaaDefenses extends Command
         return self::SUCCESS;
     }
 
-    private function readDefenses(string $file): ?array
+    private function readJson(): string
     {
-        $json = $file === '-' ? stream_get_contents(STDIN) : @file_get_contents($file);
-        $items = json_decode($json ?: '', true);
+        $payload = $this->option('base64');
+        if ($payload !== null) {
+            return (string) @gzdecode((string) base64_decode($payload, true));
+        }
+
+        $file = $this->argument('file');
+
+        return (string) ($file === '-' ? stream_get_contents(STDIN) : @file_get_contents($file));
+    }
+
+    private function readDefenses(string $json): ?array
+    {
+        $items = json_decode($json, true);
 
         if (! is_array($items) || $items === []) {
             $this->error('JSON vazio ou inválido.');

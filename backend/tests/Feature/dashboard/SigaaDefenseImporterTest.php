@@ -145,6 +145,24 @@ class SigaaDefenseImporterTest extends TestCase
         unlink($file);
     }
 
+    public function test_command_reads_the_json_from_a_gzip_base64_option()
+    {
+        $json = json_encode([
+            ['course' => 'Mestrado', 'student' => 'Téo Araújo', 'teacher' => 'Ninguem', 'date' => '2026-08-17'],
+        ]);
+
+        $this->artisan('defenses:import-sigaa', ['--base64' => base64_encode(gzencode($json))])->assertSuccessful();
+
+        $this->assertSame('Téo Araújo', Defense::sole()->user->name);
+    }
+
+    public function test_command_rejects_an_invalid_base64_payload()
+    {
+        $this->artisan('defenses:import-sigaa', ['--base64' => 'isto-nao-e-gzip'])
+            ->expectsOutput('JSON vazio ou inválido.')
+            ->assertFailed();
+    }
+
     public function test_removes_a_legacy_row_filed_under_the_wrong_course()
     {
         $student = User::factory()->create(['type' => UserType::STUDENT, 'name' => 'Lia Prado', 'course_id' => $this->doutorado->id]);
