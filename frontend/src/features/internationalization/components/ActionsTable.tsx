@@ -27,6 +27,7 @@ interface ActionsTableProps {
   onDownload: (action: InternationalizationAction, slot: FileSlot) => Promise<unknown>;
   /** Coluna "Cadastrado por" (visão da coordenação). */
   showSubmitter?: boolean;
+  limitDeleteAndDownloadToOwner?: boolean;
   emptyMessage?: string;
 }
 
@@ -40,10 +41,14 @@ export function ActionsTable({
   onDelete,
   onDownload,
   showSubmitter = false,
+  limitDeleteAndDownloadToOwner = false,
   emptyMessage = "Nenhuma ação cadastrada.",
 }: ActionsTableProps) {
   const categoryName = (action: InternationalizationAction) =>
     action.category_name ?? categories.find((c) => c.id === action.category_id)?.name ?? "—";
+
+  const canDeleteAndDownload = (action: InternationalizationAction) =>
+    !limitDeleteAndDownloadToOwner || action.is_owner;
 
   const download = (action: InternationalizationAction, slot: FileSlot) =>
     onDownload(action, slot).catch(() => toast.error("Não foi possível baixar o arquivo."));
@@ -81,7 +86,9 @@ export function ActionsTable({
       columnHelper.display({
         id: "files",
         header: "Arquivos",
-        cell: (info) => <FilesCell action={info.row.original} onDownload={download} />,
+        cell: (info) => canDeleteAndDownload(info.row.original) && (
+          <FilesCell action={info.row.original} onDownload={download} />
+        ),
       }),
       ...(showSubmitter
         ? [
@@ -106,21 +113,23 @@ export function ActionsTable({
             >
               <Pencil className="h-4 w-4" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-destructive hover:text-destructive"
-              aria-label="Excluir ação"
-              onClick={() => onDelete(info.row.original)}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {canDeleteAndDownload(info.row.original) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-destructive hover:text-destructive"
+                aria-label="Excluir ação"
+                onClick={() => onDelete(info.row.original)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         ),
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [categories, onEdit, onDelete, onDownload, showSubmitter],
+    [categories, onEdit, onDelete, onDownload, showSubmitter, limitDeleteAndDownloadToOwner],
   );
 
   const renderMobileCard = (row: Row<InternationalizationAction>) => {
@@ -137,20 +146,22 @@ export function ActionsTable({
           <p>{formatPeriod(action)}</p>
         </div>
         <AbroadCell action={action} />
-        <FilesCell action={action} onDownload={download} />
+        {canDeleteAndDownload(action) && <FilesCell action={action} onDownload={download} />}
         <CardFooter className="flex gap-2 pt-2 border-t">
           <Button variant="outline" className="flex-1" onClick={() => onEdit(action)}>
             <Pencil className="h-4 w-4 mr-2" />
             Editar
           </Button>
-          <Button
-            variant="outline"
-            className="flex-1 text-destructive hover:text-destructive"
-            onClick={() => onDelete(action)}
-          >
-            <Trash2 className="h-4 w-4 mr-2" />
-            Deletar
-          </Button>
+          {canDeleteAndDownload(action) && (
+            <Button
+              variant="outline"
+              className="flex-1 text-destructive hover:text-destructive"
+              onClick={() => onDelete(action)}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Deletar
+            </Button>
+          )}
         </CardFooter>
       </div>
     );

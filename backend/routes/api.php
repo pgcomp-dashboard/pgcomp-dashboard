@@ -97,7 +97,7 @@ Route::middleware('auth:sanctum')->post('/logout', LogoutController::class)->nam
 
 // Logged group routes
 Route::group(['middleware' => ['auth:sanctum']], function () {
-    // Ações de internacionalização do próprio usuário, disponíveis a qualquer usuário autenticado.
+    // Ações de internacionalização, disponíveis a qualquer usuário autenticado.
     Route::group(['as' => 'portal.', 'prefix' => 'portal'], function () {
         Route::get('internationalization-categories', [UserInternationalizationActionController::class, 'categories']);
         Route::get('internationalization-actions/{internationalization_action}/files/{slot}', [UserInternationalizationActionController::class, 'file']);
@@ -223,6 +223,7 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         // Internacionalização
         Route::apiResource('internationalization-categories', InternationalizationCategoryController::class)->except(['show']);
         Route::get('internationalization-dashboard', [InternationalizationDashboardController::class, 'summary']);
+        Route::post('internationalization-actions', [UserInternationalizationActionController::class, 'store']);
         Route::get('internationalization-actions/{internationalization_action}/files/{slot}', [InternationalizationActionController::class, 'file']);
         // Atualização via POST: multipart não é lido em PUT.
         Route::post('internationalization-actions/{internationalization_action}', [InternationalizationActionController::class, 'update']);

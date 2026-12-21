@@ -32,9 +32,15 @@ export default function InternationalizationAdminPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Gestão de Internacionalização</h1>
           <p className="text-muted-foreground">
-            Acompanhe as ações cadastradas por docentes e discentes e gerencie as categorias.
+            Cadastre e acompanhe as ações de internacionalização e gerencie as categorias.
           </p>
         </div>
+        {tab === "actions" && (
+          <Button className="flex gap-2" onClick={() => setActionForm({ open: true, editing: null })}>
+            <Plus className="h-4 w-4" />
+            Cadastrar Ação
+          </Button>
+        )}
         {tab === "categories" && (
           <Button className="flex gap-2" onClick={() => setCategoryForm({ open: true, editing: null })}>
             <Plus className="h-4 w-4" />
@@ -83,6 +89,8 @@ export default function InternationalizationAdminPage() {
         onSave={async (input) => {
           if (actionForm.editing) {
             await actionMutations.update.mutateAsync({ id: actionForm.editing.id, ...input });
+          } else {
+            await actionMutations.add.mutateAsync(input);
           }
         }}
       />

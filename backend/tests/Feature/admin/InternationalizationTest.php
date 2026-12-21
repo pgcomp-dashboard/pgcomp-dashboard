@@ -93,6 +93,7 @@ class InternationalizationTest extends TestCase
         $this->actingAs($user)->getJson('/api/admin/internationalization-categories')->assertForbidden();
         $this->actingAs($user)->postJson('/api/admin/internationalization-categories', ['name' => 'X Y'])->assertForbidden();
         $this->actingAs($user)->getJson('/api/admin/internationalization-actions')->assertForbidden();
+        $this->actingAs($user)->postJson('/api/admin/internationalization-actions', $this->payload())->assertForbidden();
         $this->actingAs($user)->getJson('/api/admin/internationalization-dashboard')->assertForbidden();
 
         $this->actingAs($user)->getJson('/api/portal/internationalization-categories')
@@ -207,7 +208,7 @@ class InternationalizationTest extends TestCase
         Storage::assertExists($path);
     }
 
-    public function test_unapproved_registered_user_can_manage_own_internationalization_actions(): void
+    public function test_pending_professor_can_create_and_edit_only_their_own_actions(): void
     {
         $pending = User::factory()->create([
             'type' => UserType::PROFESSOR,
@@ -219,14 +220,53 @@ class InternationalizationTest extends TestCase
             ->assertOk()
             ->assertJsonCount(23, 'data');
 
-        $this->actingAs($pending)
+        $ownActionId = $this->actingAs($pending)
             ->postJson('/api/portal/internationalization-actions', $this->payload())
-            ->assertCreated();
+            ->assertCreated()
+            ->assertJsonPath('data.is_owner', true)
+            ->json('data.id');
 
-        $this->assertDatabaseHas('internationalization_actions', [
-            'user_id' => $pending->id,
-            'full_name' => 'Ana Souza',
-        ]);
+        $otherAction = InternationalizationAction::factory()->create(['user_id' => $this->member()->id]);
+        $this->actingAs($pending)->getJson('/api/portal/internationalization-actions')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $ownActionId);
+
+        $this->actingAs($pending)->postJson("/api/portal/internationalization-actions/{$ownActionId}", $this->payload([
+            'full_name' => 'Atividade atualizada',
+        ]))->assertOk()->assertJsonPath('data.full_name', 'Atividade atualizada');
+
+        $this->actingAs($pending)
+            ->postJson("/api/portal/internationalization-actions/{$otherAction->id}", $this->payload())
+            ->assertForbidden();
+    }
+
+    public function test_approved_professor_can_create_and_edit_other_users_actions(): void
+    {
+        $professor = User::factory()->create(['type' => UserType::PROFESSOR, 'is_approved' => true]);
+        $owner = $this->member();
+        $otherAction = InternationalizationAction::factory()->create(['user_id' => $owner->id]);
+        $legacyAction = InternationalizationAction::factory()->create();
+
+        $this->actingAs($professor)->postJson('/api/portal/internationalization-actions', $this->payload())
+            ->assertCreated()->assertJsonPath('data.submitted_by.id', $professor->id);
+
+        $actions = $this->getJson('/api/portal/internationalization-actions')
+            ->assertOk()->assertJsonCount(3, 'data')->json('data');
+        $this->assertFalse(collect($actions)->firstWhere('id', $otherAction->id)['is_owner']);
+
+        foreach ([$otherAction, $legacyAction] as $action) {
+            $this->postJson("/api/portal/internationalization-actions/{$action->id}", $this->payload([
+                'country' => 'França',
+                'user_id' => $professor->id,
+            ]))->assertOk()
+                ->assertJsonPath('data.country', 'França')
+                ->assertJsonPath('data.is_owner', false)
+                ->assertJsonMissingPath('data.submitted_by');
+
+            $this->assertSame($action->user_id, $action->fresh()->user_id);
+        }
+
+        $this->deleteJson("/api/portal/internationalization-actions/{$otherAction->id}")->assertForbidden();
+        $this->getJson("/api/portal/internationalization-actions/{$otherAction->id}/files/document")->assertForbidden();
     }
 
     public function test_owner_replaces_removes_downloads_and_deletes_files(): void
@@ -301,6 +341,21 @@ class InternationalizationTest extends TestCase
     }
 
     // ── Admin: visão geral, edição, exclusão e dashboard ──────────────────────
+
+    public function test_admin_can_create_an_action_from_the_admin_area(): void
+    {
+        $admin = $this->admin();
+        $otherUser = $this->member();
+
+        $response = $this->actingAs($admin)->postJson('/api/admin/internationalization-actions', $this->payload([
+            'user_id' => $otherUser->id,
+        ]))->assertCreated()->assertJsonPath('data.submitted_by.id', $admin->id);
+
+        $this->assertDatabaseHas('internationalization_actions', [
+            'id' => $response->json('data.id'),
+            'user_id' => $admin->id,
+        ]);
+    }
 
     public function test_admin_sees_all_actions_with_submitter_and_can_edit_and_delete(): void
     {

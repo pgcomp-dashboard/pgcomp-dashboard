@@ -24,9 +24,17 @@ function toFormData(input: ActionInput): FormData {
   return form;
 }
 
-/** Operações de ação iguais no portal (do usuário) e no admin (de todos). */
+/** Operações compartilhadas entre o portal e a gestão administrativa. */
 function actionOperations(base: string) {
   return {
+    async createAction(input: ActionInput) {
+      const response = await apiClient.post<{ data: InternationalizationAction }>(
+        `${base}/internationalization-actions`,
+        toFormData(input),
+      );
+      return response.data;
+    },
+
     async listActions() {
       const response = await apiClient.get<{ data: InternationalizationAction[] }>(
         `${base}/internationalization-actions`,
@@ -58,17 +66,9 @@ function actionOperations(base: string) {
   };
 }
 
-/** Área do usuário: cadastra e gerencia as próprias ações. */
+/** Ações de internacionalização no portal. */
 export const myInternationalizationService = {
   ...actionOperations("/api/portal"),
-
-  async createAction(input: ActionInput) {
-    const response = await apiClient.post<{ data: InternationalizationAction }>(
-      "/api/portal/internationalization-actions",
-      toFormData(input),
-    );
-    return response.data;
-  },
 
   async listCategories() {
     const response = await apiClient.get<{ data: InternationalizationCategory[] }>(

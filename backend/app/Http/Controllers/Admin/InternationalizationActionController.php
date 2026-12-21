@@ -9,14 +9,11 @@ use App\Models\InternationalizationAction;
 use App\Services\InternationalizationService;
 
 /**
- * Gestão de todas as ações pela coordenação. O cadastro é feito pelos próprios
- * usuários em User\InternationalizationActionController.
+ * Gestão de todas as ações pela coordenação.
  */
 class InternationalizationActionController extends Controller
 {
-    public function __construct(private InternationalizationService $service)
-    {
-    }
+    public function __construct(private InternationalizationService $service) {}
 
     public function index()
     {

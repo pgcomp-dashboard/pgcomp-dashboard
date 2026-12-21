@@ -240,7 +240,7 @@ export function AdminSidebar() {
                     >
                       <Link to="/portal/internationalization">
                         <Globe className="h-4 w-4" />
-                        <span>Minhas ações</span>
+                        <span>Ações</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

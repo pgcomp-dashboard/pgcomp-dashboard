@@ -47,6 +47,7 @@ export function useInternationalization() {
     categories: categoriesQuery.data ?? [],
     isLoading: actionsQuery.isLoading || categoriesQuery.isLoading,
     actionMutations: {
+      add: useMutationWithToast(internationalizationService.createAction, actionKeys, "Ação cadastrada com sucesso!"),
       update: useMutationWithToast(internationalizationService.updateAction, actionKeys, "Ação atualizada com sucesso!"),
       remove: useMutationWithToast(internationalizationService.deleteAction, actionKeys, "Ação excluída com sucesso!"),
     },
@@ -66,10 +67,10 @@ export function useInternationalizationDashboard(year: number | undefined) {
   });
 }
 
-/** Usuário logado: as próprias ações. */
-export function useMyInternationalization() {
+/** Ações disponíveis no portal para o usuário logado. */
+export function useMyInternationalization(userId: number | undefined, canEditAnyAction: boolean) {
   const actionsQuery = useQuery({
-    queryKey: MY_ACTIONS_KEY,
+    queryKey: [...MY_ACTIONS_KEY, userId, canEditAnyAction],
     queryFn: myInternationalizationService.listActions,
   });
   const categoriesQuery = useQuery({
