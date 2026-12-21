@@ -38,7 +38,8 @@ class ProductionController extends Controller
              return response()->json([
                  'data' => $data,
                  'awards_summary' => $awardsSummary,
-                 'internationalization_summary' => $internationalizationSummary,
+                 'internationalization_summary' => $internationalizationSummary['talks'],
+                 'internationalization_review_summary' => $internationalizationSummary['reviews'],
              ], 201);
         } catch (Exception $e) {
             return response()->json(['message' => 'Erro ao importar arquivo', 'error' => $e->getMessage()], 500);
