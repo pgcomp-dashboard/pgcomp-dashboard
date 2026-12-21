@@ -92,10 +92,22 @@ export default function UploadXMLForm({
         ? await productionService.uploadUserLattes(Number(professorId), formData)
         : await productionService.uploadLattes(formData);
       const awards = response?.awards_summary;
+      const talks = response?.internationalization_summary;
+      const summaries = [];
+      if (awards) summaries.push(lattesAwardsSummaryText(awards));
+      if (talks && (talks.created || talks.already_existing)) {
+        summaries.push(`Palestras internacionais — ${talks.created} novas, ${talks.already_existing} já cadastradas.`);
+        void queryClient.invalidateQueries({ queryKey: ["my-intl-actions"] });
+        void queryClient.invalidateQueries({ queryKey: ["my-intl-categories"] });
+        void queryClient.invalidateQueries({ queryKey: ["intl-actions"] });
+        void queryClient.invalidateQueries({ queryKey: ["intl-categories"] });
+        void queryClient.invalidateQueries({ queryKey: ["intl-dashboard"] });
+        void queryClient.invalidateQueries({ queryKey: ["public", "internationalization"] });
+      }
       // Com algo a revisar, o aviso leva a quem revisa: o próprio usuário ou a coordenação.
       const reviewPath = professorId ? '/admin/awards' : '/portal/awards';
       toast.success('Produções cadastradas com sucesso', {
-        description: awards ? lattesAwardsSummaryText(awards) : undefined,
+        description: summaries.join(" ") || undefined,
         duration: awards && awards.created_to_review > 0 ? 15000 : undefined,
         action:
           awards && awards.created_to_review > 0

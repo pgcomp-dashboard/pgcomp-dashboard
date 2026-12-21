@@ -9,6 +9,7 @@ use App\Http\Requests\User\UpdateProductionRequest;
 use App\Http\Resources\ProductionResource;
 use App\Models\Production;
 use App\Services\LattesAwardImporter;
+use App\Services\LattesInternationalizationImporter;
 use App\Services\ProductionService;
 use App\Services\SystemFunctionService;
 use Exception;
@@ -120,7 +121,7 @@ class ProductionController extends Controller
     }
 
 
-    public function importLattesFile(ImportLattesRequest $request, LattesAwardImporter $awardImporter)
+    public function importLattesFile(ImportLattesRequest $request, LattesAwardImporter $awardImporter, LattesInternationalizationImporter $internationalizationImporter)
     {
         $user = auth()->user();
         if (
@@ -139,13 +140,18 @@ class ProductionController extends Controller
              $data = $this->productionService->importFromLattes($user, $path);
              // Prêmios entram depois de produções e projetos, só por acréscimo (RF-13).
              $awardsSummary = $awardImporter->importFromFile($user, $path);
+             $internationalizationSummary = $internationalizationImporter->importFromFile($user, $path);
 
              $user->update([
                  'lattes_xml_path' => $path,
                  'lattes_xml_uploaded_at' => now(),
              ]);
 
-             return response()->json(['data' => $data, 'awards_summary' => $awardsSummary], 201);
+             return response()->json([
+                 'data' => $data,
+                 'awards_summary' => $awardsSummary,
+                 'internationalization_summary' => $internationalizationSummary,
+             ], 201);
         } catch (Exception $e) {
             return response()->json(['message' => 'Erro ao importar arquivo', 'error' => $e->getMessage()], 500);
         }

@@ -561,4 +561,76 @@ class LattesZipXml
 
         return $data;
     }
+
+    /** @return list<array{title: string, event: string, year: int, country: string, institution: string, city: string, url: string}> */
+    public static function extractInternationalTalks(string $storagePath): array
+    {
+        $reader = new static($storagePath, app(PublisherService::class));
+        $xml = $reader->loadFile();
+        $presentations = $xml->{'PRODUCAO-TECNICA'}->{'DEMAIS-TIPOS-DE-PRODUCAO-TECNICA'}->{'APRESENTACAO-DE-TRABALHO'} ?? [];
+        $events = $xml->{'DADOS-COMPLEMENTARES'}->{'PARTICIPACAO-EM-EVENTOS-CONGRESSOS'} ?? null;
+        $participations = $events?->children() ?? [];
+        $talks = [];
+
+        foreach ([$presentations, $participations] as $entries) {
+            foreach ($entries as $entry) {
+                $talk = $reader->parseInternationalTalk($entry);
+                if ($talk !== null) {
+                    $talks[] = $talk;
+                }
+            }
+        }
+
+        return $talks;
+    }
+
+    /** @return array{title: string, event: string, year: int, country: string, institution: string, city: string, url: string}|null */
+    private function parseInternationalTalk(SimpleXMLElement $entry): ?array
+    {
+        $basic = $entry->xpath('./*[starts-with(name(), "DADOS-BASICOS-")]')[0] ?? null;
+        $detail = $entry->xpath('./*[starts-with(name(), "DETALHAMENTO-")]')[0] ?? null;
+        if ($basic === null) {
+            return null;
+        }
+
+        $nature = Str::lower(Str::ascii(trim((string) $basic['NATUREZA'])));
+        $type = Str::lower(Str::ascii(Str::squish((string) $basic['TIPO-PARTICIPACAO'])));
+        $form = Str::lower(trim((string) $basic['FORMA-PARTICIPACAO']));
+        $isTalk = $entry->getName() === 'APRESENTACAO-DE-TRABALHO'
+            ? in_array($nature, ['conferencia', 'palestra'], true)
+            : in_array($type, ['apresentacao oral', 'palestra', 'conferencia'], true);
+
+        if (! $isTalk || $form === 'ouvinte') {
+            return null;
+        }
+
+        $country = Str::squish((string) $basic['PAIS']);
+        $countryKey = Str::lower(Str::ascii($country));
+        $hasForeignCountry = ! in_array($countryKey, ['', 'brasil', 'brazil', 'br', 'bra', 'nao informado', 'unknown'], true);
+        $event = Str::squish((string) $this->normalizeText((string) ($detail['NOME-DO-EVENTO'] ?? '')));
+        $eventEnglish = Str::squish((string) $this->normalizeText((string) ($detail['NOME-DO-EVENTO-INGLES'] ?? '')));
+        $hasInternationalName = preg_match('/\b(?:internacional(?:es)?|internacionais|international(?:e?s)?|mundiais|mundial(?:es)?|world (?:congress|conference|symposium|forum))\b/iu', "$event $eventEnglish") === 1;
+        if (! $hasForeignCountry && ! $hasInternationalName) {
+            return null;
+        }
+
+        $title = Str::squish((string) $this->normalizeText((string) $basic['TITULO']));
+        if ($title === '') {
+            $title = Str::squish((string) $this->normalizeText((string) $basic['TITULO-INGLES']));
+        }
+        $year = trim((string) $basic['ANO']);
+        if ($title === '' || ! ctype_digit($year) || (int) $year < 1900 || (int) $year > now()->year) {
+            return null;
+        }
+
+        return [
+            'title' => $title,
+            'event' => $event !== '' ? $event : $eventEnglish,
+            'year' => (int) $year,
+            'country' => $country,
+            'institution' => Str::squish((string) ($detail['NOME-INSTITUICAO'] ?? $detail['INSTITUICAO-PROMOTORA'] ?? '')),
+            'city' => Str::squish((string) ($detail['CIDADE-DO-EVENTO'] ?? $detail['CIDADE-DA-APRESENTACAO'] ?? '')),
+            'url' => trim((string) $basic['HOME-PAGE-DO-TRABALHO']),
+        ];
+    }
 }

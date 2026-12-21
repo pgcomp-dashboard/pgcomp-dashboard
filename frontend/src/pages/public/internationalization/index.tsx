@@ -61,7 +61,7 @@ const columns: ColumnDef<PublicInternationalizationAction, any>[] = [
   columnHelper.accessor("category_name", { header: "Categoria" }),
   columnHelper.display({
     id: "abroad",
-    header: "No exterior",
+    header: "Local",
     cell: (info) => abroad(info.row.original),
   }),
   columnHelper.accessor("description", {
@@ -101,7 +101,7 @@ export default function PublicInternationalizationPage() {
   return (
     <PublicLayout
       title="Internacionalização"
-      description="Ações de internacionalização de docentes e discentes do PGCOMP: intercâmbios, estágios, palestras e parcerias no exterior."
+      description="Ações de internacionalização de docentes e discentes do PGCOMP, incluindo intercâmbios, estágios, palestras e parcerias."
     >
       {isError ? (
         <p className="text-destructive">Não foi possível carregar as ações. Tente novamente mais tarde.</p>
