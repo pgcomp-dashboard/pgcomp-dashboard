@@ -21,6 +21,7 @@ import { Production } from "@/types/academic";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { SquarePenIcon, Star, Trash } from "lucide-react";
 import { Link } from "react-router";
+import { isPendingConference } from '../hooks/usePublisherSuggestions';
 
 const columnHelper = createColumnHelper<Production>();
 
@@ -157,9 +158,22 @@ export const getProductionColumns = ({
     columnHelper.accessor((row) => row.publisher?.stratum_qualis?.code, {
       id: "qualis",
       header: () => "Qualis",
-      cell: (info) => (
-        <div className="text-center text-sm">{info.getValue() || "--"}</div>
-      ),
+      cell: (info) =>
+        !readOnly && isPendingConference(info.row.original.publisher) ? (
+          <div className='text-center'>
+            <Button
+              variant='link'
+              size='sm'
+              className='h-auto p-0 text-xs text-amber-700'
+              onClick={() => onEdit(info.row.original)}
+              title='Ver conferências parecidas com Qualis'
+            >
+              Sugestões
+            </Button>
+          </div>
+        ) : (
+          <div className="text-center text-sm">{info.getValue() || "--"}</div>
+        ),
       meta: {
         className: "w-[8%]",
       },

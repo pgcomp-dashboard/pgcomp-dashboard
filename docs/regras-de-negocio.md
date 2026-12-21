@@ -143,7 +143,7 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
 - O mesmo upload também importa os **prêmios**, depois de produções e projetos e **só por acréscimo**: nenhum prêmio é apagado (§10.8). A resposta traz o resumo em `awards_summary`.
 - Associação ao veículo:
   - **Artigo**: pelo ISSN (sem hífen) e depois pelo nome, primeiro entre veículos **aprovados**, depois entre quaisquer; se não houver, cria um **periódico pendente** com o ISSN.
-  - **Trabalho em evento**: busca a conferência pelo nome normalizado (sem ano, ordinais, números por extenso, "International/IEEE/Annual"), tentando também a sigla entre parênteses; se falhar, consulta o DOI no CrossRef; se ainda falhar, cria uma **conferência pendente** com o nome do evento.
+  - **Trabalho em evento**: busca a conferência pelo nome normalizado (sem ano, ordinais, números por extenso, "International/IEEE/Annual"), tentando também a sigla entre parênteses. Depois compara o **nome sem edição** (`publishers.normalized_name`, ver §6) com as conferências aprovadas: liga só se houver **uma única** com o mesmo nome. Se falhar, consulta o DOI no CrossRef; se ainda falhar, cria uma **conferência pendente** com o nome do evento.
 
 ### 5.3 Cadastro manual e por DOI
 
@@ -170,9 +170,12 @@ Código: `app/Services/PublisherService.php`, `app/Domain/Qualis/*`, `app/Consol
   - Conferências: chave **sigla + nome**; cria ou atualiza como aprovada com o estrato.
   - Periódicos: localiza por **ISSN**, senão por nome; atualiza nome/estrato e adiciona o ISSN; senão cria. Sempre aprovado.
   - O estrato é procurado pelo código **dentro do tipo** (periódico/conferência). Código inexistente → veículo sem estrato.
+- **Nome sem edição** (`normalized_name`, `App\Domain\Qualis\ConferenceNameNormalizer`): gravado junto com o nome. Tira edição (25th, 9º, Twelfth, romano até L no início), ano, "The" inicial, o que está entre parênteses, IEEE/ACM/IFIP/Annual, acentos e pontuação. **Mantém** Conference, Workshop, Symposium, International e o tema, para não juntar eventos diferentes (um workshop não vira a conferência principal).
+- **Sugestões** (`GET /portal/publishers/suggestions?name=`): até 3 conferências **aprovadas** com nome sem edição parecido (≥ 80%, Levenshtein). Aparecem no "Editar Produção" quando a conferência da produção está pendente; **nunca são aplicadas sem a escolha da pessoa**, e salvar marca a produção como `manual`.
+- A busca do "Editar Produção" também procura pelo nome sem edição, e o resultado idêntico vem primeiro.
 - Usuários aprovados podem cadastrar veículos (`POST /portal/publishers`) e consultar por ISSN/sigla; a coordenação aprova, edita, exclui e pode **excluir todos os pendentes** de uma vez.
 - Manutenção por comando:
-  - `publishers:merge-pending`: para cada conferência pendente, se achar uma aprovada equivalente pelo nome, move as produções para a aprovada e apaga a pendente.
+  - `publishers:merge-pending`: para cada conferência pendente, se achar uma aprovada equivalente (mesma busca da importação), move as produções para a aprovada e copia o Qualis. **Sem `--apply` só lista** o que faria. Produções `manual` não são movidas; a pendente só é apagada se ficar sem produções. Com `--apply`, grava em `storage/app/publishers-merge/` um CSV com a conferência anterior de cada produção.
   - `publishers:delete-unused`: apaga pendentes sem produções.
 - **Estratos Qualis** (`stratum_qualis`): CRUD pela coordenação; o par (tipo, código) é único e a **pontuação** alimenta credenciamento e ranking.
 
