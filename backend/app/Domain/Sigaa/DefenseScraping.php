@@ -17,14 +17,19 @@ class DefenseScraping extends BaseScraping
         $ret = [];
 
         $course_id = null;
+        $course = null;
         foreach ($items as $item) {
-            $tdCount = $item->find('td')->count();
+            $cells = $item->children('td');
+            $tdCount = $cells->count();
             if ($tdCount === 1) {
-                $course = $item->find('td')->first()->text();
-                $course = Str::of($course)->trim()->value();
-                $course_id = $this->getCourseId($course) ?? $course_id;
+                $header = Str::of($cells->first()->text())->trim()->value();
+                $headerCourseId = $this->getCourseId($header);
+                if ($headerCourseId !== null) {
+                    $course_id = $headerCourseId;
+                    $course = $this->courseName($header);
+                }
             } elseif ($tdCount === 3) {
-                $line = $item->find('td')->eq(1);
+                $line = $cells->eq(1);
 
                 $student = $line->find('li')->first()->text();
                 $student = Str::of($student)->trim()->title()->value();
@@ -45,7 +50,7 @@ class DefenseScraping extends BaseScraping
                         break;
                     }
                 }
-                $ret[] = compact('course_id', 'student', 'title', 'teacher', 'date', 'programId');
+                $ret[] = compact('course_id', 'course', 'student', 'title', 'teacher', 'date', 'programId');
             }
         }
 
@@ -57,12 +62,15 @@ class DefenseScraping extends BaseScraping
         if (! $course) {
             return null;
         }
-        $name = match ($course) {
+        return Course::where('name', $this->courseName($course))->first(['id'])?->id;
+    }
+
+    private function courseName(string $header): string
+    {
+        return match ($header) {
             'Dissertações' => 'Mestrado',
             'Teses' => 'Doutorado',
-            default => $course,
+            default => $header,
         };
-
-        return Course::where('name', $name)->first(['id'])?->id;
     }
 }

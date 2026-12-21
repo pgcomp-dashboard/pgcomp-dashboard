@@ -88,6 +88,16 @@ class DefensesPerYearTest extends TestCase
         );
     }
 
+    public function test_ignores_the_estimated_defense_date()
+    {
+        $this->registerDefense('Doutorado', Defense::TYPE_DOUTORADO, '2024-12-19');
+        $this->registerDefense('Doutorado', Defense::TYPE_DOUTORADO, User::ESTIMATED_DEFENSE_DATE);
+
+        $data = collect($this->actingAs($this->admin())->getJson(self::ENDPOINT)->json());
+
+        $this->assertSame(1, $data->firstWhere('year', 2024)['doutorado']);
+    }
+
     public function test_requires_admin_authentication()
     {
         $this->getJson(self::ENDPOINT)->assertStatus(401);
