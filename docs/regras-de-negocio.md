@@ -128,7 +128,7 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
 |---|---|
 | `xml` | Upload do Currículo Lattes |
 | `doi` | Cadastro pelo DOI (CrossRef) |
-| `manual` | Cadastro manual, **ou qualquer produção editada** (editar sempre muda a origem para `manual`) |
+| `manual` | Cadastro manual, **ou qualquer produção editada** (editar sempre muda a origem para `manual`, e o reenvio do Lattes não volta para `xml`) |
 | `script` | Carga por scraping |
 
 ### 5.2 Importação do Lattes
@@ -136,9 +136,13 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
 - Arquivo `.zip` com **um único** XML (ou XML direto), validado contra o XSD do Lattes 2022; erros de schema são devolvidos.
 - **Discentes só podem enviar se a função "Envio de XML Lattes" estiver ligada** (§16); docentes sempre podem.
 - O XML enviado fica guardado e `lattes_xml_uploaded_at` é atualizado.
-- **Para produções e projetos, a importação substitui tudo**: antes de gravar, todas as produções do usuário são removidas (se a produção tem outros autores, só o vínculo do usuário sai; se não, a produção é apagada). **Produções cadastradas manualmente ou por DOI também saem.**
+- **Produções no reenvio** (decisão da coordenação de 15/12/2026: proteger só o que foi ajustado à mão):
+  - cada item do XML é casado com a produção existente pelo DOI ou, se não achar, por título + ano (item com DOI só casa por título com produção sem DOI). A comparação também usa o valor do Lattes guardado nos campos editados, então uma produção com o título corrigido continua sendo reconhecida;
+  - os campos **editados à mão** (`productions.manual_fields`: título, ano, DOI, natureza, veículo, tipo, página) **não são sobrescritos**; os outros se atualizam pelo Lattes. Vale também quando o reenvio é de um coautor;
+  - produções de origem `xml`/`script` que **saíram do XML** deixam de ser da pessoa (com outros autores sai só o vínculo; sem outros, a produção é apagada). As de origem **`manual` ou `doi` ficam**: só a própria pessoa apaga;
+  - produções **cadastradas** à mão ou por DOI têm **todos** os campos protegidos: se aparecem no XML, a pessoa só é vinculada. O mesmo vale para as que já eram `manual` ou `doi` antes desta regra, porque não há registro de quais campos mudaram.
 - Entram apenas **artigos publicados** e **trabalhos em eventos** com natureza **`COMPLETO`**.
-- Deduplicação global: a produção é reaproveitada pelo **DOI**; sem DOI, por **título + ano**. O usuário é vinculado como autor (sem remover outros autores).
+- Deduplicação global: a produção é reaproveitada pelo **DOI**; se não achar, por **título + ano**. O usuário é vinculado como autor (sem remover outros autores).
 - O mesmo upload também importa os **projetos** (§7).
 - O mesmo upload também importa os **prêmios**, depois de produções e projetos e **só por acréscimo**: nenhum prêmio é apagado (§10.8). A resposta traz o resumo em `awards_summary`.
 - Associação ao veículo:
@@ -181,7 +185,7 @@ Código: `app/Services/PublisherService.php`, `app/Domain/Qualis/*`, `app/Consol
 Código: `app/Services/ProjectService.php`, `app/Services/ProjectDashboardService.php`, `LattesZipXml::extractProjects`.
 
 - Importados do Lattes (participações em projetos de pesquisa) no mesmo upload das produções, ou pela coordenação para um docente.
-- **A importação substitui** os projetos do usuário (mesma lógica de coautoria das produções).
+- **A importação substitui** os projetos do usuário: com outros integrantes sai só o vínculo; sem outros, o projeto é apagado.
 - Deduplicação global por **nome + ano de início**; o vínculo guarda o papel: **Coordenador** se o projeto tem algum integrante marcado como responsável, senão **Integrante**.
 - O usuário só lista os próprios projetos; a coordenação gerencia projetos por docente.
 - **Dashboard de projetos** (filtros: docente, intervalo de anos, situação):

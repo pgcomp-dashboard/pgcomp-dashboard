@@ -282,41 +282,38 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         $this->notify(new ResetPasswordNotification($token));
     }
 
-    public function updateLattes(array $data): void
+    /**
+     * Cria ou atualiza as produções do Lattes e vincula a pessoa como autora.
+     * Campos ajustados à mão não são sobrescritos (Production::applyLattes).
+     *
+     * @return list<int> ids das produções que estão no Lattes
+     */
+    public function updateLattes(array $data): array
     {
+        $ids = [];
         foreach ($data['productions'] as $productionData) {
             if ($productionData['nature'] !== "COMPLETO") {
                 continue;
             }
 
-            // Match production by DOI or by Title + Year
-            $doi = $productionData['doi'] ?? null;
-            if ($doi === 'http://dx.doi.org/') {
-                $doi = null;
+            if (($productionData['doi'] ?? null) === 'http://dx.doi.org/') {
                 $productionData['doi'] = null;
             }
 
-            if ($doi) {
-                $production = Production::updateOrCreate(
-                    ['doi' => $doi],
-                    $productionData
-                );
-            } else {
-                // If no DOI, match by title and year to avoid overwriting all null-DOI productions
-                $production = Production::updateOrCreate(
-                    [
-                        'title' => $productionData['title'],
-                        'year' => (int) $productionData['year'],
-                        'doi' => null
-                    ],
-                    $productionData
-                );
-            }
+            $production = Production::findFromLattes(
+                $productionData['doi'] ?? null,
+                $productionData['title'],
+                (int) $productionData['year'],
+            ) ?? new Production();
+            $production->applyLattes($productionData);
 
             $this->writerOf()->syncWithoutDetaching([$production->id]);
+            $ids[] = $production->id;
         }
         $this->lattes_xml_uploaded_at = $data['lattes_xml_uploaded_at'] ?? $data['lattes_updated_at'] ?? null;
         $this->save();
+
+        return $ids;
     }
 
 
