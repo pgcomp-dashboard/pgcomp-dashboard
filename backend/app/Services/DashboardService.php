@@ -83,6 +83,7 @@ class DashboardService
     {
         $totals = Defense::selectRaw('YEAR(defended_at) AS year, type, COUNT(*) AS total')
             ->whereIn('type', [Defense::TYPE_MESTRADO, Defense::TYPE_DOUTORADO])
+            ->whereDate('defended_at', '!=', User::ESTIMATED_DEFENSE_DATE)
             ->groupBy('year', 'type')
             ->get();
 

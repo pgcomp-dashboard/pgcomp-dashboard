@@ -9,6 +9,7 @@ use App\Enums\UserRelationType;
 use App\Enums\UserType;
 use App\Exceptions\IsProtectedException;
 use App\Models\User;
+use App\Services\SigaaDefenseImporter;
 use Exception;
 use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
@@ -169,66 +170,14 @@ class SigaaScrapingCommand extends Command
         return $advisorIds;
     }
 
-    private function updateDefended(array $data)
+    private function updateDefended(array $data): void
     {
-        foreach ($data as $item) {
-            $userNotDefended = User::where('type', UserType::STUDENT->value)
-                ->where('name', $item['student'])
-                ->whereNull('defended_at')
-                ->first();
-            if ($userNotDefended && ! empty($item['date'])) {
-                $advisor = $userNotDefended->advisors()->first();
+        $result = app(SigaaDefenseImporter::class)->import($data);
 
-                if ($advisor) {
-                    $userNotDefended->area_id = $advisor->area_id;
-                }
-
-                $userNotDefended->defended_at = date($item['date']);
-                $userNotDefended->save();
-
-                $this->info("{$userNotDefended->name} defendeu.");
-
-                continue;
-            }
-
-            $user = User::where('type', UserType::STUDENT->value)
-                ->where('name', $item['student'])
-                ->first();
-
-            if (! empty($user) && $user->is_protected) {
-                $msg = "{$user->name} | Não é possivel atualizar um discente protegido.";
-                $this->error($msg);
-                Log::error($msg, $item);
-
-                continue;
-            }
-
-            $teacher = User::where('type', UserType::PROFESSOR->value)
-                ->where('name', $item['teacher'])
-                ->first(['id']);
-
-            $registration = User::whereNotNull('registration')
-                ->orderBy('registration')
-                ->first(['registration'])
-                ->registration;
-
-            $areaId = User::where('type', UserType::PROFESSOR->value)
-                ->where('id', $teacher?->id)
-                ->whereNotNull(['id', 'area_id'])
-                ->first(['area_id'])?->area_id;
-
-            $userCreated = app(\App\Services\UserService::class)->createOrUpdateStudent([
-                'id' => $user?->id ?? null,
-                'registration' => $user?->registration ?? $registration - 1,
-                'name' => $item['student'],
-                'course_id' => $item['course_id'],
-                'area_id' => $areaId,
-                'defended_at' => $item['date'],
-            ]);
-
-            if ($teacher && $userCreated->advisors()->where('id', $teacher->id)->doesntExist()) {
-                $userCreated->advisors()->attach([$teacher->id => ['relation_type' => 'advisor']]);
-            }
+        foreach ($result['protected_kept'] as $name) {
+            $this->warn("{$name} | discente protegido: cadastro mantido, defesa registrada.");
         }
+
+        $this->info("{$result['recorded']} defesa(s) registrada(s).");
     }
 }
