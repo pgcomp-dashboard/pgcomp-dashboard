@@ -4,13 +4,16 @@ import { ActionFormDialog } from "@/features/internationalization/components/Act
 import { ActionsTable } from "@/features/internationalization/components/ActionsTable";
 import { useMyInternationalization } from "@/features/internationalization/hooks/useInternationalization";
 import { InternationalizationAction } from "@/features/internationalization/types";
+import useAuth from "@/hooks/auth";
 import { myInternationalizationService } from "@/services/modules/internationalization.service";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
-/** Área do usuário: cadastro e acompanhamento das próprias ações de internacionalização. */
 export default function MyInternationalizationPage() {
-  const { actions, categories, isLoading, mutations } = useMyInternationalization();
+  const auth = useAuth();
+  const user = auth?.user;
+  const canEditAnyAction = !!(auth?.isAdmin || (user?.type === "professor" && user.is_approved));
+  const { actions, categories, isLoading, mutations } = useMyInternationalization(user?.id, canEditAnyAction);
 
   const [form, setForm] = useState<{ open: boolean; editing: InternationalizationAction | null }>({ open: false, editing: null });
   const [toDelete, setToDelete] = useState<InternationalizationAction | null>(null);
@@ -20,12 +23,12 @@ export default function MyInternationalizationPage() {
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-            Minhas ações de internacionalização
+            {canEditAnyAction ? "Ações de internacionalização" : "Minhas ações de internacionalização"}
           </h1>
           <p className="text-muted-foreground">
-            Cadastre e acompanhe suas experiências internacionais, como
-            intercâmbios, doutorado-sanduíche, cooperação e palestras no
-            exterior. Esses registros contribuem para os relatórios do programa.
+            {canEditAnyAction
+              ? "Cadastre e edite as atividades internacionais do programa."
+              : "Cadastre e acompanhe suas experiências internacionais."}
           </p>
         </div>
         <Button className="flex gap-2" onClick={() => setForm({ open: true, editing: null })}>
@@ -38,7 +41,8 @@ export default function MyInternationalizationPage() {
         actions={actions}
         categories={categories}
         isLoading={isLoading}
-        emptyMessage="Você ainda não cadastrou nenhuma ação."
+        emptyMessage={canEditAnyAction ? "Nenhuma ação cadastrada." : "Você ainda não cadastrou nenhuma ação."}
+        limitDeleteAndDownloadToOwner
         onEdit={(action) => setForm({ open: true, editing: action })}
         onDelete={setToDelete}
         onDownload={myInternationalizationService.downloadFile}

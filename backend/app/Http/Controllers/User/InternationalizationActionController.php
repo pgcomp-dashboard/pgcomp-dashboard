@@ -2,23 +2,23 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Enums\UserType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Internationalization\ActionRequest;
 use App\Http\Resources\InternationalizationActionResource;
 use App\Models\InternationalizationAction;
 use App\Models\InternationalizationCategory;
+use App\Models\User;
 use App\Services\InternationalizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Ações de internacionalização do próprio usuário logado (docentes e discentes).
+ * Cadastro e edição de ações de internacionalização no portal.
  */
 class InternationalizationActionController extends Controller
 {
-    public function __construct(private InternationalizationService $service)
-    {
-    }
+    public function __construct(private InternationalizationService $service) {}
 
     public function categories()
     {
@@ -29,8 +29,9 @@ class InternationalizationActionController extends Controller
 
     public function index(Request $request)
     {
+        $user = $request->user();
         $actions = InternationalizationAction::with('category', 'files')
-            ->ofUser($request->user()->id)
+            ->when(! $this->canEditAnyAction($user), fn ($query) => $query->ofUser($user->id))
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->get();
@@ -52,8 +53,9 @@ class InternationalizationActionController extends Controller
     /** Atualiza via POST porque o PHP não lê multipart em PUT. */
     public function update(ActionRequest $request, InternationalizationAction $internationalizationAction)
     {
-        if ($denied = $this->denyUnlessOwner($request, $internationalizationAction)) {
-            return $denied;
+        $user = $request->user();
+        if (! $this->canEditAnyAction($user) && $internationalizationAction->user_id !== $user->id) {
+            return $this->ownershipDenied();
         }
 
         $updated = $this->service->update(
@@ -68,8 +70,8 @@ class InternationalizationActionController extends Controller
 
     public function destroy(Request $request, InternationalizationAction $internationalizationAction)
     {
-        if ($denied = $this->denyUnlessOwner($request, $internationalizationAction)) {
-            return $denied;
+        if ($internationalizationAction->user_id !== $request->user()->id) {
+            return $this->ownershipDenied();
         }
 
         $this->service->delete($internationalizationAction);
@@ -79,23 +81,20 @@ class InternationalizationActionController extends Controller
 
     public function file(Request $request, InternationalizationAction $internationalizationAction, string $slot)
     {
-        if ($denied = $this->denyUnlessOwner($request, $internationalizationAction)) {
-            return $denied;
+        if ($internationalizationAction->user_id !== $request->user()->id) {
+            return $this->ownershipDenied();
         }
 
         return $this->service->download($internationalizationAction, $slot);
     }
 
-    /**
-     * Responde 403 direto, no formato de erro da API, em vez de lançar exceção
-     * (o Handler global converte qualquer exceção em 500).
-     */
-    private function denyUnlessOwner(Request $request, InternationalizationAction $action): ?JsonResponse
+    private function canEditAnyAction(User $user): bool
     {
-        if ($action->user_id === $request->user()->id) {
-            return null;
-        }
+        return $user->is_admin || ($user->type === UserType::PROFESSOR && $user->is_approved);
+    }
 
+    private function ownershipDenied(): JsonResponse
+    {
         return response()->json([
             'errors' => [['description' => 'Esta ação pertence a outro usuário.']],
         ], 403);

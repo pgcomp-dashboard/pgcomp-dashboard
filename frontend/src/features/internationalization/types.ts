@@ -19,6 +19,7 @@ export interface ActionSubmitter {
 
 export interface InternationalizationAction {
   id: number;
+  is_owner: boolean;
   category_id: number;
   category_name?: string;
   full_name: string;

@@ -10,9 +10,12 @@ class InternationalizationActionResource extends JsonResource
     public function toArray($request): array
     {
         $files = $this->relationLoaded('files') ? $this->files->keyBy(fn ($f) => $f->slot->value) : collect();
+        $user = $request->user();
+        $isOwner = $this->user_id === $user->id;
 
         return [
             'id' => $this->id,
+            'is_owner' => $isOwner,
             'category_id' => $this->category_id,
             'category_name' => $this->whenLoaded('category', fn () => $this->category->name),
             'full_name' => $this->full_name,
@@ -33,11 +36,11 @@ class InternationalizationActionResource extends JsonResource
             // Nome do arquivo de cada slot (ou null).
             'files' => collect(InternationalizationFileSlot::cases())
                 ->mapWithKeys(fn ($slot) => [$slot->value => $files->get($slot->value)?->name]),
-            'submitted_by' => $this->whenLoaded('user', fn () => $this->user ? [
+            'submitted_by' => $this->when($isOwner || $user->is_admin, fn () => $this->whenLoaded('user', fn () => $this->user ? [
                 'id' => $this->user->id,
                 'name' => $this->user->name,
                 'email' => $this->user->email,
-            ] : null),
+            ] : null)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
