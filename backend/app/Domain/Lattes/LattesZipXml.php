@@ -562,11 +562,25 @@ class LattesZipXml
         return $data;
     }
 
-    /** @return list<array{title: string, event: string, year: int, country: string, institution: string, city: string, url: string}> */
-    public static function extractInternationalTalks(string $storagePath): array
+    /**
+     * @return array{
+     *     talks: list<array{title: string, event: string, year: int, country: string, institution: string, city: string, url: string}>,
+     *     reviews: list<array{type: string, venue: string, role: string, year: int, country: string, period: ?string}>
+     * }
+     */
+    public static function extractInternationalization(string $storagePath): array
     {
         $reader = new static($storagePath, app(PublisherService::class));
         $xml = $reader->loadFile();
+
+        return [
+            'talks' => $reader->extractInternationalTalks($xml),
+            'reviews' => InternationalReviewActivities::extract($xml),
+        ];
+    }
+
+    private function extractInternationalTalks(SimpleXMLElement $xml): array
+    {
         $presentations = $xml->{'PRODUCAO-TECNICA'}->{'DEMAIS-TIPOS-DE-PRODUCAO-TECNICA'}->{'APRESENTACAO-DE-TRABALHO'} ?? [];
         $events = $xml->{'DADOS-COMPLEMENTARES'}->{'PARTICIPACAO-EM-EVENTOS-CONGRESSOS'} ?? null;
         $participations = $events?->children() ?? [];
@@ -574,7 +588,7 @@ class LattesZipXml
 
         foreach ([$presentations, $participations] as $entries) {
             foreach ($entries as $entry) {
-                $talk = $reader->parseInternationalTalk($entry);
+                $talk = $this->parseInternationalTalk($entry);
                 if ($talk !== null) {
                     $talks[] = $talk;
                 }

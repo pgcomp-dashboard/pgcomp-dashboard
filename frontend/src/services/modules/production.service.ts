@@ -7,6 +7,7 @@ export interface LattesUpdateResponse {
   data: unknown;
   awards_summary?: LattesAwardsSummary;
   internationalization_summary?: { created: number; already_existing: number };
+  internationalization_review_summary?: { created: number; already_existing: number };
 }
 
 export const productionService = {

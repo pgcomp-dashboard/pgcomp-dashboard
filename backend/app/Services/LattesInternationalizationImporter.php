@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domain\Lattes\InternationalReviewActivities;
 use App\Domain\Lattes\LattesZipXml;
 use App\Enums\InternationalizationCourse;
 use App\Enums\InternationalizationLattesStatus;
@@ -15,18 +16,27 @@ use Illuminate\Support\Str;
 
 class LattesInternationalizationImporter
 {
-    private const CATEGORY = 'Palestra em evento internacional';
+    private const REVIEW_CATEGORIES = [
+        'conference' => 'Revisão de conferência internacional',
+        'journal' => 'Revisão de periódico internacional',
+    ];
 
-    /** @return array{created: int, already_existing: int} */
+    /** @return array{talks: array{created: int, already_existing: int}, reviews: array{created: int, already_existing: int}} */
     public function importFromFile(User $owner, string $storagePath): array
     {
-        $talks = LattesZipXml::extractInternationalTalks($storagePath);
-        $summary = ['created' => 0, 'already_existing' => 0];
-        if ($talks === []) {
+        ['talks' => $talks, 'reviews' => $reviews] = LattesZipXml::extractInternationalization($storagePath);
+        $emptyCounts = ['created' => 0, 'already_existing' => 0];
+        $summary = ['talks' => $emptyCounts, 'reviews' => $emptyCounts];
+        if ($talks === [] && $reviews === []) {
             return $summary;
         }
 
-        $category = InternationalizationCategory::firstOrCreate(['name' => self::CATEGORY]);
+        $talkCategoryId = $talks === [] ? null : InternationalizationCategory::firstOrCreate(['name' => 'Palestra em evento internacional'])->id;
+        $reviewCategoryIds = [];
+        foreach (array_unique(array_column($reviews, 'type')) as $type) {
+            $reviewCategoryIds[$type] = InternationalizationCategory::firstOrCreate(['name' => self::REVIEW_CATEGORIES[$type]])->id;
+        }
+
         $isProfessor = $owner->type === UserType::PROFESSOR || ($owner->type !== UserType::STUDENT && $owner->siape);
         $course = $isProfessor ? InternationalizationCourse::PROFESSOR : match ($owner->course?->name) {
             'Mestrado' => InternationalizationCourse::MASTERS,
@@ -35,7 +45,6 @@ class LattesInternationalizationImporter
         };
 
         $profile = [
-            'category_id' => $category->id,
             'full_name' => $owner->name,
             'registration_number' => (string) ($isProfessor ? $owner->siape : $owner->registration),
             'level' => $isProfessor ? InternationalizationLevel::PROFESSOR : InternationalizationLevel::STUDENT,
@@ -43,37 +52,59 @@ class LattesInternationalizationImporter
             'lattes_status' => InternationalizationLattesStatus::REGISTERED,
         ];
 
-        return DB::transaction(function () use ($owner, $talks, $profile, $summary) {
+        return DB::transaction(function () use ($owner, $talks, $reviews, $profile, $summary, $talkCategoryId, $reviewCategoryIds) {
             User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
 
             foreach ($talks as $talk) {
-                $key = hash('sha256', json_encode([
+                $identity = [
                     $talk['year'],
                     Str::lower(Str::ascii($talk['title'])),
                     Str::lower(Str::ascii($talk['event'])),
-                ], JSON_THROW_ON_ERROR));
+                ];
                 $url = $talk['url'];
                 $hasUrl = strlen($url) <= 2048 && preg_match('~^https?://~i', $url) && filter_var($url, FILTER_VALIDATE_URL);
                 $description = implode(' · ', array_filter([$talk['title'], $talk['event'], $talk['city']]));
 
-                $action = InternationalizationAction::firstOrCreate([
-                    'user_id' => $owner->id,
-                    'lattes_import_key' => $key,
-                ], $profile + [
+                $result = $this->store($owner, $identity, $talk['year'], $profile + [
+                    'category_id' => $talkCategoryId,
                     'country' => mb_substr($talk['country'], 0, 255) ?: null,
                     'institution' => mb_substr($talk['institution'], 0, 255) ?: null,
-                    'description' => mb_substr($description, 0, 5000),
-                    'period_year' => $talk['year'],
-                    // Limites usados na ordenação e nos filtros existentes. A API expõe só o ano.
-                    'start_date' => $talk['year'].'-01-01',
-                    'end_date' => $talk['year'].'-12-31',
+                    'description' => $description,
                     'url' => $hasUrl ? $url : null,
                 ]);
+                $summary['talks'][$result]++;
+            }
 
-                $summary[$action->wasRecentlyCreated ? 'created' : 'already_existing']++;
+            foreach ($reviews as $review) {
+                $identity = ['review', $review['type'], $review['year'], InternationalReviewActivities::normalize($review['venue'])];
+                $description = implode(' · ', array_filter([$review['venue'], $review['role'], $review['period']]));
+                $result = $this->store($owner, $identity, $review['year'], $profile + [
+                    'category_id' => $reviewCategoryIds[$review['type']],
+                    'country' => mb_substr($review['country'], 0, 255) ?: null,
+                    'institution' => mb_substr($review['venue'], 0, 255),
+                    'description' => $description,
+                ]);
+                $summary['reviews'][$result]++;
             }
 
             return $summary;
         }, 3);
+    }
+
+    /** @return 'created'|'already_existing' */
+    private function store(User $owner, array $identity, int $year, array $data): string
+    {
+        $data['description'] = mb_substr($data['description'], 0, 5000);
+        $action = InternationalizationAction::firstOrCreate([
+            'user_id' => $owner->id,
+            'lattes_import_key' => hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR)),
+        ], $data + [
+            'period_year' => $year,
+            // Limites usados na ordenação e nos filtros existentes. A API expõe só o ano.
+            'start_date' => $year.'-01-01',
+            'end_date' => $year.'-12-31',
+        ]);
+
+        return $action->wasRecentlyCreated ? 'created' : 'already_existing';
     }
 }

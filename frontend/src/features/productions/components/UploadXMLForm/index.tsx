@@ -93,10 +93,16 @@ export default function UploadXMLForm({
         : await productionService.uploadLattes(formData);
       const awards = response?.awards_summary;
       const talks = response?.internationalization_summary;
+      const reviews = response?.internationalization_review_summary;
       const summaries = [];
       if (awards) summaries.push(lattesAwardsSummaryText(awards));
       if (talks && (talks.created || talks.already_existing)) {
         summaries.push(`Palestras internacionais — ${talks.created} novas, ${talks.already_existing} já cadastradas.`);
+      }
+      if (reviews && (reviews.created || reviews.already_existing)) {
+        summaries.push(`Revisões internacionais — ${reviews.created} novas, ${reviews.already_existing} já cadastradas.`);
+      }
+      if (talks?.created || reviews?.created) {
         void queryClient.invalidateQueries({ queryKey: ["my-intl-actions"] });
         void queryClient.invalidateQueries({ queryKey: ["my-intl-categories"] });
         void queryClient.invalidateQueries({ queryKey: ["intl-actions"] });
