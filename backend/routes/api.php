@@ -126,6 +126,7 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::post('admin-request', [AdminRequestController::class, 'store']);
         Route::get('admin-status', [AdminRequestController::class, 'getStatus']);
         Route::get('publishers', [PublisherController::class, 'index']);
+        Route::get('publishers/suggestions', [PublisherController::class, 'suggestions']);
         Route::post('publishers', [UserPublisherController::class, 'store']);
 
         // Prêmios do próprio usuário

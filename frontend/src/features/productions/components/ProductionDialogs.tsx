@@ -42,6 +42,7 @@ import { UseFormReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { updateProductionFormSchema } from '../types';
+import { PublisherSuggestions } from './PublisherSuggestions';
 
 interface ProductionDialogsProps {
   isEditOpen: boolean;
@@ -262,6 +263,8 @@ export function ProductionDialogs({
                       </div>
                     )}
                   </div>
+
+                  <PublisherSuggestions publisher={editState.publisher} onSelect={editState.handleSelect} />
 
                   {editState.isCreatingNew && (
                     <div className="p-4 bg-primary/5 border border-primary/20 rounded-md space-y-3 animate-in fade-in slide-in-from-top-1">

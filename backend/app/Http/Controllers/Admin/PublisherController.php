@@ -3,19 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Http\Resources\PublisherResource;
-use App\Models\Publishers;
-use Illuminate\Http\Request;
-use App\Http\Requests\Admin\Publisher\StorePublisherRequest;
-use App\Http\Requests\Admin\Publisher\UpdatePublisherRequest;
-use App\Http\Requests\Admin\Publisher\IndexPublisherRequest;
 use App\Http\Requests\Admin\ImportQualisRequest;
-use App\Domain\Qualis\ConferenceQualisXLSX;
-use App\Domain\Qualis\JournalQualisXLSX;
-use App\Enums\PublisherType;
-use Illuminate\Support\Str;
-use App\Models\StratumQualis;
+use App\Http\Requests\Admin\Publisher\IndexPublisherRequest;
+use App\Http\Requests\Admin\Publisher\StorePublisherRequest;
+use App\Http\Requests\Admin\Publisher\SuggestPublisherRequest;
+use App\Http\Requests\Admin\Publisher\UpdatePublisherRequest;
+use App\Http\Resources\PublisherResource;
 use App\Services\PublisherService;
+use Illuminate\Http\Request;
 
 class PublisherController extends Controller
 {
@@ -30,7 +25,7 @@ class PublisherController extends Controller
     {
         $data = $request->all();
         // Only approve if has qualis classification
-        $data['is_approved'] = !empty($data['stratum_qualis_id']);
+        $data['is_approved'] = ! empty($data['stratum_qualis_id']);
 
         $model = $this->publisherService->create($data);
 
@@ -47,24 +42,38 @@ class PublisherController extends Controller
     public function show(int $id)
     {
         $publisher = $this->publisherService->find($id);
+
         return new PublisherResource($publisher);
     }
 
     public function index(IndexPublisherRequest $request)
     {
         $results = $this->publisherService->listAll($request->validated());
+
         return PublisherResource::collection($results);
     }
 
-    public function conferenceByInitials(Request $request){
+    /** Conferências aprovadas parecidas com o nome de uma conferência pendente, para o usuário escolher. */
+    public function suggestions(SuggestPublisherRequest $request)
+    {
+        return PublisherResource::collection(
+            $this->publisherService->suggestApprovedConferences($request->validated('name'))
+        );
+    }
+
+    public function conferenceByInitials(Request $request)
+    {
         $initial = $request->query('initial');
         $publisher = $this->publisherService->findByInitials($initial);
+
         return new PublisherResource($publisher);
     }
 
-    public function journalByIssn(Request $request){
+    public function journalByIssn(Request $request)
+    {
         $issn = $request->query('issn');
         $publisher = $this->publisherService->findByIssn($issn);
+
         return new PublisherResource($publisher);
     }
 

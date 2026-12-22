@@ -33,6 +33,8 @@ export interface Publisher {
   updated_at: string;
   stratum_qualis: StratumQualis | null;
   is_approved?: boolean;
+  /** 0–100, só nas sugestões de conferência. */
+  similarity?: number;
 }
 
 export interface Production {

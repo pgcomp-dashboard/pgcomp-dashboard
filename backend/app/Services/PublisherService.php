@@ -2,19 +2,26 @@
 
 namespace App\Services;
 
+use App\Domain\Qualis\ConferenceNameNormalizer;
 use App\Domain\Qualis\ConferenceQualisXLSX;
 use App\Domain\Qualis\JournalQualisXLSX;
+use App\Enums\ProductionSource;
 use App\Enums\PublisherType;
+use App\Models\Production;
 use App\Models\Publishers;
 use App\Models\StratumQualis;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 class PublisherService
 {
+    /** Abaixo disso a sugestão costuma ser outro evento ("Lean Construction" × "Compiler Construction"). */
+    private const MIN_SUGGESTION_SIMILARITY = 80.0;
 
 
     /**
@@ -138,13 +145,22 @@ class PublisherService
                     });
                 }),
                 AllowedFilter::callback('search', function ($query, $value) {
-                    $query->where(function ($q) use ($value) {
+                    // Sem a edição, "25th International Conference on X" acha "International Conference on X".
+                    $normalized = ConferenceNameNormalizer::normalize($value);
+                    $query->where(function ($q) use ($value, $normalized) {
                         $q->where('name', 'like', "%{$value}%")
                           ->orWhere('initials', 'like', "%{$value}%")
                           ->orWhereHas('issns', function ($issnQ) use ($value) {
                               $issnQ->where('issn', 'like', "%{$value}%");
-                          });
+                          })
+                          ->when($normalized !== '', fn ($q) => $q->orWhere('normalized_name', 'like', "%{$normalized}%"));
                     });
+                    if ($normalized !== '') {
+                        $query->orderByRaw(
+                            'CASE WHEN normalized_name = ? THEN 0 WHEN normalized_name LIKE ? THEN 1 ELSE 2 END',
+                            [$normalized, "{$normalized}%"],
+                        );
+                    }
                 }),
                 AllowedFilter::callback('qualis_code', function ($query, $value) {
                     $query->whereHas('stratumQualis', function($q) use ($value) {
@@ -237,6 +253,7 @@ class PublisherService
 
     public function findPublisherByConferenceName(string $conferenceName, $onlyApproved = false): ?Publishers
     {
+        $originalName = $conferenceName;
         $conferenceName = $this->prepareConferenceName($conferenceName);
         $conferenceData = $this->getConferenceData($conferenceName);
         $conferenceAcronym = $conferenceData?->sigla;
@@ -255,12 +272,106 @@ class PublisherService
             $publisher = $this->queryPublisherSearch($conferenceName, $conferenceAcronym, true)->first();
         }
 
-        // 2. Se não achar, busca em QUALQUER publisher (incluindo pendentes)
+        // 2. Mesmo nome sem edição e ano ("25th International Conference on X" = "International Conference on X")
+        $publisher ??= $this->findApprovedConferenceByNormalizedName($originalName);
+        $publisher ??= $this->findApprovedConferenceByNormalizedName($this->getConferenceData($originalName)?->conferenceName ?? '');
+
+        // 3. Se não achar, busca em QUALQUER publisher (incluindo pendentes)
         if (!$publisher && !$onlyApproved) {
             $publisher = $this->queryPublisherSearch($conferenceName, $conferenceAcronym, false)->first();
         }
 
         return $publisher;
+    }
+
+    /**
+     * Conferência aprovada com o mesmo nome sem edição e ano.
+     * Com mais de uma candidata não escolhe: ligar a errada daria Qualis e pontos errados.
+     */
+    public function findApprovedConferenceByNormalizedName(string $name): ?Publishers
+    {
+        $normalized = ConferenceNameNormalizer::normalize($name);
+        if ($normalized === '') {
+            return null;
+        }
+
+        $matches = Publishers::onlyApproved()->onlyConferences()
+            ->where('normalized_name', $normalized)
+            ->limit(2)
+            ->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    /**
+     * Conferências aprovadas parecidas com o nome, da mais para a menos parecida.
+     * Só sugestão: quem escolhe é o dono da produção, nunca o sistema.
+     *
+     * @return Collection<int, Publishers>
+     */
+    public function suggestApprovedConferences(string $name, int $limit = 3): Collection
+    {
+        $normalized = ConferenceNameNormalizer::normalize($name);
+        if ($normalized === '') {
+            return new Collection();
+        }
+
+        return Publishers::onlyApproved()->onlyConferences()
+            ->whereNotNull('normalized_name')
+            ->get()
+            ->map(function (Publishers $candidate) use ($normalized) {
+                $candidate->setAttribute('similarity', $this->similarity($normalized, $candidate->normalized_name));
+
+                return $candidate;
+            })
+            ->filter(fn (Publishers $candidate) => $candidate->similarity >= self::MIN_SUGGESTION_SIMILARITY)
+            ->sortByDesc('similarity')
+            ->take($limit)
+            ->values()
+            ->load(['stratumQualis', 'issns']);
+    }
+
+    /**
+     * Produções da pendente que podem ir para outra conferência.
+     * As editadas à mão ficam: a escolha da pessoa vale mais que a correção automática.
+     *
+     * @return list<int>
+     */
+    public function movableProductionIds(Publishers $pending): array
+    {
+        return $pending->productions()
+            ->where('source', '!=', ProductionSource::MANUAL->value)
+            ->pluck('id')
+            ->all();
+    }
+
+    /**
+     * Move as produções para a aprovada e apaga a pendente se ela ficar sem produções.
+     *
+     * @param  list<int>  $productionIds
+     */
+    public function mergePendingInto(Publishers $pending, Publishers $approved, array $productionIds): void
+    {
+        DB::transaction(function () use ($pending, $approved, $productionIds) {
+            // Um a um, e não update em massa, para o model copiar o Qualis novo (Production::setQualis).
+            Production::whereIn('id', $productionIds)->get()->each(function (Production $production) use ($approved) {
+                $production->publisher_id = $approved->id;
+                $production->save();
+            });
+
+            if (! $pending->productions()->exists()) {
+                $pending->issns()->delete();
+                $pending->delete();
+            }
+        });
+    }
+
+    /** Percentual de 0 a 100. Levenshtein porque `similar_text` é cúbico e roda contra todas as aprovadas. */
+    private function similarity(string $a, string $b): float
+    {
+        $longest = max(strlen($a), strlen($b));
+
+        return $longest === 0 ? 0.0 : round((1 - levenshtein($a, $b) / $longest) * 100, 1);
     }
 
     /**

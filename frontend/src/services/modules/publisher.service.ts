@@ -17,6 +17,15 @@ export const publisherService = {
     );
   },
 
+  /** Conferências aprovadas parecidas com o nome de uma conferência pendente (só sugestão). */
+  async getConferenceSuggestions(name: string) {
+    const response = await apiClient.get<{ data: Publisher[] }>(
+      '/api/portal/publishers/suggestions',
+      { name },
+    );
+    return response.data;
+  },
+
   async createPortalPublisher(data: Partial<Publisher>) {
     const response = await apiClient.post<{ data: Publisher }>(
       "/api/portal/publishers",
