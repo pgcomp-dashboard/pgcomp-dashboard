@@ -86,10 +86,6 @@ class InternationalizationActionController extends Controller
         return $this->service->download($internationalizationAction, $slot);
     }
 
-    /**
-     * Responde 403 direto, no formato de erro da API, em vez de lançar exceção
-     * (o Handler global converte qualquer exceção em 500).
-     */
     private function denyUnlessOwner(Request $request, InternationalizationAction $action): ?JsonResponse
     {
         if ($action->user_id === $request->user()->id) {

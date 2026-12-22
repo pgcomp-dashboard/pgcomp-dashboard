@@ -9,8 +9,10 @@ use App\Enums\PublisherType;
 use App\Models\Production;
 use App\Models\Publishers;
 use App\Models\User;
-use Exception;
+use App\Exceptions\UserFacingException;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,12 +37,16 @@ class ProductionService
 
         try {
             $response = $this->clientHttp->get($url, ['query' => []]);
+        } catch (ClientException $e) {
+            throw new UserFacingException('Não encontramos esse DOI no CrossRef. Confira o DOI e tente de novo.', 422, $e);
+        } catch (GuzzleException $e) {
+            report($e);
 
-            if ($response->getStatusCode() !== 200) {
-                throw new Exception("Error fetching data for DOI: {$doi}");
-            }
-        } catch (Exception $e) {
-            throw new Exception("CrossRef API Error: " . $e->getMessage());
+            throw new UserFacingException('Não foi possível consultar o CrossRef agora. Tente de novo mais tarde.', 502, $e);
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            throw new UserFacingException('Não encontramos esse DOI no CrossRef. Confira o DOI e tente de novo.', 422);
         }
 
         $data = json_decode($response->getBody(), true);
@@ -50,7 +56,7 @@ class ProductionService
         $production = Production::where('doi', '=', $productionDoiUrl)->first();
         if ($production) {
             if ($this->checkOwnership($userId, $production->id)) {
-                throw new Exception("Produção já cadastrada para este usuário");
+                throw new UserFacingException('Esta produção já está cadastrada para este usuário.', 409);
             }
             $production->saveInterTable($userId);
             return [

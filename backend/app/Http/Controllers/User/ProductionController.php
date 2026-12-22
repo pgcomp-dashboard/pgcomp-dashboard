@@ -82,21 +82,14 @@ class ProductionController extends Controller
         $doi = $request->input('doi');
         $type = $request->input('type');
 
-        try {
-            $result = $this->productionService->createFromDoi($userId, $doi, $type);
+        $result = $this->productionService->createFromDoi($userId, $doi, $type);
 
-            return response()->json([
-                'status'=> 201,
-                'message'=>"Criado com sucesso",
-                'data'=> new ProductionResource($result['production']),
-                'publisher_not_found' => $result['publisher_not_found']
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'status' => 400,
-                'message' => $e->getMessage()
-            ], 400);
-        }
+        return response()->json([
+            'status'=> 201,
+            'message'=>"Criado com sucesso",
+            'data'=> new ProductionResource($result['production']),
+            'publisher_not_found' => $result['publisher_not_found']
+        ]);
     }
 
     public function update(UpdateProductionRequest $request, int $id)

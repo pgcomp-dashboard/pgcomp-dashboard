@@ -100,7 +100,6 @@ class PublicListingsTest extends TestCase
 
     public function test_public_endpoints_are_read_only(): void
     {
-        // O Handler global do projeto devolve 500 para método não permitido; o que importa é não aceitar.
         $this->assertFalse($this->postJson('/api/public/awards', [])->isSuccessful());
         $this->assertFalse($this->deleteJson('/api/public/internationalization-actions')->isSuccessful());
         $this->assertDatabaseCount('awards', 0);
