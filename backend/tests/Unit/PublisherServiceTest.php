@@ -157,6 +157,8 @@ class PublisherServiceTest extends TestCase
             'romano' => ['XXI SIMPÓSIO BRASILEIRO DE SISTEMAS DE INFORMAÇÃO (SBSI 2025)', 'simposio brasileiro de sistemas de informacao'],
             'romano com traço' => ['VIII - Encontro Anual de Tecnologia da Informação', 'encontro anual de tecnologia da informacao'],
             'ordinal pt' => ['9º Simpósio Brasileiro de Gestão', 'simposio brasileiro de gestao'],
+            'nome dos anais' => ['Proceedings of the Brazilian Symposium on Multimedia and the Web', 'brazilian symposium on multimedia and the web'],
+            'anais + romano' => ['Anais do XXI Simpósio Brasileiro de Sistemas de Informação', 'simposio brasileiro de sistemas de informacao'],
             'número do tema fica' => ['International Conference on 3D Vision', 'international conference on 3d vision'],
             'workshop fica' => ['33rd Annual IEEE Software Engineering Workshop', 'software engineering workshop'],
             'palavra com letra romana fica' => ['Visual Computing Conference', 'visual computing conference'],

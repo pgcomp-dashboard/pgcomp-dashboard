@@ -20,6 +20,9 @@ final class ConferenceNameNormalizer
     /** Patrocinador e "anual" não distinguem o evento: "IEEE X" e "X" são a mesma conferência. */
     private const SPONSOR_WORDS = 'ieee|acm|ifip|annual';
 
+    /** Nome dos anais no lugar do evento: "Proceedings of the X" é a conferência X. */
+    private const PROCEEDINGS_PREFIX = '(?:proceedings|proc)\s+of|anais\s+d[eoa]s?';
+
     /** Romano só até L (50): acima disso viraria sigla ("MDC", "ML"). */
     private const ROMAN_UP_TO_50 = '(?=[lxvi])l?x{0,3}(?:ix|iv|v?i{0,3})';
 
@@ -38,6 +41,7 @@ final class ConferenceNameNormalizer
         $text = preg_replace('/\b\d+\s?(?:st|nd|rd|th)\b|\b\d+[oa]\.?(?=\s)/', ' ', $text);
         $text = preg_replace('/\b(?:'.self::ORDINAL_WORDS.'|'.self::SPONSOR_WORDS.')\b/', ' ', $text);
         $text = preg_replace('/[^a-z0-9]+/', ' ', $text);
+        $text = preg_replace('/^\s*(?:'.self::PROCEEDINGS_PREFIX.')\s+/', '', $text);
         $text = preg_replace('/^\s*(?:the\s+)?(?:'.self::ROMAN_UP_TO_50.')?\s+/', '', ' '.$text.' ');
         $text = preg_replace('/^the\s+/', '', trim($text));
 

@@ -1,6 +1,6 @@
 import { Publisher } from '@/types/academic';
 import { Lightbulb } from 'lucide-react';
-import { usePublisherSuggestions } from '../hooks/usePublisherSuggestions';
+import { isPendingConference, usePublisherSuggestions } from '../hooks/usePublisherSuggestions';
 
 interface PublisherSuggestionsProps {
   publisher: Publisher | null;
@@ -9,9 +9,17 @@ interface PublisherSuggestionsProps {
 
 /** "Você quis dizer…?" para conferência pendente: o sistema sugere, a pessoa escolhe. */
 export function PublisherSuggestions({ publisher, onSelect }: PublisherSuggestionsProps) {
-  const { data: suggestions = [] } = usePublisherSuggestions(publisher);
+  const { data: suggestions = [], isSuccess } = usePublisherSuggestions(publisher);
 
-  if (suggestions.length === 0) return null;
+  if (!isPendingConference(publisher) || !isSuccess) return null;
+
+  if (suggestions.length === 0) {
+    return (
+      <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        Esta conferência está sem Qualis e não encontramos nenhuma parecida. Busque pelo nome ou sigla no campo acima.
+      </p>
+    );
+  }
 
   return (
     <div className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-2">

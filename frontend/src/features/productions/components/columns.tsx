@@ -166,9 +166,9 @@ export const getProductionColumns = ({
               size='sm'
               className='h-auto p-0 text-xs text-amber-700'
               onClick={() => onEdit(info.row.original)}
-              title='Ver conferências parecidas com Qualis'
+              title='Conferência sem Qualis: escolher uma cadastrada'
             >
-              Sugestões
+              Sem Qualis
             </Button>
           </div>
         ) : (
