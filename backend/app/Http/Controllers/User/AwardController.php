@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Domain\Lattes\LattesUploadErrors;
 use App\Domain\Lattes\LattesZipXml;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Award\AwardCategorySuggestRequest;
@@ -27,7 +28,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 /**
  * Prêmios em que o usuário logado é envolvido (cadastrante ou premiado vinculado).
@@ -296,25 +296,18 @@ class AwardController extends Controller
         $path = $request->file('lattes')->store('lattes-award-uploads');
 
         try {
-            $curriculum = LattesZipXml::extractAwards($path);
-        } catch (Throwable $e) {
-            report($e);
-            throw ValidationException::withMessages([
-                'lattes' => 'Não foi possível ler o currículo. Envie o XML exportado do Lattes ou o ZIP dessa exportação.',
-            ]);
+            $summary = LattesUploadErrors::guard('lattes', function () use ($importer, $user, $path) {
+                $curriculum = LattesZipXml::extractAwards($path);
+
+                return $importer->import($user, $curriculum['lattes_id'], $curriculum['awards']);
+            });
         } finally {
             Storage::delete($path);
         }
 
-        $summary = $importer->import($user, $curriculum['lattes_id'], $curriculum['awards']);
-
         return response()->json(['awards_summary' => $summary], 201);
     }
 
-    /**
-     * Responde 403 direto, no formato de erro da API, em vez de lançar exceção
-     * (o Handler global converte qualquer exceção em 500).
-     */
     private function denyUnlessInvolved(Request $request, Award $award, bool $allowAdmin = true): ?JsonResponse
     {
         $user = $request->user();

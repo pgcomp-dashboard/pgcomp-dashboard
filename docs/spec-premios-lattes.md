@@ -88,7 +88,7 @@ Status HTTP e mensagens seguem o formato de erro da API (422 com erro por campo;
 - **CA-63**: Um item cujo prêmio foi **descartado** (CA-79), ou do qual o dono **saiu** (CA-82), não volta em envios seguintes. Conta como "já existente".
 - **CA-64**: Reenviar o Lattes continua substituindo produções e projetos como hoje, mas **nenhum prêmio é apagado**, nem os cadastrados manualmente, por planilha ou de outra origem.
 - **CA-65**: Um discente com a função de envio de XML desligada recebe 403 no envio, como hoje, e nenhum prêmio é importado.
-- **CA-66**: Um arquivo inválido (fora do schema, ZIP vazio ou com mais de um arquivo) falha como hoje, e nenhum prêmio é importado.
+- **CA-66**: Um arquivo que não dá para ler (tipo errado, XML malformado, ZIP vazio ou com mais de um arquivo) é recusado com 422 no campo do arquivo e a mensagem "Não foi possível ler o currículo…", e nenhum prêmio é importado. Uma falha interna durante o envio responde 500 com uma mensagem para tentar de novo, sem o erro técnico, que só vai para o log, e nada é alterado. No envio pela página de produções, se só a importação dos prêmios falhar, produções e projetos ficam salvos e o envio responde 201 com `awards_error` (aviso para reenviar mais tarde) no lugar do resumo.
 - **CA-67**: Dois itens do mesmo XML com o mesmo ano e o mesmo nome normalizado geram no máximo um prêmio, e o dono aparece nele uma vez.
 
 ### RF-14: Visibilidade do prêmio a revisar (CA-68 a CA-72)
@@ -216,7 +216,7 @@ Status HTTP e mensagens seguem o formato de erro da API (422 com erro por campo;
 
 | Tela | Carregando | Vazio | Erro | Sucesso |
 |---|---|---|---|---|
-| **Envio do Lattes** (portal e coordenação) | Botão em andamento, sem permitir novo envio | — | Mensagem do erro do envio (CA-65, CA-66) | Mensagem atual mais o resumo dos prêmios (criados a revisar, vinculados, acrescentados, já existentes, ignorados), com link para "Meus prêmios" quando houver algo a revisar |
+| **Envio do Lattes** (portal e coordenação) | Botão em andamento, sem permitir novo envio | — | Mensagem do erro do envio (CA-65, CA-66); aviso quando só os prêmios falham | Mensagem atual mais o resumo dos prêmios (criados a revisar, vinculados, acrescentados, já existentes, ignorados), com link para "Meus prêmios" quando houver algo a revisar |
 | **Meus prêmios — seção "A revisar"** | Esqueleto da lista | Seção oculta quando não há prêmio a revisar | Mensagem de falha ao carregar, com "Tentar de novo" | Cada prêmio com o selo "A revisar", o que falta e as ações "Revisar", "Descartar" (só cadastrante) e "Sair do prêmio" (só não cadastrante) |
 | **Meus prêmios — aviso de inclusão** | Junto com a lista | Sem aviso quando não há inclusão sem ciência | Igual à lista | Prêmio confirmado com o aviso "Você foi incluído a partir do seu Lattes" e a ação "Entendi" |
 | **Revisar prêmio** (formulário de prêmio no modo revisão) | Formulário bloqueado enquanto carrega categorias e pessoas | — | Erros por campo (CA-74, CA-76); diálogo de duplicata ou de prêmio parecido (CA-75) | Prêmio confirmado, sai da seção "A revisar" e o contador diminui |

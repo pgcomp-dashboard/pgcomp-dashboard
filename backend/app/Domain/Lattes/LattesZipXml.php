@@ -3,6 +3,7 @@
 namespace App\Domain\Lattes;
 
 use App\Domain\Lattes\Exceptions\InvalidXml;
+use App\Domain\Lattes\Exceptions\UnreadableLattesFile;
 use App\Enums\ProductionSource;
 use App\Enums\PublisherType;
 use App\Models\Publishers;
@@ -227,8 +228,7 @@ class LattesZipXml
     }
 
     /**
-     * @throws InvalidXml
-     * @throws Exception
+     * @throws UnreadableLattesFile
      */
     private function loadFile(): SimpleXMLElement
     {
@@ -238,33 +238,44 @@ class LattesZipXml
         } elseif (in_array($mimeType, ['application/xml', 'text/xml'])) {
             $file = Storage::get($this->storagePath);
         } else {
-            throw new Exception("Invalid MIME type {$mimeType}.");
+            throw new UnreadableLattesFile("Invalid MIME type {$mimeType}.");
         }
         //$this->validate($file);
 
-        return simplexml_load_string($file);
+        // Sem os erros internos, o aviso do libxml vira ErrorException no Laravel e o XML
+        // malformado não chega a ser tratado como arquivo ilegível.
+        $oldUseInternalErrors = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($file);
+        libxml_clear_errors();
+        libxml_use_internal_errors($oldUseInternalErrors);
+
+        if ($xml === false) {
+            throw new UnreadableLattesFile('Malformed XML.');
+        }
+
+        return $xml;
     }
 
     /**
-     * @throws Exception
+     * @throws UnreadableLattesFile
      */
     private function extractXmlFromZip(): ?string
     {
         $zip = new ZipArchive();
-        if (!$zip->open(Storage::path($this->storagePath))) {
-            throw new Exception('Invalid Zip file.');
+        if ($zip->open(Storage::path($this->storagePath)) !== true) {
+            throw new UnreadableLattesFile('Invalid Zip file.');
         }
         $fileCount = $zip->numFiles;
         if($fileCount > 1) {
-            throw new Exception('Multiple files in Zip.');
+            throw new UnreadableLattesFile('Multiple files in Zip.');
         } elseif ($fileCount < 1) {
-            throw new Exception('No files in Zip.');
+            throw new UnreadableLattesFile('No files in Zip.');
         }
         $filename = $zip->getNameIndex(0);
         $file = $zip->getFromName($filename);
         $zip->close();
         if (empty($file)) {
-            throw new Exception('File is empty.');
+            throw new UnreadableLattesFile('File is empty.');
         }
 
         return $file;
@@ -537,7 +548,7 @@ class LattesZipXml
      *     lattes_id: string,
      *     awards: list<array{title: string, title_en: string, promoter: string, year: string}>
      * }
-     * @throws Exception arquivo que não é XML nem ZIP com um único arquivo
+     * @throws UnreadableLattesFile arquivo que não é XML nem ZIP com um único arquivo
      */
     public static function extractAwards(string $storagePath): array
     {

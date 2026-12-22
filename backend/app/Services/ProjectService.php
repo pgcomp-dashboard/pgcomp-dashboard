@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Domain\Lattes\LattesZipXml;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -17,21 +18,25 @@ class ProjectService
     public function importFromLattes(User $user, string $filePath): array
     {
         $data = LattesZipXml::extractProjects($filePath);
-        $this->deleteAllUserProjects($user);
 
-        foreach ($data['projects'] as $projectData) {
-            $role = $projectData['role'];
-            unset($projectData['role']);
+        // Os projetos antigos só somem se os novos entrarem.
+        DB::transaction(function () use ($user, $data) {
+            $this->deleteAllUserProjects($user);
 
-            $project = Project::updateOrCreate(
-                ['name' => $projectData['name'], 'start_year' => $projectData['start_year']],
-                $projectData
-            );
+            foreach ($data['projects'] as $projectData) {
+                $role = $projectData['role'];
+                unset($projectData['role']);
 
-            $project->participants()->syncWithoutDetaching([
-                $user->id => ['role' => $role]
-            ]);
-        }
+                $project = Project::updateOrCreate(
+                    ['name' => $projectData['name'], 'start_year' => $projectData['start_year']],
+                    $projectData
+                );
+
+                $project->participants()->syncWithoutDetaching([
+                    $user->id => ['role' => $role]
+                ]);
+            }
+        });
 
         return $data;
     }

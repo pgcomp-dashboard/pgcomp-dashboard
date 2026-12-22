@@ -346,9 +346,13 @@ XML;
 
     public function test_ca66_invalid_file_fails_and_no_award_is_imported(): void
     {
-        $this->actingAs($this->ana)->post('/api/portal/lattes-update', [
-            'file' => UploadedFile::fake()->createWithContent('curriculo.xml', 'isto não é um xml'),
-        ], ['Accept' => 'application/json'])->assertStatus(500);
+        foreach (['isto não é um xml', '<?xml version="1.0" encoding="UTF-8"?><CURRICULO-VITAE><DADOS'] as $contents) {
+            $response = $this->actingAs($this->ana)->post('/api/portal/lattes-update', [
+                'file' => UploadedFile::fake()->createWithContent('curriculo.xml', $contents),
+            ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+            $this->assertSame(['file'], array_column($response->json('errors'), 'field'));
+        }
 
         $zip = tempnam(sys_get_temp_dir(), 'zip');
         $archive = new \ZipArchive();
@@ -359,7 +363,7 @@ XML;
 
         $this->actingAs($this->ana)->post('/api/portal/lattes-update', [
             'file' => new UploadedFile($zip, 'curriculo.zip', 'application/zip', null, true),
-        ], ['Accept' => 'application/json'])->assertStatus(500);
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
 
         $this->assertSame([], $this->myAwards($this->ana));
     }
