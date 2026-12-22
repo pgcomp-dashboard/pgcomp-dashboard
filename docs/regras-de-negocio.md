@@ -142,7 +142,7 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
   - produções de origem `xml`/`script` que **saíram do XML** deixam de ser da pessoa (com outros autores sai só o vínculo; sem outros, a produção é apagada). As de origem **`manual` ou `doi` ficam**: só a própria pessoa apaga;
   - produções **cadastradas** à mão ou por DOI têm **todos** os campos protegidos: se aparecem no XML, a pessoa só é vinculada. O mesmo vale para as que já eram `manual` ou `doi` antes desta regra, porque não há registro de quais campos mudaram.
 - Entram apenas **artigos publicados** e **trabalhos em eventos** com natureza **`COMPLETO`**.
-- Deduplicação global: a produção é reaproveitada pelo **DOI**; se não achar, por **título + ano**. O usuário é vinculado como autor (sem remover outros autores).
+- Deduplicação global: a produção é reaproveitada pelo **DOI**; se não achar, por **título + ano**. O DOI é gravado sempre como `http://dx.doi.org/10...` (`App\Support\Doi`), venha curto, como URL ou com `doi:`. O usuário é vinculado como autor (sem remover outros autores).
 - O mesmo upload também importa os **projetos** (§7).
 - O mesmo upload também importa os **prêmios**, depois de produções e projetos e **só por acréscimo**: nenhum prêmio é apagado (§10.8). A resposta traz o resumo em `awards_summary`.
 - Associação ao veículo:

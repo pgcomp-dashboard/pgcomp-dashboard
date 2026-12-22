@@ -4,11 +4,14 @@ namespace App\Http\Requests\Admin\Production;
 
 use App\Enums\PublisherType;
 use App\Enums\ProductionSource;
+use App\Http\Requests\Concerns\NormalizesDoi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Enum;
 
 class StoreProductionRequest extends FormRequest
 {
+    use NormalizesDoi;
+
     public function authorize(): bool
     {
         return true;

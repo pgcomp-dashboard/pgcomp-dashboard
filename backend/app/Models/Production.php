@@ -69,6 +69,9 @@ class Production extends Model
         'nature',
     ];
 
+    /** Controle interno do reenvio do Lattes; há rotas que devolvem o model cru. */
+    protected $hidden = ['manual_fields'];
+
     protected $casts = [
         'publisher_type' => PublisherType::class,
         'source' => ProductionSource::class,
@@ -180,7 +183,10 @@ class Production extends Model
         $manual = $this->manual_fields ?? [];
 
         foreach ($edited as $field) {
-            $manual[$field] ??= $this->getRawOriginal($field);
+            // Não usa ??=: null também é valor do Lattes (ex.: item sem DOI) e não pode ser trocado na 2ª edição.
+            if (! array_key_exists($field, $manual)) {
+                $manual[$field] = $this->getRawOriginal($field);
+            }
         }
 
         $this->manual_fields = $manual === [] ? null : $manual;
@@ -213,12 +219,12 @@ class Production extends Model
     /**
      * Produção que corresponde ao item do Lattes: pelo DOI ou, sem achar, por título + ano.
      * Também compara com o valor do Lattes guardado nos campos ajustados à mão.
+     *
+     * @param  string|null  $rawDoi  DOI como veio do XML: importações antigas gravaram sem normalizar
      */
-    public static function findFromLattes(?string $doi, string $title, int $year): ?self
+    public static function findFromLattes(?string $doi, string $title, int $year, ?string $rawDoi = null): ?self
     {
-        $sameDoi = $doi
-            ? self::where(fn (Builder $q) => $q->where('doi', $doi)->orWhere('manual_fields->doi', $doi))->first()
-            : null;
+        $sameDoi = $doi ? self::findByDoi($doi) ?? self::findByDoi($rawDoi ?? $doi) : null;
 
         return $sameDoi ?? self::query()
             ->where(fn (Builder $q) => $q->where('title', $title)->orWhere('manual_fields->title', $title))
@@ -227,6 +233,11 @@ class Production extends Model
             ->where(fn (Builder $q) => $q->whereNull('doi')
                 ->when(! $doi, fn (Builder $q) => $q->orWhereJsonContainsKey('manual_fields->doi')))
             ->first();
+    }
+
+    private static function findByDoi(string $doi): ?self
+    {
+        return self::where('doi', $doi)->first() ?? self::where('manual_fields->doi', $doi)->first();
     }
 
     /**

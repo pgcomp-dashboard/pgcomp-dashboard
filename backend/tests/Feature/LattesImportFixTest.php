@@ -203,6 +203,48 @@ class LattesImportFixTest extends TestCase
         $this->assertSame(ProductionSource::DOI, $byDoi->source);
     }
 
+    /** O mesmo DOI chega em formatos diferentes pela API e pelo XML: não pode virar duas produções. */
+    public function test_same_doi_in_different_formats_does_not_duplicate_production()
+    {
+        $user = User::factory()->create();
+        $item = ['title' => 'Mesmo trabalho', 'year' => '2023', 'nature' => 'COMPLETO', 'source' => 'xml'];
+        $this->actingAs($user)->postJson('/api/portal/productions', [
+            'title' => 'Mesmo trabalho', 'year' => 2023, 'publisher_type' => 'conference', 'doi' => '10.1234/formato',
+        ])->assertSuccessful();
+
+        $user->updateLattes(['productions' => [$item + ['doi' => 'http://dx.doi.org/https://doi.org/10.1234/formato']]]);
+
+        $production = Production::where('title', 'Mesmo trabalho')->sole();
+        $this->assertSame('http://dx.doi.org/10.1234/formato', $production->doi);
+    }
+
+    /** Gravada antes da normalização e editada à mão: o reenvio ainda precisa reconhecê-la. */
+    public function test_reimport_recognizes_production_saved_with_unnormalized_doi()
+    {
+        $user = User::factory()->create();
+        $rawDoi = 'http://dx.doi.org/https://doi.org/10.1234/antigo';
+        $old = Production::factory()->create(['title' => 'Antiga', 'year' => 2023, 'doi' => $rawDoi, 'source' => ProductionSource::XML]);
+        app(ProductionService::class)->update($old, ['title' => 'Antiga corrigida']);
+
+        $ids = $user->updateLattes(['productions' => [
+            ['title' => 'Antiga', 'year' => '2023', 'nature' => 'COMPLETO', 'source' => 'xml', 'doi' => $rawDoi],
+        ]]);
+
+        $this->assertSame([$old->id], $ids);
+        $this->assertSame('Antiga corrigida', $old->refresh()->title);
+    }
+
+    public function test_second_manual_edit_keeps_the_empty_value_that_came_from_lattes()
+    {
+        $production = Production::factory()->create(['doi' => null, 'source' => ProductionSource::XML]);
+        $service = app(ProductionService::class);
+
+        $service->update($production, ['doi' => 'http://dx.doi.org/10.1234/a']);
+        $service->update($production->fresh(), ['doi' => 'http://dx.doi.org/10.1234/b']);
+
+        $this->assertSame(['doi' => null], $production->fresh()->manual_fields);
+    }
+
     public function test_reimport_removes_imported_productions_missing_from_lattes_but_keeps_manual_ones()
     {
         Storage::fake('local');

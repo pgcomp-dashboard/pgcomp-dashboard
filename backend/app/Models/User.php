@@ -8,6 +8,7 @@ use App\Enums\UserRelationType;
 use App\Enums\UserType;
 use App\Exceptions\IsProtectedException;
 use App\Services\AwardDuplicateChecker;
+use App\Support\Doi;
 use Database\Factories\UserFactory;
 use Eloquent;
 use Illuminate\Auth\Authenticatable;
@@ -296,14 +297,14 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
                 continue;
             }
 
-            if (($productionData['doi'] ?? null) === 'http://dx.doi.org/') {
-                $productionData['doi'] = null;
-            }
+            $rawDoi = $productionData['doi'] ?? null;
+            $productionData['doi'] = Doi::normalize($rawDoi);
 
             $production = Production::findFromLattes(
-                $productionData['doi'] ?? null,
+                $productionData['doi'],
                 $productionData['title'],
                 (int) $productionData['year'],
+                $rawDoi,
             ) ?? new Production();
             $production->applyLattes($productionData);
 

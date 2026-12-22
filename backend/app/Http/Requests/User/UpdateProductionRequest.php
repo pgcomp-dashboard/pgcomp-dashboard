@@ -4,12 +4,15 @@ namespace App\Http\Requests\User;
 
 use App\Enums\PublisherType;
 use App\Enums\ProductionSource;
+use App\Http\Requests\Concerns\NormalizesDoi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rule;
 
 class UpdateProductionRequest extends FormRequest
 {
+    use NormalizesDoi;
+
     /**
      * Determine if the user is authorized to make this request.
      */
