@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sheet";
 import { queryClient } from "@/lib/query-client";
 import { parseApiError } from "@/services/http-client";
-import { productionService } from "@/services/modules/production.service";
+import { LattesUpdateResponse, productionService } from '@/services/modules/production.service';
 import { useLattesXmlUploadAvailability } from "@/features/system-functions/hooks/useLattesXmlUploadAvailability";
 import { refreshAwardsAfterLattes } from '@/features/awards/hooks/useAwards';
 import { lattesAwardsSummaryText } from '@/features/awards/types';
@@ -38,6 +38,10 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
 type UploadStatus = "idle" | "uploading" | "success" | "error";
+
+function uploadWarnings(response?: LattesUpdateResponse): string[] {
+  return [ response?.awards_error, response?.internationalization_error ].filter((warning): warning is string => Boolean(warning));
+}
 
 export default function UploadXMLForm({
   professorId,
@@ -112,9 +116,11 @@ export default function UploadXMLForm({
       }
       // Com algo a revisar, o aviso leva a quem revisa: o próprio usuário ou a coordenação.
       const reviewPath = professorId ? '/admin/awards' : '/portal/awards';
-      toast.success('Produções cadastradas com sucesso', {
-        description: summaries.join(" ") || undefined,
-        duration: awards && awards.created_to_review > 0 ? 15000 : undefined,
+      const warnings = uploadWarnings(response);
+      const notify = warnings.length > 0 ? toast.warning : toast.success;
+      notify('Produções cadastradas com sucesso', {
+        description: [ ...warnings, ...summaries ].join(' ') || undefined,
+        duration: warnings.length > 0 || (awards && awards.created_to_review > 0) ? 15000 : undefined,
         action:
           awards && awards.created_to_review > 0
             ? {
