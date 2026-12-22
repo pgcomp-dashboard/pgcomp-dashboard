@@ -85,5 +85,5 @@ _Avoid_: Rascunho, pendente
 Recusar um prêmio a revisar. Ele some e não volta nas próximas importações do mesmo currículo.
 
 **Origem do prêmio**:
-De onde veio o registro: cadastro manual, planilha, Currículo Lattes ou redes sociais.
+De onde veio o registro: cadastro manual ou Currículo Lattes. Registros antigos da importação em lote, removida em 2026-12-20, têm origem planilha ou redes sociais.
 _Avoid_: Fonte

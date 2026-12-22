@@ -10,7 +10,6 @@ use App\Enums\UserType;
 use App\Exceptions\AwardDuplicate;
 use App\Models\Award;
 use App\Models\AwardCategory;
-use App\Models\AwardGrantingType;
 use App\Models\AwardGrantor;
 use App\Models\AwardWinner;
 use App\Models\LattesAwardItem;
@@ -323,112 +322,6 @@ class AwardService
         return $award->fresh()->load('category', 'user', 'winners');
     }
 
-    /**
-     * Importação em lote (origem "planilha", ou "redes sociais" quando a linha informar). Linhas com nome do prêmio que forem
-     * duplicata de um prêmio existente, ou de uma linha anterior do lote, são puladas
-     * e listadas em skipped_duplicates. Linhas sem nome entram como antes.
-     */
-    public function import(array $records, int $ownerId): array
-    {
-        $categoryIds = AwardCategory::query()
-            ->whereIn('name', array_unique(array_column($records, 'award_category_name')))
-            ->pluck('id', 'name');
-        $grantingTypeIds = AwardGrantingType::pluck('id', 'name')
-            ->mapWithKeys(fn (int $id, string $name) => [AwardDuplicateChecker::normalize($name) => $id]);
-
-        $allWinners = [];
-        foreach ($records as $awardIndex => $record) {
-            foreach ($record['winners'] as $winner) {
-                $allWinners[] = [
-                    ...$winner,
-                    'award_index' => $awardIndex + 1,
-                ];
-            }
-        }
-
-        $resolvedWinners = $this->resolveWinnerUsers($allWinners);
-        $importedAwards = 0;
-        $linkedWinners = 0;
-        $unlinkedWinners = [];
-        $skippedDuplicates = [];
-
-        DB::transaction(function () use (
-            $records,
-            $ownerId,
-            $categoryIds,
-            $grantingTypeIds,
-            $resolvedWinners,
-            &$importedAwards,
-            &$linkedWinners,
-            &$unlinkedWinners,
-            &$skippedDuplicates,
-        ) {
-            $winnerOffset = 0;
-            foreach ($records as $index => $record) {
-                $winners = array_slice($resolvedWinners, $winnerOffset, count($record['winners']));
-                $winnerOffset += count($record['winners']);
-
-                $categoryId = (int) $categoryIds[$record['award_category_name']];
-                $grantorId = $this->findOrCreateGrantor($record['granted_by'] ?? null)?->id;
-                $key = $this->checker->keyFor(
-                    $categoryId,
-                    (int) $record['year'],
-                    $record['title'] ?? null,
-                    $grantorId,
-                    $this->checker->identitiesOf($winners),
-                );
-
-                if ($key !== null && ($existingId = $this->checker->awardIdWithKey($key))) {
-                    $skippedDuplicates[] = ['award_index' => $index + 1, 'duplicate_of' => $existingId];
-
-                    continue;
-                }
-
-                $award = new Award([
-                    'user_id' => $ownerId,
-                    'title' => $record['title'] ?? null,
-                    'granting_type_id' => $grantingTypeIds[AwardDuplicateChecker::normalize($record['granting_type_name'] ?? null)] ?? null,
-                    'grantor_id' => $grantorId,
-                    'year' => $record['year'],
-                    'scope' => $record['scope'],
-                    'award_category_id' => $categoryId,
-                    'description' => $record['description'],
-                    'url' => $record['url'] ?? null,
-                    'source' => $record['source'] ?? AwardSource::SPREADSHEET,
-                    'source_reference' => $record['post_url'] ?? null,
-                ]);
-                $award->duplicate_key = $key;
-                $award->save();
-
-                $award->winners()->createMany(array_map(function (array $winner) {
-                    unset($winner['award_index']);
-
-                    return $winner;
-                }, $winners));
-                $importedAwards++;
-
-                foreach ($winners as $winner) {
-                    if ($winner['user_id'] !== null) {
-                        $linkedWinners++;
-                    } else {
-                        $unlinkedWinners[] = [
-                            'award_index' => $winner['award_index'],
-                            'name' => $winner['name'],
-                            'recipient_type' => $winner['recipient_type'],
-                        ];
-                    }
-                }
-            }
-        });
-
-        return [
-            'imported_count' => $importedAwards,
-            'linked_winners_count' => $linkedWinners,
-            'unlinked_winners' => $unlinkedWinners,
-            'skipped_duplicates' => $skippedDuplicates,
-        ];
-    }
-
     public function download(Award $award)
     {
         if (! $award->attachment_path || ! Storage::exists($award->attachment_path)) {
@@ -493,34 +386,5 @@ class AwardService
         if ($award->attachment_path) {
             Storage::delete($award->attachment_path);
         }
-    }
-
-    private function resolveWinnerUsers(array $winners): array
-    {
-        $names = array_values(array_unique(array_map(
-            fn (array $winner) => mb_strtolower(trim($winner['name'])),
-            $winners,
-        )));
-        $usersByNameAndType = [];
-
-        if ($names !== []) {
-            User::query()
-                ->whereIn('type', ['professor', 'student'])
-                ->whereIn(DB::raw('LOWER(TRIM(name))'), $names)
-                ->get(['id', 'name', 'type'])
-                ->each(function (User $user) use (&$usersByNameAndType) {
-                    $key = $user->type->value . "\0" . mb_strtolower(trim($user->name));
-                    $usersByNameAndType[$key][] = $user->id;
-                });
-        }
-
-        return array_map(function (array $winner) use ($usersByNameAndType) {
-            $userType = $winner['recipient_type'];
-            $key = $userType . "\0" . mb_strtolower(trim($winner['name']));
-            $matches = $usersByNameAndType[$key] ?? [];
-
-            $winner['user_id'] = count($matches) === 1 ? $matches[0] : null;
-            return $winner;
-        }, $winners);
     }
 }

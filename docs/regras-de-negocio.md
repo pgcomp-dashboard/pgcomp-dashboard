@@ -223,11 +223,11 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 
 ### 10.1 Dados
 
-- Prêmio: **nome do prêmio** (`title`, sem concedente nem ano), **forma de concessão** opcional (`granting_type_id`: evento, votação, título honorífico…), **concedente** opcional (`grantor_id`, "Concedido por": evento, instituição ou grupo), ano (1900…ano atual), abrangência (**nacional/internacional**), **categoria**, descrição (10–5000), link opcional, **comprovante** opcional (PDF/imagem até 10 MB), **origem** (`manual`, `spreadsheet`, `lattes`, `social_media`) e **premiados** (1 a 20).
+- Prêmio: **nome do prêmio** (`title`, sem concedente nem ano), **forma de concessão** opcional (`granting_type_id`: evento, votação, título honorífico…), **concedente** opcional (`grantor_id`, "Concedido por": evento, instituição ou grupo), ano (1900…ano atual), abrangência (**nacional/internacional**), **categoria**, descrição (10–5000), link opcional, **comprovante** opcional (PDF/imagem até 10 MB), **origem** (`manual`, `lattes` e, só em registros antigos da importação em lote, `spreadsheet` e `social_media`) e **premiados** (1 a 20).
 - **Estado** (`awards.status`): **confirmado** (`confirmed`) ou **a revisar** (`to_review`). Só o prêmio a revisar, criado pela importação do Lattes, pode ficar sem categoria e sem abrangência. Os demais nascem confirmados.
 - **Referência na origem** (`source_reference`): o endereço do currículo Lattes ou o link do post (`post_url`). Só a coordenação vê o link do post.
 - Premiado: conta vinculada (docente ou discente) **ou** nome + tipo (*Docente*, *Discente*, *Técnico Administrativo*). Para o vinculado, nome e tipo vêm sempre da conta, não do que o cliente enviou.
-- *Técnico Administrativo* é aceito pela API, mas **fica desabilitado na interface** (formulário e importação), por decisão de 2026-12-13. Prêmios antigos com técnicos continuam aparecendo e podem ser editados. Para liberar, troque `staff` para `true` em `RECIPIENT_TYPE_ENABLED` (`frontend/src/features/awards/types.ts`).
+- *Técnico Administrativo* é aceito pela API, mas **fica desabilitado no formulário**, por decisão de 2026-12-13. Prêmios antigos com técnicos continuam aparecendo e podem ser editados. Para liberar, troque `staff` para `true` em `RECIPIENT_TYPE_ENABLED` (`frontend/src/features/awards/types.ts`).
 
 ### 10.2 Cadastro e edição
 
@@ -266,13 +266,15 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 - **Sair do prêmio**: um premiado vinculado que **não é o cadastrante** desfaz o próprio vínculo; o nome continua no prêmio (premiado não vinculado). O cadastrante recebe 422 (deve excluir); quem não é premiado vinculado recebe 403.
 - Quem sai **não volta pelo Lattes**, mesmo que nunca tenha enviado o currículo (tenha entrado por cadastro ou reivindicação): a recusa é registrada por pessoa, ano e nome do prêmio com o concedente.
 
-### 10.6 Importação em lote (planilha)
+### 10.6 Como os prêmios entram
 
-- Disponível em "Meus prêmios" para qualquer usuário aprovado (até 500 linhas). Categoria referenciada pelo **nome exato**, que precisa existir.
-- Premiados são vinculados automaticamente quando há **exatamente uma** conta com o mesmo nome (sem diferenciar maiúsculas) e o mesmo tipo; senão ficam não vinculados e são listados no resultado.
-- Linhas **com nome do prêmio** que sejam duplicata de um prêmio existente (ou de uma linha anterior do lote) são **puladas** (`skipped_duplicates`). Linhas sem nome entram sem checagem. A forma de concessão (`granting_type_name`) é opcional e precisa existir. O concedente (`granted_by`) é opcional e é criado se ainda não existir.
-- Cada linha pode informar a **origem** (`source`): `spreadsheet` (padrão, quando omitida) ou `social_media`; e o **link do post** (`post_url`, só `http`/`https`, até 2048 caracteres), guardado na referência na origem. Origem ou link inválido recusa o lote inteiro (422).
-- O importador vira o cadastrante.
+- Só por dois caminhos: o **cadastro manual** pelo formulário (§10.2) ou o **Currículo Lattes** (§10.8).
+- Na página de prêmios, os dois usam o mesmo endpoint, `POST /api/portal/awards`:
+  - **sem** o campo `lattes`: cadastro manual, com as regras do §10.2; responde 201 com o prêmio;
+  - **com** o campo `lattes` (XML do Lattes ou ZIP com um só XML, até 5 MB): importa **só os prêmios** do currículo, com as regras do §10.8; responde 201 com `awards_summary`. Não substitui produções nem projetos e não troca o currículo guardado do usuário (o arquivo é apagado depois da leitura). Arquivo ilegível dá 422 no campo `lattes`.
+- Com a função "Envio de XML Lattes" desligada (§16), discente recebe 403 nos **dois** envios (formulário e Lattes), e a página desabilita "Cadastrar Prêmio" e "Importar do Lattes". Editar os prêmios que já existem continua liberado. Docentes não são afetados.
+- O envio do Lattes em Produções (`POST /api/portal/lattes-update`, ou `POST /api/admin/lattes-update/{user}` pela coordenação) segue importando os prêmios junto com produções e projetos.
+- A importação em lote por JSON foi removida em 2026-12-20. Os prêmios que vieram por ela continuam no banco com origem "Planilha" ou "Redes sociais", e o link do post segue visível só para a coordenação.
 
 ### 10.7 Listagem pública e dashboard
 
@@ -282,7 +284,7 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 
 ### 10.8 Importação do Lattes
 
-Vale para o envio pelo portal, o envio pela coordenação em nome de alguém e a carga inicial dos XMLs guardados (`php artisan awards:import-lattes`, segura de repetir). O dono do currículo é sempre o cadastrante.
+Vale para o envio pelo portal (em Produções ou na página de prêmios), o envio pela coordenação em nome de alguém e a carga inicial dos XMLs guardados (`php artisan awards:import-lattes`, segura de repetir). O dono do currículo é sempre o cadastrante.
 
 Um **item** é identificado pelo currículo, pelo ano e pelo nome do prêmio normalizado (nome em inglês quando o português está vazio). Um item **casa** com os prêmios, confirmados ou a revisar, do mesmo ano e nome normalizado. O Lattes costuma trazer o evento dentro do nome. Por isso, um prêmio **com concedente** casa por nome + concedente, sem contar pontuação nem o ano: o item "Best Paper – SBES 2024" casa com o prêmio "Best Paper" concedido por "SBES". Só o nome igual basta quando o prêmio não tem concedente, ainda está a revisar, já cita o concedente no nome ou tem como concedente a entidade promotora do item. Nos demais casos não vincula, mas o prêmio é oferecido em "É este prêmio?". Para cada item, na ordem:
 
@@ -433,7 +435,7 @@ Código: `app/Console/Commands/Scraping/*`, `app/Domain/Sigaa/*`, `app/Http/Cont
 
 ## 16. Funções do sistema e e-mails automáticos
 
-- **Envio de XML Lattes por discentes** (`system_functions/lattes_xml_upload`, padrão ligado): quando desligado, discentes recebem 403 "Não é possível enviar o xml agora, a função foi desabilitada" ao importar produções ou projetos. Docentes não são afetados. Consultável por qualquer usuário aprovado; alterável pela coordenação.
+- **Envio de XML Lattes por discentes** (`system_functions/lattes_xml_upload`, padrão ligado): quando desligado, discentes recebem 403 "Não é possível enviar o xml agora, a função foi desabilitada" ao importar produções ou projetos, e 403 "Não é possível enviar prêmios agora, a função foi desabilitada" ao cadastrar um prêmio pelo formulário ou pelo Lattes (§10.6). Docentes não são afetados. Consultável por qualquer usuário aprovado; alterável pela coordenação.
 - **Regras** de credenciamento e de ranking discente: editáveis em telas próprias (§8, §9).
 - **XMLs enviados**: só o perfil *manager* lista e baixa os arquivos Lattes enviados por docentes.
 - **E-mails agendados**:

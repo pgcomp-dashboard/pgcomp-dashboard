@@ -146,7 +146,6 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::post('award-grantors', [UserAwardController::class, 'storeGrantor']);
         Route::get('award-people', [UserAwardController::class, 'people']);
         Route::get('awards/{award}/attachment', [UserAwardController::class, 'attachment']);
-        Route::post('awards/import', [UserAwardController::class, 'import']);
         Route::get('awards/claimable', [UserAwardController::class, 'claimable']);
         Route::get('awards/pending-count', [UserAwardController::class, 'pendingCount']);
         Route::post('awards/{award}/acknowledge-inclusion', [UserAwardController::class, 'acknowledgeInclusion']);

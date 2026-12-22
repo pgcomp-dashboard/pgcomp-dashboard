@@ -133,6 +133,8 @@ Status HTTP e mensagens seguem o formato de erro da API (422 com erro por campo;
 
 ### RF-19: Origem e link do post na importação em lote (CA-93 a CA-96)
 
+> Em 2026-12-20 a importação em lote foi removida: prêmios entram só pelo formulário ou pelo envio do Lattes. CA-94 e CA-95 deixaram de valer. CA-93 e CA-96 continuam valendo para os prêmios antigos com origem "Redes sociais".
+
 - **CA-93**: Uma linha com origem "redes sociais" e link do post gera um prêmio com *origem* "Redes sociais", e o link fica guardado como referência na origem. A lista da coordenação mostra os dois.
 - **CA-94**: Uma linha sem origem é importada com origem "Planilha", como hoje.
 - **CA-95**: Uma linha com origem diferente de "planilha" ou "redes sociais", ou com link que não é uma URL válida, resulta em 422 com o erro no campo da linha, e nada do lote é importado (como os outros erros de validação da importação).
@@ -150,8 +152,8 @@ Status HTTP e mensagens seguem o formato de erro da API (422 com erro por campo;
 
 - **CA-102**: No formulário de prêmio, a opção "Técnico Administrativo (indisponível)" aparece entre os tipos de premiado, mas não pode ser escolhida.
 - **CA-103**: Um prêmio que já tem um técnico premiado abre no formulário com esse tipo e é salvo sem perdê-lo.
-- **CA-104**: A importação em lote pela interface recusa um premiado com tipo técnico, com a mensagem que lista os tipos aceitos.
-- **CA-105**: A API continua aceitando técnico administrativo como tipo de premiado no cadastro, na edição e na importação.
+- **CA-104** (sem efeito desde a remoção da importação em lote, em 2026-12-20): A importação em lote pela interface recusa um premiado com tipo técnico, com a mensagem que lista os tipos aceitos.
+- **CA-105**: A API continua aceitando técnico administrativo como tipo de premiado no cadastro e na edição.
 
 ## Casos de borda do backend por operação
 

@@ -13,15 +13,16 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { AwardCandidatesPanel } from '@/features/awards/components/AwardCandidatesPanel';
 import { DiscardAwardDialog } from '@/features/awards/components/DiscardAwardDialog';
+import { LattesAwardsImportDialog } from '@/features/awards/components/LattesAwardsImportDialog';
 import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
-import { AwardImportDialog } from "@/features/awards/components/AwardImportDialog";
 import { AwardsTable, ToReviewBadge } from '@/features/awards/components/AwardsTable';
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { useAwardsPendingCount, useMyAwards } from '@/features/awards/hooks/useAwards';
 import { Award, awardFullName, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, winnerNames } from '@/features/awards/types';
+import { useLattesXmlUploadAvailability } from '@/features/system-functions/hooks/useLattesXmlUploadAvailability';
 import useAuth from "@/hooks/auth";
 import { myAwardService } from "@/services/modules/award.service";
-import { Check, ClipboardCheck, Download, Info, Loader2, LogOut, Plus, UserCheck, XCircle } from 'lucide-react';
+import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, Plus, UserCheck, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -44,17 +45,17 @@ export default function MyAwardsPage() {
   const toReview = awards.filter(isToReview);
   const confirmed = awards.filter((award) => !isToReview(award));
   const inclusionNotices = confirmed.filter((award) => award.inclusion_notice);
-  const [importOpen, setImportOpen] = useState(false);
+  const [ lattesOpen, setLattesOpen ] = useState(false);
+  const submission = useAwardSubmissionAvailability();
 
   // "Cadastrar prêmio" da página pública chega aqui com ?novo=1 (depois do login, se preciso).
   useEffect(() => {
-    if (searchParams.get("novo") === "1") {
-      setForm({ open: true, editing: null });
-      const next = new URLSearchParams(searchParams);
-      next.delete("novo");
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
+    if (searchParams.get("novo") !== "1" || submission.isPending) return;
+    if (submission.canSubmit) setForm({ open: true, editing: null });
+    const next = new URLSearchParams(searchParams);
+    next.delete("novo");
+    setSearchParams(next, { replace: true });
+  }, [ searchParams, setSearchParams, submission.isPending, submission.canSubmit ]);
 
   const canDelete = useCallback(
     (award: Award) => isAdmin || award.submitted_by?.id === userId,
@@ -87,16 +88,27 @@ export default function MyAwardsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="flex gap-2" onClick={() => setImportOpen(true)}>
-            <Download className="h-4 w-4" />
-            Importar Prêmios
+          <Button
+            variant="outline"
+            className="flex gap-2"
+            disabled={!submission.canSubmit}
+            onClick={() => setLattesOpen(true)}
+          >
+            <FileUp className="h-4 w-4" />
+            Importar do Lattes
           </Button>
-          <Button className="flex gap-2" onClick={() => setForm({ open: true, editing: null })}>
+          <Button
+            className="flex gap-2"
+            disabled={!submission.canSubmit}
+            onClick={() => setForm({ open: true, editing: null })}
+          >
             <Plus className="h-4 w-4" />
             Cadastrar Prêmio
           </Button>
         </div>
       </header>
+
+      {submission.isBlocked && <SubmissionBlockedNotice hasError={submission.hasError} />}
 
       <ClaimableSection
         awards={claimable.awards}
@@ -139,7 +151,11 @@ export default function MyAwardsPage() {
       {isError ? null : !isLoading && awards.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
           <p className="text-muted-foreground">Você ainda não tem prêmios.</p>
-          <Button className="gap-2" onClick={() => setForm({ open: true, editing: null })}>
+          <Button
+            className="gap-2"
+            disabled={!submission.canSubmit}
+            onClick={() => setForm({ open: true, editing: null })}
+          >
             <Plus className="h-4 w-4" />
             Cadastrar prêmio
           </Button>
@@ -187,12 +203,11 @@ export default function MyAwardsPage() {
           }
         }}
       />
-      <AwardImportDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        isImporting={actions.import.isPending}
-        categories={categories}
-        onImport={(records) => actions.import.mutateAsync(records)}
+      <LattesAwardsImportDialog
+        open={lattesOpen}
+        onOpenChange={setLattesOpen}
+        isImporting={actions.importLattes.isPending}
+        onImport={actions.importLattes.mutateAsync}
       />
       <DeleteConfirmDialog
         open={!!awardToDelete}
@@ -238,6 +253,29 @@ export default function MyAwardsPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** Com o "Envio de XML Lattes" desligado, discente não cadastra nem importa prêmios; editar continua liberado. */
+function useAwardSubmissionAvailability() {
+  const availability = useLattesXmlUploadAvailability();
+  const isPending = availability.shouldCheck && availability.isLoading;
+
+  return {
+    isPending,
+    isBlocked: availability.isUnavailable,
+    canSubmit: !isPending && !availability.isUnavailable,
+    hasError: availability.hasError,
+  };
+}
+
+function SubmissionBlockedNotice({ hasError }: { hasError: boolean }) {
+  return (
+    <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+      {hasError
+        ? 'Não foi possível verificar se o envio de prêmios está disponível. Você ainda pode editar os prêmios que já tem.'
+        : 'O envio de prêmios por discentes está desligado pela coordenação. Você ainda pode editar os prêmios que já tem.'}
+    </p>
   );
 }
 

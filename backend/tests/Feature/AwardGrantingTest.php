@@ -149,30 +149,6 @@ class AwardGrantingTest extends TestCase
         $this->register($this->ana, ['grantor_id' => $this->grantor('SBRC'), 'confirm_similar' => true])->assertCreated();
     }
 
-    public function test_batch_import_resolves_type_and_creates_missing_grantor(): void
-    {
-        $row = fn (string $grantedBy, string $type = 'Evento') => [
-            'title' => 'Best Paper',
-            'granting_type_name' => $type,
-            'granted_by' => $grantedBy,
-            'year' => 2024,
-            'scope' => 'national',
-            'award_category_name' => 'Best paper',
-            'description' => 'Melhor artigo do simpósio.',
-            'url' => null,
-            'winners' => [['name' => 'Ana Souza', 'recipient_type' => 'student']],
-        ];
-
-        $this->actingAs($this->ana)->postJson('/api/portal/awards/import', [$row('SBES', 'Sorteio')])->assertStatus(422);
-        $this->postJson('/api/portal/awards/import', [$row('SBES'), $row('SBRC'), $row('sbes')])
-            ->assertSuccessful()
-            ->assertJsonPath('imported_count', 2)
-            ->assertJsonPath('skipped_duplicates.0.award_index', 3);
-
-        $this->assertDatabaseCount('award_grantors', 2);
-        $this->assertSame(2, Award::where('granting_type_id', $this->grantingType('Evento'))->count());
-    }
-
     public function test_lattes_promoter_becomes_the_grantor_of_the_award_to_review(): void
     {
         $this->importLattes($this->ana, 'Menção Honrosa no CTD', 'Sociedade Brasileira de Computação');

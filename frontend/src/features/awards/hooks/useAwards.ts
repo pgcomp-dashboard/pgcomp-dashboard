@@ -1,7 +1,7 @@
 import { queryClient } from "@/lib/query-client";
 import { awardService, myAwardService } from "@/services/modules/award.service";
 import { parseApiError } from "@/services/http-client";
-import { asAwardDuplicate, AwardOptionKind, ImportAwardInput } from "@/features/awards/types";
+import { asAwardDuplicate, AwardOptionKind, lattesAwardsSummaryText } from "@/features/awards/types";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -243,28 +243,14 @@ export function useMyAwards() {
 
   // Mudanças aqui também alteram o que a coordenação vê.
   const keys = [ MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, PENDING_KEY, OPTIONS_KEY ];
-  const importMutation = useMutation({
-    mutationFn: (records: ImportAwardInput[]) =>
-      myAwardService.importAwards(records),
-    onSuccess: (result) => {
+  // O erro aparece no próprio diálogo de envio, sem o aviso genérico.
+  const importLattesMutation = useMutation({
+    mutationFn: myAwardService.importLattes,
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: (summary) => {
       invalidate(keys);
-      toast.success(
-        `${result.imported_count} prêmio(s) importado(s); ${result.linked_winners_count} vencedor(es) vinculado(s) a usuário.`,
-      );
-      if (result.skipped_duplicates.length > 0) {
-        const rows = result.skipped_duplicates.map(({ award_index }) => award_index);
-        toast.warning(
-          `${rows.length} prêmio(s) já estavam registrados e foram pulados (itens ${rows.slice(0, 10).join(", ")}${rows.length > 10 ? ", ..." : ""}).`,
-        );
-      }
-      if (result.unlinked_winners.length > 0) {
-        const names = [...new Set(result.unlinked_winners.map(({ name }) => name))];
-        toast.warning(
-          `${result.unlinked_winners.length} vencedor(es) sem conta vinculada: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", ..." : ""}`,
-        );
-      }
+      toast.success('Currículo Lattes lido.', { description: lattesAwardsSummaryText(summary) });
     },
-    onError: (error) => toast.error(parseApiError(error)),
   });
 
   return {
@@ -288,7 +274,7 @@ export function useMyAwards() {
       discard: useAwardMutation(myAwardService.discardAward, keys, 'Prêmio descartado.'),
       acknowledge: useAwardMutation(myAwardService.acknowledgeInclusion, [ MY_AWARDS_KEY, PENDING_KEY ], 'Aviso dispensado.'),
       include: useIncludeMutation(myAwardService.includeInCandidate, keys, 'Você foi incluído no prêmio escolhido.'),
-      import: importMutation,
+      importLattes: importLattesMutation,
     },
   };
 }
