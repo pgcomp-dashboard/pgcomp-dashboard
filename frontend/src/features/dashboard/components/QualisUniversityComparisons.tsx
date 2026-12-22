@@ -128,6 +128,17 @@ function sortPerFaculty(programs: PerFacultyProgram[]): PerFacultyProgram[] {
   );
 }
 
+function roundAverage(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function formatAverage(value: unknown): string {
+  return new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(Number(value));
+}
+
 function ProgramQualisChart({
   title,
   description,
@@ -252,7 +263,12 @@ function PerFacultyChart({
   programs: PerFacultyProgram[];
 }) {
   const isMobile = useIsMobile();
-  const orderedPrograms = sortPerFaculty(programs);
+  const orderedPrograms = sortPerFaculty(
+    programs.map((program) => ({
+      ...program,
+      average: roundAverage(program.average),
+    })),
+  );
   const maximum = Math.max(...orderedPrograms.map((program) => program.average), 0);
 
   return (
@@ -286,9 +302,10 @@ function PerFacultyChart({
                   tick={{ fontSize: isMobile ? 11 : 12 }}
                 />
                 <YAxis
-                  allowDecimals
+                  allowDecimals={false}
                   domain={[0, maximum + Math.max(1, maximum * 0.12)]}
                   tick={{ fontSize: 12 }}
+                  tickFormatter={(value) => String(Math.round(Number(value)))}
                   label={{
                     value: "Periódicos por docente",
                     angle: -90,
@@ -297,7 +314,7 @@ function PerFacultyChart({
                 />
                 <Tooltip
                   formatter={(value) => [
-                    Number(value).toFixed(2).replace(".", ","),
+                    formatAverage(value),
                     "Média",
                   ]}
                   labelFormatter={(label, payload) => {
@@ -310,9 +327,7 @@ function PerFacultyChart({
                     dataKey="average"
                     position="top"
                     offset={8}
-                    formatter={(value: unknown) =>
-                      Number(value).toFixed(2).replace(".", ",")
-                    }
+                    formatter={(value: unknown) => formatAverage(value)}
                     style={{ fill: "#111827", fontSize: 12, fontWeight: 700 }}
                   />
                 </Bar>
@@ -383,7 +398,7 @@ export default function QualisUniversityComparisons() {
       const facultyCount = CONCEPT_SEVEN_FACULTY_2024[program.university];
       return {
         university: program.university,
-        average: sumQualis(program) / facultyCount,
+        average: roundAverage(sumQualis(program) / facultyCount),
         facultyCount,
       };
     });
@@ -394,7 +409,7 @@ export default function QualisUniversityComparisons() {
       const facultyCount = CONCEPT_SIX_FACULTY_2024[program.university];
       return {
         university: program.university,
-        average: sumQualis(program) / facultyCount,
+        average: roundAverage(sumQualis(program) / facultyCount),
         facultyCount,
       };
     });
@@ -403,15 +418,18 @@ export default function QualisUniversityComparisons() {
     (27 + 32 + 28 + 25) / 4;
   const ufba2021To2024PerFaculty = {
     university: "PGCOMP/UFBA (2021–2024)",
-    average: sumQualis(ufbaProgram2021To2024) / ufba2021To2024FacultyCount,
+    average: roundAverage(
+      sumQualis(ufbaProgram2021To2024) / ufba2021To2024FacultyCount,
+    ),
     facultyCount: ufba2021To2024FacultyCount,
   };
   const ufba2025To2026PerFaculty = {
     university: "PGCOMP/UFBA (2025–2026)",
-    average:
+    average: roundAverage(
       ufbaPermanentAndCollaboratorCount > 0
         ? sumQualis(ufbaProgram2025To2026) / ufbaPermanentAndCollaboratorCount
         : 0,
+    ),
     facultyCount: ufbaPermanentAndCollaboratorCount,
   };
 
