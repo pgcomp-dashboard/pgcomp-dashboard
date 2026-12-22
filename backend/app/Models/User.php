@@ -8,6 +8,7 @@ use App\Enums\UserRelationType;
 use App\Enums\UserType;
 use App\Exceptions\IsProtectedException;
 use App\Services\AwardDuplicateChecker;
+use App\Support\Doi;
 use Database\Factories\UserFactory;
 use Eloquent;
 use Illuminate\Auth\Authenticatable;
@@ -282,41 +283,38 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         $this->notify(new ResetPasswordNotification($token));
     }
 
-    public function updateLattes(array $data): void
+    /**
+     * Cria ou atualiza as produções do Lattes e vincula a pessoa como autora.
+     * Campos ajustados à mão não são sobrescritos (Production::applyLattes).
+     *
+     * @return list<int> ids das produções que estão no Lattes
+     */
+    public function updateLattes(array $data): array
     {
+        $ids = [];
         foreach ($data['productions'] as $productionData) {
             if ($productionData['nature'] !== "COMPLETO") {
                 continue;
             }
 
-            // Match production by DOI or by Title + Year
-            $doi = $productionData['doi'] ?? null;
-            if ($doi === 'http://dx.doi.org/') {
-                $doi = null;
-                $productionData['doi'] = null;
-            }
+            $rawDoi = $productionData['doi'] ?? null;
+            $productionData['doi'] = Doi::normalize($rawDoi);
 
-            if ($doi) {
-                $production = Production::updateOrCreate(
-                    ['doi' => $doi],
-                    $productionData
-                );
-            } else {
-                // If no DOI, match by title and year to avoid overwriting all null-DOI productions
-                $production = Production::updateOrCreate(
-                    [
-                        'title' => $productionData['title'],
-                        'year' => (int) $productionData['year'],
-                        'doi' => null
-                    ],
-                    $productionData
-                );
-            }
+            $production = Production::findFromLattes(
+                $productionData['doi'],
+                $productionData['title'],
+                (int) $productionData['year'],
+                $rawDoi,
+            ) ?? new Production();
+            $production->applyLattes($productionData);
 
             $this->writerOf()->syncWithoutDetaching([$production->id]);
+            $ids[] = $production->id;
         }
         $this->lattes_xml_uploaded_at = $data['lattes_xml_uploaded_at'] ?? $data['lattes_updated_at'] ?? null;
         $this->save();
+
+        return $ids;
     }
 
 

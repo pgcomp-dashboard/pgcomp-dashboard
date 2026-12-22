@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
-use Illuminate\Validation\Rule;
 
 /**
  * App\Models\Production
@@ -67,13 +66,20 @@ class Production extends Model
         'source',
         'stratum_qualis_id',
         'home_page',
-        'nature'
+        'nature',
     ];
+
+    /** Controle interno do reenvio do Lattes; há rotas que devolvem o model cru. */
+    protected $hidden = ['manual_fields'];
 
     protected $casts = [
         'publisher_type' => PublisherType::class,
-        'source' => ProductionSource::class
+        'source' => ProductionSource::class,
+        'manual_fields' => 'array',
     ];
+
+    /** Campos que a pessoa ajusta à mão e o reenvio do Lattes não sobrescreve. */
+    public const MANUAL_FIELDS = ['title', 'year', 'doi', 'nature', 'publisher_id', 'publisher_type', 'home_page'];
 
     /**
      * boot the model by setting the production qualis
@@ -84,6 +90,7 @@ class Production extends Model
 
         static::creating(function (self $production) {
             $production->setQualis();
+            $production->protectHandRegistered();
         });
 
         static::updating(function (self $production) {
@@ -151,6 +158,86 @@ class Production extends Model
     public function saveInterTable($users_id): void
     {
         $this->isWroteBy()->attach($users_id);
+    }
+
+    /** Cadastro à mão ou pelo DOI não veio do Lattes: todos os campos ficam protegidos. */
+    private function protectHandRegistered(): void
+    {
+        if (! in_array($this->source, [ProductionSource::MANUAL, ProductionSource::DOI], true)) {
+            return;
+        }
+
+        $this->manual_fields = array_replace(
+            array_fill_keys(self::MANUAL_FIELDS, null),
+            array_intersect_key($this->getAttributes(), array_flip(self::MANUAL_FIELDS)),
+        );
+    }
+
+    /**
+     * Registra os campos alterados à mão, guardando o valor que veio do Lattes.
+     * O valor guardado é o que permite reconhecer a produção no reenvio mesmo com o título trocado.
+     */
+    public function markManualEdits(): void
+    {
+        $edited = array_intersect(array_keys($this->getDirty()), self::MANUAL_FIELDS);
+        $manual = $this->manual_fields ?? [];
+
+        foreach ($edited as $field) {
+            // Não usa ??=: null também é valor do Lattes (ex.: item sem DOI) e não pode ser trocado na 2ª edição.
+            if (! array_key_exists($field, $manual)) {
+                $manual[$field] = $this->getRawOriginal($field);
+            }
+        }
+
+        $this->manual_fields = $manual === [] ? null : $manual;
+        $this->source = ProductionSource::MANUAL;
+    }
+
+    /**
+     * Atualiza com o Lattes sem tocar nos campos ajustados à mão.
+     * Desses, só o valor do Lattes guardado muda, para casar no próximo reenvio.
+     */
+    public function applyLattes(array $data): void
+    {
+        $manual = $this->manual_fields ?? [];
+
+        foreach (array_intersect_key($data, $manual) as $field => $value) {
+            $manual[$field] = $field === 'year' ? (int) $value : $value;
+        }
+
+        $this->fill(array_diff_key($data, $manual));
+        $this->manual_fields = $manual === [] ? null : $manual;
+
+        // Com campos protegidos, a origem (manual ou doi) não volta para "xml".
+        if ($manual !== []) {
+            $this->source = $this->getOriginal('source');
+        }
+
+        $this->save();
+    }
+
+    /**
+     * Produção que corresponde ao item do Lattes: pelo DOI ou, sem achar, por título + ano.
+     * Também compara com o valor do Lattes guardado nos campos ajustados à mão.
+     *
+     * @param  string|null  $rawDoi  DOI como veio do XML: importações antigas gravaram sem normalizar
+     */
+    public static function findFromLattes(?string $doi, string $title, int $year, ?string $rawDoi = null): ?self
+    {
+        $sameDoi = $doi ? self::findByDoi($doi) ?? self::findByDoi($rawDoi ?? $doi) : null;
+
+        return $sameDoi ?? self::query()
+            ->where(fn (Builder $q) => $q->where('title', $title)->orWhere('manual_fields->title', $title))
+            ->where(fn (Builder $q) => $q->where('year', $year)->orWhere('manual_fields->year', $year))
+            // Se o item tem DOI, só casa com produção sem DOI: DOIs diferentes são trabalhos diferentes.
+            ->where(fn (Builder $q) => $q->whereNull('doi')
+                ->when(! $doi, fn (Builder $q) => $q->orWhereJsonContainsKey('manual_fields->doi')))
+            ->first();
+    }
+
+    private static function findByDoi(string $doi): ?self
+    {
+        return self::where('doi', $doi)->first() ?? self::where('manual_fields->doi', $doi)->first();
     }
 
     /**

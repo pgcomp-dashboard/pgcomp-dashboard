@@ -138,8 +138,10 @@ class ProductionService
     public function importFromLattes(User $user, $filePath)
     {
     $data = LattesZipXml::extractProductions($filePath);
-    $this->deleteAllUserProductions($user);
-    $user->updateLattes($data);
+    DB::transaction(function () use ($user, $data) {
+        $inLattes = $user->updateLattes($data);
+        $this->removeProductionsMissingFromLattes($user, $inLattes);
+    });
 
     // Also import projects from the same file
     app(ProjectService::class)->importFromLattes($user, $filePath);
@@ -174,10 +176,37 @@ class ProductionService
      */
     public function update(Production $production, array $data)
     {
-        $production->update($data);
-        $production->source = ProductionSource::MANUAL->value;
+        $production->fill($data);
+        $production->markManualEdits();
         $production->save();
         return $production;
+    }
+
+    /**
+     * Tira da pessoa as produções do Lattes que saíram do currículo.
+     * As cadastradas ou ajustadas por ela ficam: só ela decide apagar o próprio trabalho.
+     *
+     * @param  list<int>  $inLattes
+     */
+    private function removeProductionsMissingFromLattes(User $user, array $inLattes): void
+    {
+        $user->writerOf()
+            ->whereNotIn('productions.id', $inLattes)
+            ->whereNotIn('source', [ProductionSource::MANUAL->value, ProductionSource::DOI->value])
+            ->get()
+            ->each(fn (Production $production) => $this->removeAuthor($production, $user));
+    }
+
+    /** Com outros autores sai só o vínculo; sem outros, a produção é apagada. */
+    private function removeAuthor(Production $production, User $user): bool
+    {
+        if ($production->isWroteBy()->count() > 1) {
+            $production->isWroteBy()->detach($user->id);
+
+            return true;
+        }
+
+        return (bool) $production->delete();
     }
 
     /**
@@ -188,10 +217,7 @@ class ProductionService
         $userProductions = $user->writerOf;
         $count = 0;
         foreach ($userProductions as $production) {
-            if ($production->isWroteBy()->count() > 1) {
-                $production->isWroteBy()->detach($user->id);
-                $count++;
-            } elseif ($production->delete()) {
+            if ($this->removeAuthor($production, $user)) {
                 $count++;
             }
         }
