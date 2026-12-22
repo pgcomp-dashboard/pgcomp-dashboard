@@ -37,6 +37,12 @@ function userTypeLabel(type: AdminUser["type"]) {
   return "Administrador";
 }
 
+/** Categoria é atributo de docente: quem mudou de tipo pode ter uma antiga gravada. */
+function professorCategory(user: AdminUser) {
+  if (user.type !== "professor" || !user.category) return null;
+  return user.category.charAt(0).toUpperCase() + user.category.slice(1);
+}
+
 function getRegistrationStatus(user: AdminUser) {
   if (user.is_approved) {
     return { label: "Cadastrado", className: "font-medium text-green-700" };
@@ -112,6 +118,7 @@ export default function AdminUsersPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: AdminUserUpdate }) =>
       userService.updateAdminUser(id, data),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       setSelectedUser(null);
@@ -177,7 +184,7 @@ export default function AdminUsersPage() {
       }),
       columnHelper.accessor("category", {
         header: "Categoria",
-        cell: (info) => <div>{info.getValue() || "—"}</div>,
+        cell: ({ row }) => <div>{professorCategory(row.original) ?? "—"}</div>,
       }),
       columnHelper.display({
         id: "status",
@@ -220,7 +227,9 @@ export default function AdminUsersPage() {
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <span>{userTypeLabel(user.type)}</span>
-          <span>{user.category || "Sem categoria"}</span>
+          {user.type === "professor" && (
+            <span>{professorCategory(user) ?? "Sem categoria"}</span>
+          )}
           <span>{getRegistrationStatus(user).label}</span>
         </div>
         <Button variant="outline" onClick={() => setSelectedUser(user)}>
@@ -262,94 +271,97 @@ export default function AdminUsersPage() {
             }}
           />
         </div>
-        <Select
-          value={typeFilter}
-          onValueChange={(value) => {
-            setTypeFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filtrar por tipo" className="w-44">
-            <SelectValue placeholder="Tipo" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os tipos</SelectItem>
-            <SelectItem value="student">Discentes</SelectItem>
-            <SelectItem value="professor">Docentes</SelectItem>
-            <SelectItem value="manager">Administradores</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={approvalFilter}
-          onValueChange={(value) => {
-            setApprovalFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filtrar por aprovação" className="w-44">
-            <SelectValue placeholder="Aprovação" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as situações</SelectItem>
-            <SelectItem value="1">Aprovados</SelectItem>
-            <SelectItem value="0">Pendentes</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={categoryFilter}
-          onValueChange={(value) => {
-            setCategoryFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filtrar por categoria" className="w-44">
-            <SelectValue placeholder="Categoria" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as categorias</SelectItem>
-            <SelectItem value="permanente">Permanente</SelectItem>
-            <SelectItem value="colaborador">Colaborador</SelectItem>
-            <SelectItem value="visitante">Visitante</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={courseFilter}
-          onValueChange={(value) => {
-            setCourseFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filtrar por curso" className="w-52">
-            <SelectValue placeholder="Curso" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os cursos</SelectItem>
-            {(coursesQuery.data ?? []).map((course) => (
-              <SelectItem key={course.id} value={course.id.toString()}>
-                {course.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={areaFilter}
-          onValueChange={(value) => {
-            setAreaFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filtrar por área" className="w-52">
-            <SelectValue placeholder="Área" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as áreas</SelectItem>
-            {(areasQuery.data ?? []).map((area) => (
-              <SelectItem key={area.id} value={area.id.toString()}>
-                {area.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {/* No celular, duas colunas; no desktop, os filtros seguem na linha da busca. */}
+        <div className="grid w-full grid-cols-2 gap-2 sm:contents">
+          <Select
+            value={typeFilter}
+            onValueChange={(value) => {
+              setTypeFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar por tipo" className="w-full sm:w-44">
+              <SelectValue placeholder="Tipo" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os tipos</SelectItem>
+              <SelectItem value="student">Discentes</SelectItem>
+              <SelectItem value="professor">Docentes</SelectItem>
+              <SelectItem value="manager">Administradores</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={approvalFilter}
+            onValueChange={(value) => {
+              setApprovalFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar por aprovação" className="w-full sm:w-44">
+              <SelectValue placeholder="Aprovação" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as situações</SelectItem>
+              <SelectItem value="1">Aprovados</SelectItem>
+              <SelectItem value="0">Pendentes</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={categoryFilter}
+            onValueChange={(value) => {
+              setCategoryFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar por categoria" className="col-span-2 w-full sm:w-44">
+              <SelectValue placeholder="Categoria" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as categorias</SelectItem>
+              <SelectItem value="permanente">Permanente</SelectItem>
+              <SelectItem value="colaborador">Colaborador</SelectItem>
+              <SelectItem value="visitante">Visitante</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={courseFilter}
+            onValueChange={(value) => {
+              setCourseFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar por curso" className="w-full sm:w-52">
+              <SelectValue placeholder="Curso" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os cursos</SelectItem>
+              {(coursesQuery.data ?? []).map((course) => (
+                <SelectItem key={course.id} value={course.id.toString()}>
+                  {course.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={areaFilter}
+            onValueChange={(value) => {
+              setAreaFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar por área" className="w-full sm:w-52">
+              <SelectValue placeholder="Área" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as áreas</SelectItem>
+              {(areasQuery.data ?? []).map((area) => (
+                <SelectItem key={area.id} value={area.id.toString()}>
+                  {area.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {usersQuery.error ? (

@@ -259,7 +259,7 @@ export function UserGeneralForm({
                 <Input
                   {...field}
                   value={field.value || ''}
-                  placeholder="0000-0000-0000-0000"
+                  placeholder="Ex.: 0000-0002-1825-0097"
                   className={
                     !form.formState.dirtyFields.orcid
                       ? 'text-muted-foreground/60'
