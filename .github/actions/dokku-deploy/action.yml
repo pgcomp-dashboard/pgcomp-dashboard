@@ -1,12 +1,9 @@
 name: Deploy no Dokku da Rede IC
-description: Envia uma pasta do monorepo como aplicação Dokku em app.ic.ufba.br e falha se o deploy falhar.
+description: Envia o commit atual a uma aplicação Dokku em app.ic.ufba.br e falha se o deploy falhar. Exige checkout com fetch-depth 0.
 
 inputs:
   app:
     description: Nome da aplicação no Dokku (o subdomínio antes de .app.ic.ufba.br)
-    required: true
-  directory:
-    description: Pasta do repositório que vira a raiz da aplicação (backend ou frontend)
     required: true
   ssh-private-key:
     description: Chave privada SSH cadastrada pelo suporte do IC
@@ -41,22 +38,15 @@ runs:
           IdentitiesOnly yes
         EOF
 
-    - name: Enviar ${{ inputs.directory }} para ${{ inputs.app }}
+    - name: Enviar o commit para ${{ inputs.app }}
       shell: bash
       env:
         APP: ${{ inputs.app }}
-        DIRECTORY: ${{ inputs.directory }}
-        GIT_AUTHOR_NAME: github-actions[bot]
-        GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        GIT_COMMITTER_NAME: github-actions[bot]
-        GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       run: |
         set -euo pipefail
-        # O Dokku constrói a raiz do repositório recebido; um commit só com a árvore da pasta
-        # transforma backend/ ou frontend/ nessa raiz sem precisar do histórico (git subtree).
-        tree=$(git rev-parse "HEAD:$DIRECTORY")
-        commit=$(git commit-tree "$tree" -m "Deploy de $DIRECTORY em $GITHUB_SHA")
         # A documentação da Rede IC exige que o remoto se chame "dokku".
         git remote add dokku "dokku@app.ic.ufba.br:$APP"
-        # Cada commit de deploy não tem relação com o anterior, então o push é sempre forçado.
-        git push --force dokku "$commit:refs/heads/master"
+        # Vai o repositório inteiro: cada aplicação já tem no Dokku a sua pasta (backend ou frontend)
+        # como build-dir, e enviar só a pasta faria o build falhar.
+        # Sem --force: se produção tiver um commit que não está na main, o push falha em vez de apagá-lo.
+        git push dokku HEAD:refs/heads/master

@@ -1,24 +1,32 @@
 # Deploy
 
-O backend e o frontend rodam no [serviço de hospedagem da Rede IC](https://graco-ufba.github.io/app/), um Dokku em `app.ic.ufba.br` (SSH na porta 9999). Cada pasta do monorepo é uma aplicação Dokku construída pelo seu `Dockerfile`:
+O backend e o frontend rodam no [serviço de hospedagem da Rede IC](https://graco-ufba.github.io/app/), um Dokku em `app.ic.ufba.br` (SSH na porta 9999). Cada pasta do monorepo é uma aplicação Dokku construída pelo seu `Dockerfile`. As duas recebem o repositório inteiro, e o Dokku constrói só a pasta configurada como `build-dir` em cada uma:
 
 | Pasta | Aplicação Dokku | URL |
 |---|---|---|
 | `backend/` | `pgcomp-api` | https://pgcomp-api.app.ic.ufba.br |
 | `frontend/` | `pgcomp` | https://pgcomp.app.ic.ufba.br |
 
-## Fluxo automático
+## Como fazer o deploy
 
-O workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) roda a cada push na `main` (ou manualmente, em *Actions → Testes e deploy → Run workflow*):
+O workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) só roda quando alguém o aciona; merge na `main` não faz deploy. É preciso ter permissão de escrita no repositório.
+
+1. No GitHub, abra *Actions → Testes e deploy → Run workflow*.
+2. Deixe a branch em `main`. Com outra branch, o workflow falha sem fazer nada.
+3. Clique em *Run workflow* e acompanhe a execução. O deploy do backend e o do frontend esperam, cada um, a aprovação de um revisor do ambiente `production`.
+
+O workflow executa, nesta ordem:
 
 1. **Testes do backend**: MySQL 8 e Redis como serviços, `migrate` num banco vazio e a suíte inteira do Pest.
 2. **Typecheck e build do frontend**: `npm ci` e `npm run build` (`tsc -b` + `vite build`).
 3. **Deploy do backend**: só se os dois passos anteriores passarem.
 4. **Deploy do frontend**: só se o deploy do backend passar, para o frontend novo não ir ao ar sem a API correspondente.
 
-Se qualquer etapa falhar, as seguintes não rodam e o workflow fica vermelho; o GitHub avisa por e-mail quem fez o push. O lint do ESLint continua no `eslint.yml` e só reporta, sem bloquear o deploy.
+Se qualquer etapa falhar, as seguintes não rodam e o workflow fica vermelho; o GitHub avisa por e-mail quem o acionou. O lint do ESLint continua no `eslint.yml` e só reporta, sem bloquear o deploy.
 
-O deploy envia ao Dokku um commit cuja raiz é a pasta da aplicação (a ação [`.github/actions/dokku-deploy`](../.github/actions/dokku-deploy/action.yml)) e confere em seguida se a URL responde.
+A opção *Fazer o deploy mesmo se os testes do backend falharem* vem desmarcada. Marque-a só depois de conferir que as falhas já existiam e não têm relação com o que vai subir. Ela vale só para os testes do backend: o build do frontend e as migrations continuam obrigatórios.
+
+O deploy envia o commit da `main` à branch `master` do Dokku (a ação [`.github/actions/dokku-deploy`](../.github/actions/dokku-deploy/action.yml)) e confere em seguida se a URL responde. O push não é forçado: se produção tiver um commit que não está na `main`, o deploy falha em vez de apagá-lo.
 
 ## Migrations e rollback
 
@@ -42,7 +50,7 @@ Limites:
    ssh-keygen -t ed25519 -N "" -C "github-actions-pgcomp" -f pgcomp-deploy
    ```
 
-2. Em *Settings → Secrets and variables → Actions* do repositório (ou no ambiente `production`), crie:
+2. Em *Settings → Environments → production → Environment secrets*, crie os secrets abaixo. Não os crie como secrets do repositório: ali, qualquer pessoa com permissão de escrita poderia lê-los com um workflow alterado em outra branch.
 
    | Secret | Valor |
    |---|---|
@@ -51,6 +59,6 @@ Limites:
 
 3. Opcional: as variáveis `DOKKU_BACKEND_APP` e `DOKKU_FRONTEND_APP` trocam os nomes das aplicações (padrão `pgcomp-api` e `pgcomp`).
 
-4. Opcional: em *Settings → Environments → production*, exija aprovação de um revisor antes de cada deploy.
+4. O ambiente `production` só aceita deploy a partir da `main` e exige aprovação. Os aprovadores ficam em *Settings → Environments → production → Required reviewers*.
 
 As variáveis de ambiente das aplicações (`APP_KEY`, `DB_*`, etc.) ficam no Dokku (`config:set`, ver a documentação da Rede IC), não no repositório.

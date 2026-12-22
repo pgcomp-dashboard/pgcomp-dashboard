@@ -1,14 +1,17 @@
 name: Testes e deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      ignorar_falhas_de_teste:
+        description: Fazer o deploy mesmo se os testes do backend falharem
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# Um deploy por vez; um push novo espera o anterior terminar em vez de interrompê-lo no meio.
+# Um deploy por vez; um acionamento novo espera o anterior terminar em vez de interrompê-lo no meio.
 concurrency:
   group: deploy-producao
   cancel-in-progress: false
@@ -18,8 +21,19 @@ env:
   FRONTEND_APP: ${{ vars.DOKKU_FRONTEND_APP || 'pgcomp' }}
 
 jobs:
+  # O botão "Run workflow" aceita qualquer branch; produção recebe só a main.
+  check-branch:
+    name: Conferir a branch
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::O deploy só pode ser feito a partir da main (branch escolhida: $GITHUB_REF_NAME)."
+          exit 1
+
   backend-tests:
     name: Testes do backend
+    needs: [check-branch]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -77,10 +91,12 @@ jobs:
         run: php artisan migrate --force
 
       - name: Rodar os testes
+        continue-on-error: ${{ inputs.ignorar_falhas_de_teste }}
         run: php vendor/bin/pest --colors=always
 
   frontend-build:
     name: Typecheck e build do frontend
+    needs: [check-branch]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -111,13 +127,15 @@ jobs:
       url: https://${{ env.BACKEND_APP }}.app.ic.ufba.br/api/healthcheck
     steps:
       - uses: actions/checkout@v4
+        with:
+          # O Dokku recusa push de clone raso.
+          fetch-depth: 0
 
       # As migrations rodam no predeploy do Dokku (backend/app.json, comando deploy:migrate). Se
       # falharem, o comando desfaz o que aplicou, o push falha e os containers atuais seguem no ar.
       - uses: ./.github/actions/dokku-deploy
         with:
           app: ${{ env.BACKEND_APP }}
-          directory: backend
           ssh-private-key: ${{ secrets.DOKKU_SSH_PRIVATE_KEY }}
           known-hosts: ${{ secrets.DOKKU_SSH_KNOWN_HOSTS }}
 
@@ -136,11 +154,13 @@ jobs:
       url: https://${{ env.FRONTEND_APP }}.app.ic.ufba.br
     steps:
       - uses: actions/checkout@v4
+        with:
+          # O Dokku recusa push de clone raso.
+          fetch-depth: 0
 
       - uses: ./.github/actions/dokku-deploy
         with:
           app: ${{ env.FRONTEND_APP }}
-          directory: frontend
           ssh-private-key: ${{ secrets.DOKKU_SSH_PRIVATE_KEY }}
           known-hosts: ${{ secrets.DOKKU_SSH_KNOWN_HOSTS }}
 

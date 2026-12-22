@@ -173,7 +173,7 @@ _TODO_
 
 ### Ambiente de produção
 
-O deploy é automático a cada push na `main`, depois que os testes passam. Veja [docs/deploy.md](docs/deploy.md).
+O deploy é manual: na aba *Actions* do GitHub, abra *Testes e deploy* e clique em *Run workflow*. Veja [docs/deploy.md](docs/deploy.md).
 
 
 #### Testes
