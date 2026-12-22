@@ -172,10 +172,8 @@ npm run dev
 _TODO_
 
 ### Ambiente de produção
-_TODO_
 
-### Ambiente de produção
-_TODO_
+O deploy é feito à mão, a partir do seu computador. Siga o passo a passo do [deploy.md](deploy.md).
 
 
 #### Testes
