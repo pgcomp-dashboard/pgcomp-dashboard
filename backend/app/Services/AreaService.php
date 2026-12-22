@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Area;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Spatie\QueryBuilder\QueryBuilder;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class AreaService
 {
@@ -45,7 +45,7 @@ class AreaService
     public function delete(Area $area): bool
     {
         if ($area->users()->exists()) {
-            throw new ConflictHttpException('Erro: Usuários cadastrados nessa área');
+            throw new UserFacingException('Não é possível excluir a área: há usuários cadastrados nela.', 409);
         }
 
         return DB::transaction(fn () => $area->delete());

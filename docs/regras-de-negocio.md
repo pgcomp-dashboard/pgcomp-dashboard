@@ -133,7 +133,7 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
 
 ### 5.2 Importação do Lattes
 
-- Arquivo `.zip` com **um único** XML (ou XML direto), validado contra o XSD do Lattes 2022; erros de schema são devolvidos.
+- Arquivo `.zip` com **um único** XML (ou XML direto). Arquivo ilegível (tipo errado, XML malformado, ZIP vazio ou com mais de um arquivo) é recusado com 422 no campo do arquivo. A validação contra o XSD do Lattes 2022 existe, mas está desligada (`LattesZipXml::loadFile`).
 - **Discentes só podem enviar se a função "Envio de XML Lattes" estiver ligada** (§16); docentes sempre podem.
 - O XML enviado fica guardado e `lattes_xml_uploaded_at` é atualizado.
 - **Para produções e projetos, a importação substitui tudo**: antes de gravar, todas as produções do usuário são removidas (se a produção tem outros autores, só o vínculo do usuário sai; se não, a produção é apagada). **Produções cadastradas manualmente ou por DOI também saem.**
@@ -141,6 +141,8 @@ Código: `app/Services/ProductionService.php`, `app/Models/Production.php`, `app
 - Deduplicação global: a produção é reaproveitada pelo **DOI**; sem DOI, por **título + ano**. O usuário é vinculado como autor (sem remover outros autores).
 - O mesmo upload também importa os **projetos** (§7).
 - O mesmo upload também importa os **prêmios**, depois de produções e projetos e **só por acréscimo**: nenhum prêmio é apagado (§10.8). A resposta traz o resumo em `awards_summary`.
+- **Produções, projetos e o XML guardado mudam juntos**: se algo falha antes dos prêmios, nada é alterado, o arquivo é descartado e o usuário recebe uma mensagem para tentar de novo, sem o erro técnico (`LattesCurriculumUpload`).
+- Prêmios e ações de internacionalização entram depois, cada um em transação própria. Se um deles falha, o envio é aceito: produções e projetos ficam salvos, o resumo daquela importação vem nulo e a resposta traz `awards_error` ou `internationalization_error`. Reenviar o currículo importa o que faltou, sem duplicar.
 - Associação ao veículo:
   - **Artigo**: pelo ISSN (sem hífen) e depois pelo nome, primeiro entre veículos **aprovados**, depois entre quaisquer; se não houver, cria um **periódico pendente** com o ISSN.
   - **Trabalho em evento**: busca a conferência pelo nome normalizado (sem ano, ordinais, números por extenso, "International/IEEE/Annual"), tentando também a sigla entre parênteses; se falhar, consulta o DOI no CrossRef; se ainda falhar, cria uma **conferência pendente** com o nome do evento.

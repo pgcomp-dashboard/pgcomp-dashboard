@@ -8,11 +8,10 @@ use App\Http\Requests\User\StoreProductionRequest;
 use App\Http\Requests\User\UpdateProductionRequest;
 use App\Http\Resources\ProductionResource;
 use App\Models\Production;
-use App\Services\LattesAwardImporter;
-use App\Services\LattesInternationalizationImporter;
+use App\Services\LattesCurriculumUpload;
 use App\Services\ProductionService;
 use App\Services\SystemFunctionService;
-use Exception;
+use App\Domain\Lattes\LattesUploadErrors;
 use Illuminate\Http\Request;
 use App\Http\Requests\Admin\ImportLattesRequest;
 use App\Enums\UserType;
@@ -82,21 +81,14 @@ class ProductionController extends Controller
         $doi = $request->input('doi');
         $type = $request->input('type');
 
-        try {
-            $result = $this->productionService->createFromDoi($userId, $doi, $type);
+        $result = $this->productionService->createFromDoi($userId, $doi, $type);
 
-            return response()->json([
-                'status'=> 201,
-                'message'=>"Criado com sucesso",
-                'data'=> new ProductionResource($result['production']),
-                'publisher_not_found' => $result['publisher_not_found']
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'status' => 400,
-                'message' => $e->getMessage()
-            ], 400);
-        }
+        return response()->json([
+            'status'=> 201,
+            'message'=>"Criado com sucesso",
+            'data'=> new ProductionResource($result['production']),
+            'publisher_not_found' => $result['publisher_not_found']
+        ]);
     }
 
     public function update(UpdateProductionRequest $request, int $id)
@@ -121,7 +113,7 @@ class ProductionController extends Controller
     }
 
 
-    public function importLattesFile(ImportLattesRequest $request, LattesAwardImporter $awardImporter, LattesInternationalizationImporter $internationalizationImporter)
+    public function importLattesFile(ImportLattesRequest $request, LattesCurriculumUpload $upload)
     {
         $user = auth()->user();
         if (
@@ -133,28 +125,8 @@ class ProductionController extends Controller
             ], 403);
         }
 
-        $file = $request->file('file');
-        $path = $file->store('lattes-files');
+        $path = $request->file('file')->store('lattes-files');
 
-        try {
-             $data = $this->productionService->importFromLattes($user, $path);
-             // Prêmios entram depois de produções e projetos, só por acréscimo (RF-13).
-             $awardsSummary = $awardImporter->importFromFile($user, $path);
-             $internationalizationSummary = $internationalizationImporter->importFromFile($user, $path);
-
-             $user->update([
-                 'lattes_xml_path' => $path,
-                 'lattes_xml_uploaded_at' => now(),
-             ]);
-
-             return response()->json([
-                 'data' => $data,
-                 'awards_summary' => $awardsSummary,
-                 'internationalization_summary' => $internationalizationSummary['talks'],
-                 'internationalization_review_summary' => $internationalizationSummary['reviews'],
-             ], 201);
-        } catch (Exception $e) {
-            return response()->json(['message' => 'Erro ao importar arquivo', 'error' => $e->getMessage()], 500);
-        }
+        return response()->json(LattesUploadErrors::guard('file', fn () => $upload->handle($user, $path)), 201);
     }
 }

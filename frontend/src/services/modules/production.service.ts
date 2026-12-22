@@ -3,11 +3,18 @@ import { Production } from "@/types/academic";
 import { RequestBodyType } from "@/types/common";
 import { apiClient } from "../http-client";
 
+/**
+ * Envio do Lattes: o retorno de antes mais os resumos de prêmios e internacionalização. Se uma
+ * dessas importações falhar, produções e projetos ficam salvos, o resumo dela vem nulo e o
+ * campo *_error diz o que fazer.
+ */
 export interface LattesUpdateResponse {
   data: unknown;
-  awards_summary?: LattesAwardsSummary;
-  internationalization_summary?: { created: number; already_existing: number };
-  internationalization_review_summary?: { created: number; already_existing: number };
+  awards_summary?: LattesAwardsSummary | null;
+  internationalization_summary?: { created: number; already_existing: number } | null;
+  internationalization_review_summary?: { created: number; already_existing: number } | null;
+  awards_error?: string;
+  internationalization_error?: string;
 }
 
 export const productionService = {
