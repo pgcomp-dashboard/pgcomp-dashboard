@@ -58,6 +58,7 @@ export function useUserConfig() {
     values: userInfo
       ? {
         name: userInfo.name,
+        nationality: userInfo.nationality || undefined,
         email: userInfo.email ?? '',
         secondary_email: userInfo.secondary_email ?? '',
         registration: userInfo.type === 'student' ? String(userInfo.registration) : '',
@@ -96,6 +97,7 @@ export function useUserConfig() {
           ? {
             ...current,
             email: values.email,
+            nationality: values.nationality,
             secondary_email: values.secondary_email ?? null,
             is_external: values.is_external,
             ...(current.type === 'student'

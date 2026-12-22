@@ -9,7 +9,10 @@ import {
   FormLabel,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from '@/components/ui/label';
 import { Switch } from "@/components/ui/switch";
+import { NationalitySelect } from '@/features/users/components/NationalitySelect';
+import { BRAZIL } from '@/features/users/nationalities';
 import useAuth from "@/hooks/auth";
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { parseApiError } from "@/services/http-client";
@@ -43,6 +46,7 @@ type StudentDegree = "mestrado" | "doutorado";
 
 interface RegistrationValues {
   name: string;
+  nationality?: string;
   email: string;
   secondary_email: string;
   password: string;
@@ -79,6 +83,7 @@ const strengthMap = [
 const professorFormSchema = z
   .object({
     name: z.string(),
+    nationality: z.string(),
     email: z.string().email("Email inválido!"),
     password: z.string(),
     password_confirmation: z.string(),
@@ -180,6 +185,7 @@ export default function RegisterPage() {
       try {
         await authService.requestStudentRegistration({
           registration: values.registration,
+          nationality: values.nationality,
           email: values.email,
           secondary_email: values.secondary_email,
           is_external: values.is_external,
@@ -254,6 +260,7 @@ export default function RegisterPage() {
       if (step === "student-new") {
         const response = await authService.registerStudent({
           name: values.name,
+          nationality: values.nationality ?? BRAZIL,
           registration: values.registration,
           email: values.email,
           secondary_email: values.secondary_email,
@@ -388,6 +395,15 @@ export default function RegisterPage() {
                 onChange={(event) => updateValue("email", event.target.value)}
               />
             </label>
+
+            <div className="grid gap-2">
+              <Label htmlFor="student-registration-nationality">Nacionalidade</Label>
+              <NationalitySelect
+                id="student-registration-nationality"
+                value={values.nationality ?? (step === 'student-new' ? BRAZIL : undefined)}
+                onChange={(nationality) => updateValue('nationality', nationality)}
+              />
+            </div>
 
             {(step === "student-lookup" || step === "student-new") && (
               <label className="grid gap-2 text-sm font-medium">
@@ -584,6 +600,7 @@ function RegistrationForm({
     resolver: zodResolver(professorFormSchema),
     defaultValues: {
       name: "",
+      nationality: BRAZIL,
       email: "",
       password: "",
       password_confirmation: "",
@@ -604,6 +621,7 @@ function RegistrationForm({
     try {
       const payload = {
         name: values.name,
+        nationality: values.nationality,
         email: values.email,
         password: values.password,
         password_confirmation: values.password_confirmation,
@@ -652,6 +670,19 @@ function RegistrationForm({
               </FormItem>
             )}
           />
+          <FormField
+            control={form.control}
+            name="nationality"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Nacionalidade</FormLabel>
+                <FormControl>
+                  <NationalitySelect {...field} />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+
           {type === "professor" && (
             <FormField
               control={form.control}

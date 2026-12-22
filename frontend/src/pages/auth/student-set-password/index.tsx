@@ -10,6 +10,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { nationalities } from '@/features/users/nationalities';
 import useAuth from "@/hooks/auth";
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { authService } from "@/services/modules/auth.service";
@@ -72,6 +73,7 @@ export default function StudentSetPasswordPage() {
   const registration = urlParams.get("registration");
   const isExternal = urlParams.get("is_external");
   const orcid = urlParams.get("orcid");
+  const nationality = urlParams.get('nationality');
   const redirect = internalPath(urlParams.get("redirect"));
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -90,6 +92,7 @@ export default function StudentSetPasswordPage() {
         password_confirmation: values.confirmPassword,
         ...(isExternal === null ? {} : { is_external: isExternal === "1" }),
         ...(orcid === null ? {} : { orcid }),
+        ...(nationality && nationalities.includes(nationality) ? { nationality } : {}),
       });
       auth?.login(response.token, response);
 

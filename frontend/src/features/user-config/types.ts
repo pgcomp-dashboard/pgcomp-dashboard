@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const userConfigFormSchema = z.object({
   name: z.string().min(1, 'Nome é obrigatório'),
+  nationality: z.string().min(1).optional(),
   email: z.string().email('Email inválido'),
   secondary_email: z.string().optional().nullable(),
   registration: z.string().optional().nullable(),
