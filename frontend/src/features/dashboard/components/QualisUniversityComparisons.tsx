@@ -54,6 +54,33 @@ const CONCEPT_SIX_PROGRAMS: ComparativeProgram[] = [
   { university: "UFRJ-A6-ESC", A1: 73, A2: 57, A3: 46, A4: 20 },
 ];
 
+const CONCEPT_SEVEN_FACULTY_2024: Record<string, number> = {
+  PUCRS: 20,
+  "PUC-Rio": 20,
+  UFRGS: 47,
+  UNICAMP: 48,
+  UFF: 48,
+  UFPE: 75,
+  UFMG: 68,
+  "USP-SC": 63,
+};
+
+const CONCEPT_SIX_FACULTY_2024: Record<string, number> = {
+  "UFPEL-A6-C": 22,
+  "UFAM-A6-I": 22,
+  "UFSC-A6-CC": 26,
+  "UNB-A6-I": 31,
+  "UFPR-A6-I": 41,
+  "UFPA-A6-C": 23,
+  "UFRJ-A6-ESC": 34,
+};
+
+type PerFacultyProgram = {
+  university: string;
+  average: number;
+  facultyCount: number;
+};
+
 function sumQualis(program: ComparativeProgram): number {
   return QUALIS_ORDER.reduce((total, qualis) => total + program[qualis], 0);
 }
@@ -89,6 +116,14 @@ function sortByKnownSubtotal(
   return [...programs].sort(
     (left, right) =>
       sumQualis(left) - sumQualis(right) ||
+      left.university.localeCompare(right.university, "pt-BR"),
+  );
+}
+
+function sortPerFaculty(programs: PerFacultyProgram[]): PerFacultyProgram[] {
+  return [...programs].sort(
+    (left, right) =>
+      left.average - right.average ||
       left.university.localeCompare(right.university, "pt-BR"),
   );
 }
@@ -209,6 +244,87 @@ function ProgramQualisChart({
   );
 }
 
+function PerFacultyChart({
+  title,
+  programs,
+}: {
+  title: string;
+  programs: PerFacultyProgram[];
+}) {
+  const isMobile = useIsMobile();
+  const orderedPrograms = sortPerFaculty(programs);
+  const maximum = Math.max(...orderedPrograms.map((program) => program.average), 0);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Média de periódicos A1–A4 por docente
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Para os programas externos, os docentes permanentes considerados são
+          referentes a 2024.
+        </p>
+      </CardHeader>
+      <CardContent>
+        <div className="h-[600px] w-full overflow-x-auto">
+          <div className="h-full min-w-[1000px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={orderedPrograms}
+                margin={{ top: 48, right: 24, bottom: 116, left: 16 }}
+                barCategoryGap="28%"
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="university"
+                  interval={0}
+                  angle={-65}
+                  textAnchor="end"
+                  height={108}
+                  tick={{ fontSize: isMobile ? 11 : 12 }}
+                />
+                <YAxis
+                  allowDecimals
+                  domain={[0, maximum + Math.max(1, maximum * 0.12)]}
+                  tick={{ fontSize: 12 }}
+                  label={{
+                    value: "Periódicos por docente",
+                    angle: -90,
+                    position: "insideLeft",
+                  }}
+                />
+                <Tooltip
+                  formatter={(value) => [
+                    Number(value).toFixed(2).replace(".", ","),
+                    "Média",
+                  ]}
+                  labelFormatter={(label, payload) => {
+                    const program = payload[0]?.payload as PerFacultyProgram | undefined;
+                    return `${label}${program?.facultyCount ? ` — ${program.facultyCount} docentes` : ""}`;
+                  }}
+                />
+                <Bar dataKey="average" fill="#2563eb" maxBarSize={96}>
+                  <LabelList
+                    dataKey="average"
+                    position="top"
+                    offset={8}
+                    formatter={(value: unknown) =>
+                      Number(value).toFixed(2).replace(".", ",")
+                    }
+                    style={{ fill: "#111827", fontSize: 12, fontWeight: 700 }}
+                  />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function QualisUniversityComparisons() {
   const auth = useAuth();
   const {
@@ -218,6 +334,13 @@ export default function QualisUniversityComparisons() {
   } = useQuery<QualisProductionData>({
     queryKey: ["dashboard-comparative-journal-qualis-ufba"],
     queryFn: () => dashboardService.productionPerQualis("journal"),
+    enabled: !!auth?.isAdmin,
+  });
+  const {
+    data: ufbaProfessors,
+  } = useQuery<{ id: number; name: string; category?: string }[]>({
+    queryKey: ["dashboard-comparative-professors-ufba"],
+    queryFn: () => dashboardService.professors(),
     enabled: !!auth?.isAdmin,
   });
 
@@ -248,6 +371,50 @@ export default function QualisUniversityComparisons() {
     2026,
   );
 
+  const ufbaPermanentAndCollaboratorCount =
+    ufbaProfessors?.filter((professor) => {
+      const category = professor.category?.toLowerCase();
+      return category === "permanente" || category === "colaborador";
+    }).length ?? 0;
+
+  const conceptSevenPerFaculty = CONCEPT_SEVEN_PROGRAMS
+    .filter((program) => CONCEPT_SEVEN_FACULTY_2024[program.university])
+    .map((program) => {
+      const facultyCount = CONCEPT_SEVEN_FACULTY_2024[program.university];
+      return {
+        university: program.university,
+        average: sumQualis(program) / facultyCount,
+        facultyCount,
+      };
+    });
+
+  const conceptSixPerFaculty = CONCEPT_SIX_PROGRAMS
+    .filter((program) => CONCEPT_SIX_FACULTY_2024[program.university])
+    .map((program) => {
+      const facultyCount = CONCEPT_SIX_FACULTY_2024[program.university];
+      return {
+        university: program.university,
+        average: sumQualis(program) / facultyCount,
+        facultyCount,
+      };
+    });
+
+  const ufba2021To2024FacultyCount =
+    (27 + 32 + 28 + 25) / 4;
+  const ufba2021To2024PerFaculty = {
+    university: "PGCOMP/UFBA (2021–2024)",
+    average: sumQualis(ufbaProgram2021To2024) / ufba2021To2024FacultyCount,
+    facultyCount: ufba2021To2024FacultyCount,
+  };
+  const ufba2025To2026PerFaculty = {
+    university: "PGCOMP/UFBA (2025–2026)",
+    average:
+      ufbaPermanentAndCollaboratorCount > 0
+        ? sumQualis(ufbaProgram2025To2026) / ufbaPermanentAndCollaboratorCount
+        : 0,
+    facultyCount: ufbaPermanentAndCollaboratorCount,
+  };
+
   return (
     <div className="space-y-6">
       <ProgramQualisChart
@@ -268,8 +435,26 @@ export default function QualisUniversityComparisons() {
           ufbaProgram2025To2026,
         ])}
       />
+
+      <PerFacultyChart
+        title="Periódicos por docente — UFBA vs. programas conceito 7"
+        programs={[
+          ...conceptSevenPerFaculty,
+          ufba2021To2024PerFaculty,
+          ufba2025To2026PerFaculty,
+        ]}
+      />
+      <PerFacultyChart
+        title="Periódicos por docente — UFBA vs. programas conceito 6"
+        programs={[
+          ...conceptSixPerFaculty,
+          ufba2021To2024PerFaculty,
+          ufba2025To2026PerFaculty,
+        ]}
+      />
+
       <p className="text-xs text-muted-foreground">
-        Fonte dos dados externos: análise do{" "}
+        Fonte dos dados externos: análise da plataforma{" "}
         <a
           className="underline"
           href="https://sistemas.prpg.usp.br/apoema-pg/"
@@ -278,7 +463,9 @@ export default function QualisUniversityComparisons() {
         >
           APOEMA-PG/USP
         </a>
-        .
+        . Quantidades de docentes permanentes dos programas externas são de
+        2024 e foram fornecidas pelo usuário.
+        UFBA 2025–2026: docentes permanentes + colaboradores cadastrados no sistema.
       </p>
     </div>
   );

@@ -112,7 +112,7 @@ export const dashboardService = {
 
   async professors() {
     const response = await apiClient.get<{
-      data: { id: number; name: string }[];
+      data: { id: number; name: string; category?: string }[];
     }>("/api/admin/dashboard/professors");
     return response.data;
   },

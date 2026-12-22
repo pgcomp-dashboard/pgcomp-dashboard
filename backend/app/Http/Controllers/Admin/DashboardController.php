@@ -344,7 +344,7 @@ class DashboardController extends Controller
     public function allProfessors()
     {
         $professors = User::where('type', UserType::PROFESSOR)
-            ->select('id', 'name')
+            ->select('id', 'name', 'category')
             ->get();
 
         return response()->json([
