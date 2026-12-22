@@ -25,7 +25,7 @@
                             </p>
                             <p style="margin: 0 0 12px; color: #444444; font-size: 15px; line-height: 1.6;">
                                 <strong>Título:</strong> {{ $request['title'] }}<br>
-                                <strong>Data e horário previstos:</strong> {{ $request['date'] }} {{ $request['time'] }}
+                                <strong>Data e horário:</strong> {{ $request['date'] }} {{ $request['time'] }}
                             </p>
                             <p style="margin: 0 0 12px; color: #444444; font-size: 15px; line-height: 1.6;"><strong>Banca</strong></p>
                             <ul style="margin: 0 0 12px; padding-left: 20px; color: #444444; font-size: 15px; line-height: 1.6;">

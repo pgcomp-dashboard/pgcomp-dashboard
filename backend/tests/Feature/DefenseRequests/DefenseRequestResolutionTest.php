@@ -181,19 +181,18 @@ class DefenseRequestResolutionTest extends TestCase
         $this->submitFor($this->master, 'masters_qualification', $data)->assertStatus(422);
     }
 
-    /** Art. 3º: menos de 30 dias não bloqueia (o wizard avisa); só data passada é recusada. */
-    public function test_art_3_short_notice_is_accepted_and_past_date_is_rejected(): void
+    /** Art. 3º: menos de 30 dias não bloqueia (o wizard avisa) e data passada também vale; vazia ou inválida, não. */
+    public function test_art_3_short_notice_and_past_dates_are_accepted(): void
     {
         $base = $this->answers('masters_qualification', [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
-        // 23h30 na Bahia: em UTC já é o dia seguinte, mas "hoje" ainda é o dia local.
-        $this->travelTo(now(DefenseRequestForms::TIMEZONE)->setTime(23, 30));
         $today = now(DefenseRequestForms::TIMEZONE);
 
-        $response = $this->submitFor($this->master, 'masters_qualification', ['date' => $today->copy()->subDay()->format('Y-m-d')] + $base)->assertStatus(422);
-        $this->assertSame('A data prevista já passou. Escolha hoje ou uma data futura.', $this->errors($response));
-        $this->assertSame('data.date', $response->json('errors.0.field'));
+        foreach ([['date' => null], ['date' => '10/12/2026'], ['time' => null], ['time' => '9h']] as $invalid) {
+            $response = $this->submitFor($this->master, 'masters_qualification', $invalid + $base)->assertStatus(422);
+            $this->assertSame('data.'.array_key_first($invalid), $response->json('errors.0.field'));
+        }
 
-        foreach ([0, 7, 29, 30] as $days) {
+        foreach ([-400, -1, 0, 7, 29, 30] as $days) {
             $this->submitFor($this->master, 'masters_qualification', ['date' => $today->copy()->addDays($days)->format('Y-m-d')] + $base)->assertCreated();
             DefenseRequest::query()->delete(); // arquiva: libera o mesmo tipo
         }
@@ -226,10 +225,10 @@ class DefenseRequestResolutionTest extends TestCase
         foreach (DefenseRequestForms::types() as $type) {
             $student = str_starts_with($type, 'masters') ? $this->master : $this->doctor;
             $short = $this->answers($type, [$this->internal('I1')], [$this->external('S1')]);
-            $texts[] = $this->submitFor($student, $type, ['date' => '2020-01-01'] + $short)->assertStatus(422)->getContent();
+            $texts[] = $this->submitFor($student, $type, $short)->assertStatus(422)->getContent();
             $texts[] = $this->submitFor($student, $type, [])->assertStatus(422)->getContent();
-            // Regras de conteúdo direto: banca incompleta e data passada juntas.
-            $texts[] = json_encode(DefenseRequestRules::forReview($student, $type, ['date' => '2020-01-01'] + $short), JSON_UNESCAPED_UNICODE);
+            // Regras de conteúdo direto: banca incompleta.
+            $texts[] = json_encode(DefenseRequestRules::forReview($student, $type, $short), JSON_UNESCAPED_UNICODE);
 
             $valid = $this->answers($type, [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
             $this->submitFor($student, $type, $valid)->assertCreated();

@@ -296,14 +296,14 @@ class DefenseRequestDraftTest extends TestCase
         $this->putAs('discente', $request, 'save', ['title' => 'Novo título', 'confirm_doctors' => false, 'date' => now()->addDays(60)->format('Y-m-d')])->assertOk()
             ->assertJsonPath('data.status', 'submitted')->assertJsonPath('data.answers.confirm_doctors', true)
             ->assertJsonPath('data.edits.0.name', $this->who['discente']->name)->assertJsonPath('data.edits.0.role', 'student')
-            ->assertJsonPath('data.edits.0.fields', ['Título do trabalho', 'Data prevista do exame'])
+            ->assertJsonPath('data.edits.0.fields', ['Título do trabalho', 'Data do exame'])
             ->assertJsonPath('data.advisor.id', $this->who['orientador']->id);
         // Orientador e admin veem a alteração.
         $this->assertCount(1, $this->actingAs($this->who['orientador'])->getJson(self::URL)->json('data.0.edits'));
         $this->assertCount(1, $this->actingAs($this->who['admin'])->getJson(self::ADMIN_URL)->json('data.0.edits'));
 
         $cpf = ['member_2' => $this->answers()['member_2'] + ['document' => self::CPF], 'title' => 'Novo título'];
-        $response = $this->putAs('admin', $request, 'save', $cpf)->assertOk()->assertJsonPath('data.edits.1.role', 'admin')->assertJsonPath('data.edits.1.fields', ['Titular 2', 'Data prevista do exame']);
+        $response = $this->putAs('admin', $request, 'save', $cpf)->assertOk()->assertJsonPath('data.edits.1.role', 'admin')->assertJsonPath('data.edits.1.fields', ['Titular 2', 'Data do exame']);
         $this->assertStringNotContainsString('529.982', $response->getContent().DB::table('defense_requests')->value('edits'));
         // Gravar igual (a cifra do CPF muda, o valor não) não registra alteração.
         $this->putAs('admin', $request, 'save', $cpf)->assertOk()->assertJsonCount(2, 'data.edits');
@@ -320,12 +320,13 @@ class DefenseRequestDraftTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_kept_past_date_does_not_block_editing_a_sent_request(): void
+    public function test_past_date_does_not_block_editing_a_sent_request(): void
     {
         $past = now()->subDays(3)->format('Y-m-d');
         $request = $this->stored(DefenseRequestStatus::SUBMITTED, ['data' => DefenseRequestForms::only(self::TYPE, $this->answers(['date' => $past]))]);
         $this->putAs('orientador', $request, 'save', ['date' => $past, 'title' => 'Corrigido'])->assertOk();
-        $this->putAs('orientador', $request, 'save', ['date' => now()->subDays(2)->format('Y-m-d')])->assertStatus(422);
+        $this->putAs('orientador', $request, 'save', ['date' => $other = now()->subDays(2)->format('Y-m-d')])->assertOk()->assertJsonPath('data.answers.date', $other);
+        $this->putAs('orientador', $request, 'save', ['date' => null])->assertStatus(422)->assertJsonPath('errors.0.field', 'data.date');
     }
 
     public function test_student_changes_while_awaiting_stay_with_the_advisor(): void

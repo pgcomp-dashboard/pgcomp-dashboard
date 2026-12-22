@@ -108,10 +108,9 @@ class StoreDefenseRequest extends FormRequest
             $type = (string) $this->input('type');
             $data = (array) $this->input('data', []);
             $reviewing = $this->reviewing();
-            $keptDate = $reviewing?->status->isSubmitted() ? ($reviewing->data['date'] ?? null) : null;
             $errors = match (true) {
                 $this->intent() === self::DRAFT => $reviewing ? DefenseRequestRules::level($student, $type) : DefenseRequestRules::forDraft($this->user(), $student, $type),
-                $reviewing !== null => DefenseRequestRules::forReview($student, $type, $data, $keptDate),
+                $reviewing !== null => DefenseRequestRules::forReview($student, $type, $data),
                 default => DefenseRequestRules::forOpen($this->user(), $student, $type, $data),
             };
             foreach ($errors as [$attribute, $message]) {
