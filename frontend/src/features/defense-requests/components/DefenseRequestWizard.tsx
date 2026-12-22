@@ -250,11 +250,6 @@ export function DefenseRequestWizard({
         const problems = form ? compositionProblems(form, answers, people.advisors) : [];
         if (problems.length) next.committee = problems.join(" ");
       }
-      // Já enviada com esta data: ela pode ter passado.
-      const keptDate = submitted && answers.date === record?.answers.date;
-      if (stepDef.id === "schedule" && !next.date && !keptDate && typeof answers.date === "string" && daysFromToday(answers.date) < 0) {
-        next.date = "A data prevista já passou. Escolha hoje ou uma data futura.";
-      }
     }
 
     setErrors(next);
@@ -993,7 +988,7 @@ function ScheduleStep({
     if (!date || shortNotice) return null;
     const [y, m, d] = date.split("-").map(Number);
     const days = daysFromToday(date);
-    if (days < 0) return null; // data passada: o erro aparece ao avançar
+    if (days < 0) return null; // data passada vale, sem contagem de dias
     return `${new Date(y, m - 1, d).toLocaleDateString("pt-BR", { weekday: "long" })} · ${daysLabel(days)}`;
   })();
 

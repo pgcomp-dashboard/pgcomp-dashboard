@@ -30,7 +30,7 @@ export function BoardHeader({
   coAdvisor,
   date,
   time,
-  dateLabel = 'Sessão prevista',
+  dateLabel = 'Data e horário',
   note,
 }: HeaderProps) {
   return (

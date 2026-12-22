@@ -58,8 +58,8 @@ class DefenseRequestForms
     private const SUBSTITUTE_SLOTS = 4;
 
     /**
-     * Art. 3º: a sessão só ocorre 30 dias após a homologação; a data informada é prevista.
-     * Prazo menor só gera aviso na tela (DefenseRequestRules::schedule barra data passada).
+     * Art. 3º: a sessão só ocorre 30 dias após a homologação.
+     * Prazo menor só gera aviso na tela; data passada é aceita (banca registrada depois da sessão).
      */
     public const MIN_DAYS_AHEAD = 30;
 
@@ -107,7 +107,7 @@ class DefenseRequestForms
                     ...self::header(),
                     ...self::work(withImpacts: $isDefense),
                     ...self::committee($composition['titulares']),
-                    ...self::schedule($isDefense ? 'Data prevista da defesa' : 'Data prevista do exame', $isDefense ? 'Horário previsto da defesa' : 'Horário previsto do exame'),
+                    ...self::schedule($isDefense ? 'Data da defesa' : 'Data do exame', $isDefense ? 'Horário da defesa' : 'Horário do exame'),
                     ...self::confirmations($isDefense),
                 ],
             ];
@@ -188,7 +188,7 @@ class DefenseRequestForms
     {
         return [
             self::field('date', $dateLabel, 'date', true, self::SCHEDULE, [
-                'hint' => 'Data prevista. A sessão só pode ocorrer ao menos '.self::MIN_DAYS_AHEAD.' dias depois da homologação pelo Colegiado.',
+                'hint' => 'A sessão só pode ocorrer ao menos '.self::MIN_DAYS_AHEAD.' dias depois da homologação pelo Colegiado.',
             ]),
             self::field('time', $timeLabel, 'time', true, self::SCHEDULE),
         ];

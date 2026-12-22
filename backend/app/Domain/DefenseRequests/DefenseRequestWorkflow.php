@@ -116,7 +116,7 @@ class DefenseRequestWorkflow
             if ($student) {
                 DefenseRequestRules::assert($draft
                     ? DefenseRequestRules::level($student, $type)
-                    : DefenseRequestRules::forReview($student, $type, $rawData, $submitted ? ($locked->data['date'] ?? null) : null));
+                    : DefenseRequestRules::forReview($student, $type, $rawData));
                 $this->assertNoOtherInProgress($student, $type, except: $locked->id);
             }
             // Enviada: continua o orientador que confirmou, a não ser que o orientador atual a altere.

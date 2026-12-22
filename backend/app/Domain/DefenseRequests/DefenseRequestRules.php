@@ -170,20 +170,6 @@ class DefenseRequestRules
             ->values();
     }
 
-    /**
-     * Data passada é recusada (hoje vale, no fuso da Bahia). Menos de 30 dias (Art. 3º) não
-     * bloqueia: o wizard avisa e o Colegiado decide.
-     */
-    public static function schedule(array $data): array
-    {
-        $date = $data['date'] ?? null;
-        if (is_string($date) && strtotime($date) !== false && date('Y-m-d', strtotime($date)) < now(DefenseRequestForms::TIMEZONE)->toDateString()) {
-            return [['data.date', 'A data prevista já passou. Escolha hoje ou uma data futura.']];
-        }
-
-        return [];
-    }
-
     /** Abertura: acesso primeiro (se falhar, o resto não importa), depois nível e banca. */
     public static function forOpen(User $actor, User $student, string $type, array $data): array
     {
@@ -196,23 +182,18 @@ class DefenseRequestRules
         return self::access($actor, $student) ?: self::level($student, $type);
     }
 
-    /**
-     * Enviar ou alterar uma já gravada: nível e banca (o acesso é da policy).
-     *
-     * @param  string|null  $keptDate  data já enviada: mantida igual, vale mesmo que já tenha passado
-     */
-    public static function forReview(User $student, string $type, array $data, ?string $keptDate = null): array
+    /** Enviar ou alterar uma já gravada: nível e banca (o acesso é da policy). */
+    public static function forReview(User $student, string $type, array $data): array
     {
-        return self::content($student, $type, $data, $keptDate);
+        return self::content($student, $type, $data);
     }
 
-    private static function content(User $student, string $type, array $data, ?string $keptDate = null): array
+    private static function content(User $student, string $type, array $data): array
     {
         return [
             ...self::level($student, $type),
             ...self::committee($student, $type, $data),
             ...self::composition($student, $type, $data),
-            ...($keptDate !== null && ($data['date'] ?? null) === $keptDate ? [] : self::schedule($data)),
         ];
     }
 

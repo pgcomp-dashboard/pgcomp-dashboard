@@ -345,7 +345,7 @@ Código: `app/Domain/DefenseRequests/*`, `app/Policies/DefenseRequestPolicy.php`
 | `doctoral_qualification` (Qualificação de Doutorado) | doutorado | 3 | 1 |
 | `doctoral_defense` (Defesa de Doutorado) | doutorado | 4 | 2 |
 
-- O formulário (`DefenseRequestForms`, versão de schema **4**) tem seções: discente e orientação; trabalho (título, resumo, palavras-chave; nas defesas, impactos); banca (até 6 titulares e 4 suplentes); data e horário previstos; confirmações. Cada solicitação grava a versão do schema com que foi respondida.
+- O formulário (`DefenseRequestForms`, versão de schema **4**) tem seções: discente e orientação; trabalho (título, resumo, palavras-chave; nas defesas, impactos); banca (até 6 titulares e 4 suplentes); data e horário; confirmações. Cada solicitação grava a versão do schema com que foi respondida.
 - O tipo precisa ser do **nível do curso** do discente.
 
 ### 12.2 Estados
@@ -390,7 +390,7 @@ Visibilidade da lista no portal: as solicitações do próprio discente, as dos 
   - membro escolhido da lista precisa ser **docente**;
   - todo membro precisa de **Lattes** ou **ORCID**/perfil institucional.
 - **Composição mínima** (Art. 2º e 5º–8º): pelo menos **5 indicados além do orientador**, dos quais **≥ 2 suplentes**; mínimo de titulares e de externos conforme a tabela; **≥ 1 titular do PGCOMP** (o orientador conta, se estiver na banca). Externo = não é docente do portal e a afiliação não contém "PGCOMP".
-- **Data**: não pode ser passada (fuso America/Bahia). Menos de **30 dias** (Art. 3º) gera só aviso na tela. Uma data já enviada e mantida continua válida mesmo que tenha passado.
+- **Data e horário**: obrigatórios e com formato válido. A data pode ser passada. De hoje até menos de **30 dias** (Art. 3º) gera só aviso na tela.
 - **Concorrência**: cada gravação incrementa `version`; se outra pessoa alterou depois que o usuário abriu, a gravação é recusada (409) dizendo quem e quando.
 - **CPF/Passaporte** dos membros é gravado **cifrado** (APP_KEY); sem chave válida, nada é salvo (503). Nunca sai na listagem nem no e-mail à lista.
 
