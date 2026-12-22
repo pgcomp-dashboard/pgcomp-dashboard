@@ -47,6 +47,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * @property int|null $registration
  * @property int|null $siape
  * @property string $name
+ * @property string $nationality
  * @property UserType $type
  * @property string|null $email
  * @property Carbon|null $email_verified_at
@@ -120,6 +121,8 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
     use Authenticatable, Authorizable, CanResetPassword, MustVerifyEmail;
     use HasApiTokens, HasFactory, Notifiable;
 
+    public const DEFAULT_NATIONALITY = 'Brasil';
+
     protected $fillable = [
         'registration',
         'is_external',
@@ -127,6 +130,7 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'enrollment_semester',
         'siape',
         'name',
+        'nationality',
         'type',
         'category',
         'area_id',
@@ -170,6 +174,7 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
         'is_admin' => false,
         'is_protected' => true,
         'is_external' => false,
+        'nationality' => self::DEFAULT_NATIONALITY,
     ];
 
     /** Prêmios em que o usuário era premiado vinculado, para recalcular a chave depois da exclusão. */
