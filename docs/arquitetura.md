@@ -90,12 +90,14 @@ O sistema é o portal do Programa de Pós-Graduação em Ciência da Computaçã
 | Validação | 422 | `{"errors":[{"description": "...", "field": "campo"}]}` |
 | Não autenticado | 401 | `errors[].description` = "Sua sessão expirou…" |
 | Não autorizado (policy) | 403 | `errors[].description` = "Não autorizado" (ou mensagem específica nos controllers) |
-| Registro/rota inexistente (JSON) | 404 | "Registro não encontrado…" |
+| Registro/rota inexistente | 404 | "Registro não encontrado…" |
+| Outras exceções HTTP (400, 405, 413, 419, 429, 503…) | o da exceção | mensagem em português escolhida pelo status, nunca a da exceção; cabeçalhos preservados (ex.: `Retry-After`) |
+| `UserFacingException` | o escolhido ao lançar | `errors[].description` = mensagem da exceção (em 5xx também em `error`) |
 | Prêmio duplicado | 409 | `errors[]` + `duplicate_of` (duplicata exata) ou `similar[]` (duplicata parcial) — `app/Exceptions/AwardDuplicate.php` |
 | Conflitos/negativas do workflow de bancas | 403/409/503 | `DefenseRequestDenied`, `DefenseRequestConflict`, `DefenseRequestUnavailable` |
-| Qualquer outra exceção | 500 | `errors[].description` = mensagem da exceção |
+| Qualquer outra exceção | 500 | "Erro interno do servidor…" em `errors[].description` e `error`; a mensagem técnica só vai para o log |
 
-Exceções que se renderizam sozinhas (`render()`) têm precedência sobre o callback genérico de 500. Algumas rotas antigas ainda devolvem `{"message": ...}` diretamente.
+Só chega ao usuário a mensagem de `UserFacingException` e das exceções que se renderizam sozinhas (`render()`, que têm precedência sobre os callbacks). Para um erro que o usuário precisa entender, lance `UserFacingException`; nunca devolva `$e->getMessage()` numa resposta, porque ela pode trazer SQL, host e nomes de tabela. Em 5xx o frontend só mostra o campo `error` (`parseApiError`). Algumas rotas antigas ainda devolvem `{"message": ...}` diretamente.
 
 ### 3.5 Arquivos
 

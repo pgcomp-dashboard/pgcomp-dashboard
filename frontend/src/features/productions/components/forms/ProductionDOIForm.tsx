@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
+import { parseApiError } from '@/services/http-client';
 import { productionService } from '@/services/modules/production.service';
 import { extractDoiCode } from '@/utils/doi';
 
@@ -42,7 +43,7 @@ export function ProductionDOIForm({ professorId, onSuccess }: ProductionDOIFormP
       await queryClient.invalidateQueries({ queryKey: ['productions', professorId || 'own'] });
       if (onSuccess) onSuccess();
     } catch (err) {
-      toast.error('Erro ao criar produção');
+      toast.error(parseApiError(err));
       console.error('Erro ao criar produção:', err);
     } finally {
       setIsLoading(false);
