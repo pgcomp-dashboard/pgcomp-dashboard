@@ -19,6 +19,21 @@ dataset('nationality user types', [
     'admin' => UserType::ADMIN,
 ]);
 
+test('the public nationality catalog starts with Brazil and sorts the other countries in Portuguese', function () {
+    $countries = $this->getJson('/api/public/nationalities')
+        ->assertOk()
+        ->assertJsonPath('data.0', 'Brasil')
+        ->json('data');
+
+    $remaining = array_slice($countries, 1);
+    $sorted = $remaining;
+    (new \Collator('pt_BR'))->sort($sorted);
+
+    expect($remaining)->toContain('Japão', 'Moçambique', 'Portugal')
+        ->and($remaining)->toBe($sorted)
+        ->and($countries)->toBe(array_unique($countries));
+});
+
 test('Fortify returns the saved nationality when registering a user', function (UserType $type, array $nationality, string $expected) {
     Mail::fake();
 
