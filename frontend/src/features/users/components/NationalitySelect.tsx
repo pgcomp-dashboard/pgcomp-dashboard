@@ -3,7 +3,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { type ComponentProps, useState } from 'react';
-import { nationalities } from '../nationalities';
+import { useNationalities } from '../nationalities';
 
 type NationalitySelectProps = Omit<ComponentProps<'button'>, 'value' | 'onChange'> & {
   value?: string | null;
@@ -17,8 +17,9 @@ function searchText(value: string) {
 export function NationalitySelect({ value, onChange, ref, ...props }: NationalitySelectProps) {
   const [ open, setOpen ] = useState(false);
   const [ query, setQuery ] = useState('');
+  const catalog = useNationalities(open);
   const search = searchText(query);
-  const countries = nationalities.filter((country) => searchText(country).includes(search));
+  const countries = catalog.data?.filter((country) => searchText(country).includes(search)) ?? [];
 
   function changeOpen(next: boolean) {
     setOpen(next);
@@ -47,7 +48,7 @@ export function NationalitySelect({ value, onChange, ref, ...props }: Nationalit
         <Command label="Nacionalidades" shouldFilter={false}>
           <CommandInput aria-label="Buscar país" placeholder="Buscar país…" value={query} onValueChange={setQuery} />
           <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-2.75rem))]">
-            <CommandEmpty>Nenhum país encontrado.</CommandEmpty>
+            {catalog.data && <CommandEmpty>Nenhum país encontrado.</CommandEmpty>}
             {countries.map((country) => (
               <CommandItem
                 key={country}
@@ -63,6 +64,17 @@ export function NationalitySelect({ value, onChange, ref, ...props }: Nationalit
             ))}
           </CommandList>
         </Command>
+        {catalog.isFetching && (
+          <p role="status" className="p-3 text-sm text-muted-foreground">Carregando países…</p>
+        )}
+        {catalog.isError && !catalog.isFetching && (
+          <div className="space-y-2 p-3">
+            <p role="alert" className="text-sm text-destructive">Não foi possível carregar os países.</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void catalog.refetch()}>
+              Tentar novamente
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

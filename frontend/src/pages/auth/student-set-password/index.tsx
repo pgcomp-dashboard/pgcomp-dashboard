@@ -10,7 +10,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { nationalities } from '@/features/users/nationalities';
+import { useNationalities } from '@/features/users/nationalities';
 import useAuth from "@/hooks/auth";
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { authService } from "@/services/modules/auth.service";
@@ -75,12 +75,16 @@ export default function StudentSetPasswordPage() {
   const orcid = urlParams.get("orcid");
   const nationality = urlParams.get('nationality');
   const redirect = internalPath(urlParams.get("redirect"));
+  const needsCatalog = Boolean(nationality && token && email && secondaryEmail && registration);
+  const catalog = useNationalities(needsCatalog);
+  const waitingForCatalog = needsCatalog && !catalog.data;
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!token || !email || !secondaryEmail || !registration) {
       toast.error("Link de confirmação inválido.");
       return;
     }
+    if (waitingForCatalog) return;
 
     try {
       const response = await authService.confirmStudentRegistration({
@@ -92,7 +96,7 @@ export default function StudentSetPasswordPage() {
         password_confirmation: values.confirmPassword,
         ...(isExternal === null ? {} : { is_external: isExternal === "1" }),
         ...(orcid === null ? {} : { orcid }),
-        ...(nationality && nationalities.includes(nationality) ? { nationality } : {}),
+        ...(nationality && catalog.data?.includes(nationality) ? { nationality } : {}),
       });
       auth?.login(response.token, response);
 
@@ -211,10 +215,22 @@ export default function StudentSetPasswordPage() {
               )}
             />
 
+            {waitingForCatalog && (
+              catalog.isError && !catalog.isFetching ? (
+                <div className="space-y-2">
+                  <p role="alert" className="text-sm text-destructive">Não foi possível carregar os países.</p>
+                  <Button type="button" variant="outline" onClick={() => void catalog.refetch()}>
+                    Tentar novamente
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="text-sm text-muted-foreground">Carregando países…</p>
+              )
+            )}
             <Button
               className="w-full"
               type="submit"
-              disabled={form.formState.isSubmitting}
+              disabled={form.formState.isSubmitting || waitingForCatalog}
             >
               {form.formState.isSubmitting && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
