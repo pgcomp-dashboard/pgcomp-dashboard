@@ -59,7 +59,7 @@ export function AdminSidebar() {
   const isAwardsArea =
     pathname === "/portal/awards" || pathname === "/admin/awards";
   const isInternationalizationArea =
-    pathname === "/portal/internationalization" ||
+    pathname === "/portal/internacionalizacao" ||
     pathname === "/admin/internationalization";
   const [studentsOpen, setStudentsOpen] = useState(isStudentArea);
   const [professorsOpen, setProfessorsOpen] = useState(isProfessorArea);
@@ -235,10 +235,10 @@ export function AdminSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
-                      isActive={pathname === "/portal/internationalization"}
+                      isActive={pathname === "/portal/internacionalizacao"}
                       className="h-9 text-[12px]"
                     >
-                      <Link to="/portal/internationalization">
+                      <Link to="/portal/internacionalizacao">
                         <Globe className="h-4 w-4" />
                         <span>Minhas ações</span>
                       </Link>
