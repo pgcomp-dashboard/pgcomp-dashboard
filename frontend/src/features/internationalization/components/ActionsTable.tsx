@@ -57,11 +57,11 @@ export function ActionsTable({
       columnHelper.display({
         id: "category",
         header: "Categoria",
-        cell: (info) => categoryName(info.row.original),
+        cell: (info) => <CategoryCell action={info.row.original} name={categoryName(info.row.original)} />,
       }),
       columnHelper.display({
         id: "abroad",
-        header: "No exterior",
+        header: "Local",
         cell: (info) => <AbroadCell action={info.row.original} />,
       }),
       columnHelper.display({
@@ -130,7 +130,7 @@ export function ActionsTable({
         <PersonCell action={action} />
         <div>
           <Label className="text-xs text-muted-foreground">Categoria</Label>
-          <p>{categoryName(action)}</p>
+          <CategoryCell action={action} name={categoryName(action)} />
         </div>
         <div>
           <Label className="text-xs text-muted-foreground">Período</Label>
@@ -164,6 +164,15 @@ export function ActionsTable({
       emptyMessage={emptyMessage}
       renderMobileCard={renderMobileCard}
     />
+  );
+}
+
+function CategoryCell({ action, name }: { action: InternationalizationAction; name: string }) {
+  return (
+    <div className="max-w-sm space-y-1">
+      <p>{name}</p>
+      {action.imported_from_lattes && <p className="whitespace-normal text-xs text-muted-foreground">{action.description}</p>}
+    </div>
   );
 }
 

@@ -26,8 +26,10 @@ class InternationalizationActionResource extends JsonResource
             'foreign_research_group' => $this->foreign_research_group,
             'foreign_researcher' => $this->foreign_researcher,
             'description' => $this->description,
-            'start_date' => $this->start_date->format('Y-m-d'),
-            'end_date' => $this->end_date->format('Y-m-d'),
+            'period_year' => $this->period_year,
+            'start_date' => $this->period_year === null ? $this->start_date->format('Y-m-d') : null,
+            'end_date' => $this->period_year === null ? $this->end_date->format('Y-m-d') : null,
+            'imported_from_lattes' => $this->lattes_import_key !== null,
             'call_notice' => $this->call_notice,
             'url' => $this->url,
             // Nome do arquivo de cada slot (ou null).

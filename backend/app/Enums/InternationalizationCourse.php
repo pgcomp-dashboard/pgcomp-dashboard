@@ -11,6 +11,7 @@ enum InternationalizationCourse: string
     case MASTERS = 'masters';
     case DOCTORATE = 'doctorate';
     case PROFESSOR = 'professor';
+    case NOT_INFORMED = 'not_informed';
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum InternationalizationCourse: string
             self::MASTERS => 'Mestrado',
             self::DOCTORATE => 'Doutorado',
             self::PROFESSOR => 'Docente',
+            self::NOT_INFORMED => 'Não informado',
         };
     }
 }

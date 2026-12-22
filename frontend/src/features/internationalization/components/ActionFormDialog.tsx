@@ -44,7 +44,7 @@ import { useEffect } from "react";
 import { useForm, UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 
-const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida");
+const dateField = z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?$/, "Informe uma data válida");
 
 const slotSchema = (kind: "document" | "photo") =>
   z.object({
@@ -66,9 +66,9 @@ const schema = z
   .object({
     category_id: z.string().min(1, "Selecione uma categoria"),
     full_name: z.string().min(2, "Informe o nome completo"),
-    registration_number: z.string().min(1, "Informe a matrícula ou o SIAPE"),
+    registration_number: z.string(),
     level: z.enum(["professor", "student"]),
-    course: z.enum(["masters", "doctorate", "professor"]),
+    course: z.enum(["masters", "doctorate", "professor", "not_informed"]),
     lattes_status: z.enum(["registered", "pending"]),
     advisor_name: z.string(),
     country: z.string(),
@@ -78,6 +78,7 @@ const schema = z
     description: z.string().min(10, "Descreva a atividade em detalhes"),
     start_date: dateField,
     end_date: dateField,
+    period_year: z.string(),
     call_notice: z.string(),
     url: z
       .string()
@@ -91,9 +92,13 @@ const schema = z
       photo_3: slotSchema("photo"),
     }),
   })
-  .refine((v) => v.end_date >= v.start_date, {
-    message: "O fim do período não pode ser antes do início",
-    path: ["end_date"],
+  .superRefine(({ start_date, end_date, period_year }, ctx) => {
+    if (period_year && !start_date && !end_date) return;
+    if (!start_date) ctx.addIssue({ code: "custom", message: "Informe a data inicial", path: ["start_date"] });
+    if (!end_date) ctx.addIssue({ code: "custom", message: "Informe a data final", path: ["end_date"] });
+    if (start_date && end_date && end_date < start_date) {
+      ctx.addIssue({ code: "custom", message: "O fim do período não pode ser antes do início", path: ["end_date"] });
+    }
   });
 
 type FormValues = z.infer<typeof schema>;
@@ -120,6 +125,7 @@ const emptyValues = (): FormValues => ({
   description: "",
   start_date: "",
   end_date: "",
+  period_year: "",
   call_notice: "",
   url: "",
   files: emptyFiles(),
@@ -141,8 +147,12 @@ export function ActionFormDialog({
   onSave,
 }: ActionFormDialogProps) {
   const auth = useAuth();
+  const { not_informed, ...manualCourseOptions } = COURSE_LABEL;
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema.refine((values) => editing?.imported_from_lattes || values.registration_number.trim() !== "", {
+      message: "Informe a matrícula ou o SIAPE",
+      path: ["registration_number"],
+    })),
     defaultValues: emptyValues(),
   });
 
@@ -164,8 +174,9 @@ export function ActionFormDialog({
         foreign_research_group: editing.foreign_research_group ?? "",
         foreign_researcher: editing.foreign_researcher ?? "",
         description: editing.description,
-        start_date: editing.start_date,
-        end_date: editing.end_date,
+        start_date: editing.start_date ?? "",
+        end_date: editing.end_date ?? "",
+        period_year: String(editing.period_year ?? ""),
         call_notice: editing.call_notice ?? "",
         url: editing.url ?? "",
         files: emptyFiles(),
@@ -193,6 +204,7 @@ export function ActionFormDialog({
 
     await onSave({
       ...values,
+      period_year: values.start_date && values.end_date ? "" : values.period_year,
       category_id: Number(values.category_id),
       files,
       remove_files: remove,
@@ -237,8 +249,13 @@ export function ActionFormDialog({
                   </FormItem>
                 )}
               />
-              <TextField form={form} name="start_date" label="Início do período *" type="date" />
-              <TextField form={form} name="end_date" label="Fim do período *" type="date" />
+              {!!editing?.period_year && (
+                <p className="sm:col-span-2 text-sm text-muted-foreground">
+                  O currículo informa apenas o ano ({editing.period_year}). Preencha as duas datas se souber o período completo.
+                </p>
+              )}
+              <TextField form={form} name="start_date" label={editing?.period_year ? "Início do período" : "Início do período *"} type="date" />
+              <TextField form={form} name="end_date" label={editing?.period_year ? "Fim do período" : "Fim do período *"} type="date" />
               <FormField
                 control={form.control}
                 name="description"
@@ -286,11 +303,11 @@ export function ActionFormDialog({
               <TextField
                 form={form}
                 name="registration_number"
-                label="Matrícula do PGCOMP (discentes) ou SIAPE (docentes) *"
+                label={`Matrícula do PGCOMP (discentes) ou SIAPE (docentes)${editing?.imported_from_lattes ? "" : " *"}`}
                 hint="Se você é egresso, use a matrícula de quando realizou a ação."
               />
               <SelectField form={form} name="level" label="Nível *" options={LEVEL_LABEL} />
-              <SelectField form={form} name="course" label="Curso *" options={COURSE_LABEL} />
+              <SelectField form={form} name="course" label="Curso *" options={editing?.imported_from_lattes ? { ...manualCourseOptions, not_informed } : manualCourseOptions} />
               <TextField
                 form={form}
                 name="advisor_name"

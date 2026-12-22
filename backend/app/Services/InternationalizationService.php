@@ -31,6 +31,15 @@ class InternationalizationService
      */
     public function update(InternationalizationAction $action, array $data, array $files, array $removeSlots): InternationalizationAction
     {
+        $data['period_year'] = $data['period_year'] ?? null;
+        if ($data['period_year'] !== null) {
+            $data['start_date'] = $data['period_year'].'-01-01';
+            $data['end_date'] = $data['period_year'].'-12-31';
+        }
+        if (array_key_exists('registration_number', $data)) {
+            $data['registration_number'] ??= '';
+        }
+
         return DB::transaction(function () use ($action, $data, $files, $removeSlots) {
             $action->update($data);
 

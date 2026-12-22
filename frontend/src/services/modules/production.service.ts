@@ -3,10 +3,10 @@ import { Production } from "@/types/academic";
 import { RequestBodyType } from "@/types/common";
 import { apiClient } from "../http-client";
 
-/** Envio do Lattes: o retorno de antes mais o resumo dos prêmios. */
 export interface LattesUpdateResponse {
   data: unknown;
   awards_summary?: LattesAwardsSummary;
+  internationalization_summary?: { created: number; already_existing: number };
 }
 
 export const productionService = {

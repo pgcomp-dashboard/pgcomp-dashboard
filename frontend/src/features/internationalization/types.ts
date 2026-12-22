@@ -1,5 +1,5 @@
 export type InternationalizationLevel = "professor" | "student";
-export type InternationalizationCourse = "masters" | "doctorate" | "professor";
+export type InternationalizationCourse = "masters" | "doctorate" | "professor" | "not_informed";
 export type LattesStatus = "registered" | "pending";
 export type FileSlot = "document" | "photo_1" | "photo_2" | "photo_3";
 
@@ -32,8 +32,10 @@ export interface InternationalizationAction {
   foreign_research_group: string | null;
   foreign_researcher: string | null;
   description: string;
-  start_date: string;
-  end_date: string;
+  start_date: string | null;
+  end_date: string | null;
+  period_year: number | null;
+  imported_from_lattes: boolean;
   call_notice: string | null;
   url: string | null;
   /** Nome do arquivo em cada slot (ou null). */
@@ -56,6 +58,7 @@ export interface ActionInput {
   description: string;
   start_date: string;
   end_date: string;
+  period_year: string;
   call_notice: string;
   url: string;
   files: Partial<Record<FileSlot, File>>;
@@ -82,6 +85,7 @@ export const COURSE_LABEL: Record<InternationalizationCourse, string> = {
   masters: "Mestrado",
   doctorate: "Doutorado",
   professor: "Docente",
+  not_informed: "Não informado",
 };
 
 export const LATTES_LABEL: Record<LattesStatus, string> = {
@@ -102,7 +106,10 @@ export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 /** 2025-03-01 -> 01/03/2025 (sem passar por Date, para não deslocar o dia por fuso). */
 export const formatDate = (iso: string) => iso.split("-").reverse().join("/");
 
-export const formatPeriod = (action: Pick<InternationalizationAction, "start_date" | "end_date">) =>
-  action.start_date === action.end_date
-    ? formatDate(action.start_date)
-    : `${formatDate(action.start_date)} a ${formatDate(action.end_date)}`;
+export function formatPeriod({ start_date, end_date, period_year }: Pick<InternationalizationAction, "start_date" | "end_date" | "period_year">) {
+  if (period_year !== null) return String(period_year);
+  if (!start_date || !end_date) return "—";
+  return start_date === end_date
+    ? formatDate(start_date)
+    : `${formatDate(start_date)} a ${formatDate(end_date)}`;
+}

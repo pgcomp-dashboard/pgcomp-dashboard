@@ -26,8 +26,9 @@ export interface PublicInternationalizationAction {
   course: InternationalizationCourse;
   country: string | null;
   institution: string | null;
-  start_date: string;
-  end_date: string;
+  start_date: string | null;
+  end_date: string | null;
+  period_year: number | null;
   description: string;
   url: string | null;
 }

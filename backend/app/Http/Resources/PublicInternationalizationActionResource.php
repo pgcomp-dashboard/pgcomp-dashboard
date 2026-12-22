@@ -20,8 +20,9 @@ class PublicInternationalizationActionResource extends JsonResource
             'course' => $this->course->value,
             'country' => $this->country,
             'institution' => $this->institution,
-            'start_date' => $this->start_date->format('Y-m-d'),
-            'end_date' => $this->end_date->format('Y-m-d'),
+            'period_year' => $this->period_year,
+            'start_date' => $this->period_year === null ? $this->start_date->format('Y-m-d') : null,
+            'end_date' => $this->period_year === null ? $this->end_date->format('Y-m-d') : null,
             'description' => $this->description,
             'url' => $this->url,
         ];

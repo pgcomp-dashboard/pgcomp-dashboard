@@ -30,6 +30,8 @@ class InternationalizationAction extends Model
         'description',
         'start_date',
         'end_date',
+        'period_year',
+        'lattes_import_key',
         'call_notice',
         'url',
     ];
@@ -40,6 +42,7 @@ class InternationalizationAction extends Model
         'lattes_status' => InternationalizationLattesStatus::class,
         'start_date' => 'date:Y-m-d',
         'end_date' => 'date:Y-m-d',
+        'period_year' => 'integer',
     ];
 
     public function user(): BelongsTo
