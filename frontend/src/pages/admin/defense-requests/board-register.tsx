@@ -116,10 +116,10 @@ export default function BoardRegister({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Discente e trabalho</TableHead>
-                <TableHead className="hidden md:table-cell">Banca</TableHead>
-                <TableHead className="hidden md:table-cell">Data</TableHead>
-                <TableHead>Situação</TableHead>
+                <TableHead className="text-left">Discente e trabalho</TableHead>
+                <TableHead className="hidden text-left md:table-cell">Banca</TableHead>
+                <TableHead className="hidden text-left md:table-cell">Data</TableHead>
+                <TableHead className="text-left">Situação</TableHead>
                 <TableHead className="w-8">
                   <span className="sr-only">Detalhes</span>
                 </TableHead>

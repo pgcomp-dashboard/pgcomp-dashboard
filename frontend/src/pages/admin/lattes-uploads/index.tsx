@@ -106,8 +106,8 @@ export default function LattesUploadsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Docente</TableHead>
-              <TableHead>Último Envio</TableHead>
+              <TableHead className="text-left">Docente</TableHead>
+              <TableHead className="text-left">Último Envio</TableHead>
               <TableHead className="text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>

@@ -120,8 +120,8 @@ export default function AdminRequestsPage() {
     : [];
 
   const renderMobileCard = (request: AdminRequest) => (
-    <Card key={request.id} className="w-full min-w-0">
-      <CardContent className="p-4">
+    <Card key={request.id} className="w-full min-w-0 py-0 sm:py-0">
+      <CardContent className="p-4 sm:p-6">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -186,10 +186,10 @@ export default function AdminRequestsPage() {
         <Table>
           <TableHeader className="bg-muted/50">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="h-12 pl-6 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <TableHead className="h-12 pl-6 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Solicitante
               </TableHead>
-              <TableHead className="h-12 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <TableHead className="h-12 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 E-mail
               </TableHead>
               <TableHead className="h-12 pr-6 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
