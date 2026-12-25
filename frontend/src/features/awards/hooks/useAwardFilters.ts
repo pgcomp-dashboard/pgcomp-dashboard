@@ -1,73 +1,92 @@
-import { AwardRecipientType } from '@/features/awards/types';
+import { AwardRecipientType, AwardScope } from '@/features/awards/types';
+import { parseYearRange } from '@/features/awards/year-range';
+import { normalizeText } from '@/utils/text';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 
-const FILTER_PARAMS = [ 'de', 'ate', 'pessoa', 'categoria', 'premio' ] as const;
+const FILTER_PARAMS = [ 'de', 'ate', 'pessoa', 'categoria', 'concedente', 'abrangencia', 'premio' ] as const;
 type FilterParam = (typeof FILTER_PARAMS)[number];
 
-/** O que a listagem pública e "Meus prêmios" têm em comum para filtrar. */
+/** O que as listas de prêmios têm em comum para filtrar. */
 interface FilterableAward {
   id: number;
   year: number;
   category_name?: string | null;
+  grantor_name?: string | null;
+  scope: AwardScope | null;
   winners: { name: string; recipient_type: AwardRecipientType }[];
 }
 
-export interface PersonOption {
-  key: string;
-  name: string;
-  type: AwardRecipientType;
-}
+export const SCOPE_PARAM = new Map<string, AwardScope>([
+  [ 'nacional', 'national' ],
+  [ 'internacional', 'international' ],
+]);
 
-/** Minúsculas, sem acentos e espaços colapsados: 'Ana  Souza' e 'ana souza' são a mesma pessoa. */
-const normalize = (text: string) =>
-  text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const PERSON_GROUPS: { type: AwardRecipientType; heading: string }[] = [
+  { type: 'professor', heading: 'Docentes' },
+  { type: 'student', heading: 'Discentes' },
+  { type: 'staff', heading: 'Técnicos administrativos' },
+];
 
 /** Pessoa do filtro: tipo + nome normalizado, o mesmo critério da identidade de premiado sem conta. */
-const personKey = (type: AwardRecipientType, name: string) => `${type}:${normalize(name)}`;
+const personKey = (type: AwardRecipientType, name: string) => `${type}:${normalizeText(name)}`;
+
+const uniqueOptions = (names: (string | null | undefined)[]) =>
+  [ ...new Set(names.flatMap((name) => name ?? [])) ]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((name) => ({ value: name, label: name }));
+
+function groupPeople(awards: FilterableAward[]) {
+  const nameByKey = new Map<string, string>();
+  const keysByType: Record<AwardRecipientType, string[]> = { professor: [], student: [], staff: [] };
+  awards.forEach((award) =>
+    award.winners.forEach((w) => {
+      const key = personKey(w.recipient_type, w.name);
+      if (nameByKey.has(key)) return;
+      nameByKey.set(key, w.name);
+      keysByType[w.recipient_type].push(key);
+    }),
+  );
+  return PERSON_GROUPS.map(({ type, heading }) => ({
+    heading,
+    options: keysByType[type]
+      .map((key) => ({ value: key, label: nameByKey.get(key) ?? key }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+  }));
+}
 
 /** Filtros combináveis de prêmios, guardados na URL. */
 export function useAwardFilters<T extends FilterableAward>(awards: T[]) {
   const [ params, setParams ] = useSearchParams();
 
-  const from = params.get('de');
-  const to = params.get('ate');
+  const { from, to } = parseYearRange(params.get('de'), params.get('ate'));
   const person = params.get('pessoa');
   const category = params.get('categoria');
+  const grantor = params.get('concedente');
+  const scopeParam = params.get('abrangencia');
+  const scope = SCOPE_PARAM.get(scopeParam ?? '') ?? null;
   const onlyAward = params.get('premio');
 
-  const setFilter = (name: FilterParam, value: string | null) => {
+  const setFilters = (changes: Partial<Record<FilterParam, string | null>>) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
-    else next.delete(name);
+    Object.entries(changes).forEach(([ name, value ]) => {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    });
     setParams(next, { replace: true });
   };
 
-  const clear = () => {
-    const next = new URLSearchParams(params);
-    FILTER_PARAMS.forEach((name) => next.delete(name));
-    setParams(next, { replace: true });
-  };
+  const clear = () => setFilters(Object.fromEntries(FILTER_PARAMS.map((name) => [ name, null ])));
 
-  const years = useMemo(
-    () => [ ...new Set(awards.map((a) => a.year)) ].sort((a, b) => b - a),
+  const options = useMemo(
+    () => ({
+      years: [ ...new Set(awards.map((a) => a.year)) ].sort((a, b) => b - a),
+      categories: uniqueOptions(awards.map((a) => a.category_name)),
+      grantors: uniqueOptions(awards.map((a) => a.grantor_name)),
+      people: groupPeople(awards),
+    }),
     [ awards ],
   );
-  const categories = useMemo(
-    () =>
-      [ ...new Set(awards.flatMap((a) => a.category_name ?? [])) ].sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [ awards ],
-  );
-  const people = useMemo(() => {
-    const byKey = new Map<string, PersonOption>();
-    awards.forEach((award) =>
-      award.winners.forEach((w) => {
-        const key = personKey(w.recipient_type, w.name);
-        if (!byKey.has(key)) byKey.set(key, { key, name: w.name, type: w.recipient_type });
-      }),
-    );
-    return [ ...byKey.values() ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [ awards ]);
 
   const filtered = useMemo(
     () =>
@@ -77,18 +96,20 @@ export function useAwardFilters<T extends FilterableAward>(awards: T[]) {
           (!from || award.year >= Number(from)) &&
           (!to || award.year <= Number(to)) &&
           (!category || award.category_name === category) &&
+          (!grantor || award.grantor_name === grantor) &&
+          (!scope || award.scope === scope) &&
           (!person || award.winners.some((w) => personKey(w.recipient_type, w.name) === person)),
       ),
-    [ awards, onlyAward, from, to, category, person ],
+    [ awards, onlyAward, from, to, category, grantor, scope, person ],
   );
 
   return {
-    values: { from, to, person, category, onlyAward },
-    options: { years, categories, people },
+    values: { from, to, person, category, grantor, scopeParam: scope && scopeParam, onlyAward },
+    options,
     filtered,
     total: awards.length,
-    hasFilters: !!(from || to || person || category || onlyAward),
-    setFilter,
+    hasFilters: !!(from || to || person || category || grantor || scope || onlyAward),
+    setFilters,
     clear,
   };
 }

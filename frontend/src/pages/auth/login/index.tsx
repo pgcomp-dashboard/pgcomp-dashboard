@@ -186,6 +186,9 @@ export default function LoginPage() {
               </form>
             </Form>
           </div>
+          <Link to="/premios" className="text-center text-sm">
+            <u>Ver prêmios do programa</u>
+          </Link>
         </div>
       </div>
     </div>

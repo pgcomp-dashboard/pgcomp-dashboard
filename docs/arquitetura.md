@@ -191,7 +191,7 @@ React 19, TypeScript, Vite, Tailwind 4 + componentes shadcn/Radix (`src/componen
 
 | Rota | Quem acessa | Tela |
 |---|---|---|
-| `/premios`, `/internacionalizacao` | Público | Listagens públicas (filtros na URL) |
+| `/premios`, `/internacionalizacao` | Público | Listagens públicas (a de prêmios tem filtros na URL; `/premio` redireciona para ela) |
 | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/student-set-password`, `/student-registration-sent`, `/waiting-approval` | Público | Autenticação e cadastro |
 | `/portal/internationalization` | Logado (sem aprovação) | Minhas ações de internacionalização |
 | `/` | Logado e aprovado | Boas-vindas |

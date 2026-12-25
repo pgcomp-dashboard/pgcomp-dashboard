@@ -167,11 +167,11 @@ Regra da chave: `docs/adr/0001-chave-de-duplicata-de-premios.md`.
 
 ### RF-11: Listagem pública com filtros (CA-47 a CA-54)
 
-- **CA-47**: Sem login, o visitante vê todos os prêmios, do mais recente para o mais antigo. Cada um mostra nome do prêmio (quando houver), ano, categoria, abrangência, descrição, link e premiados (nome e tipo).
-- **CA-48**: A listagem pública **nunca** expõe quem cadastrou, e-mail, anexo, marca de possível duplicata nem id de usuário. Ela também não aceita escrita.
-- **CA-49**: O filtro de anos tem "de" e "até", e os dois limites entram no resultado. Só "de" mostra daquele ano em diante; só "até", daquele ano para trás; "de" igual a "até" mostra um ano só.
+- **CA-47**: Sem login, o visitante vê todos os prêmios, do mais recente para o mais antigo. A lista mostra nome do prêmio (quando houver), ano, categoria, premiados (nome e tipo), concedente e abrangência. Clicar no prêmio abre os detalhes, que trazem também a forma de concessão, a descrição e o link.
+- **CA-48**: A listagem pública **nunca** expõe quem cadastrou, e-mail, anexo, marca de possível duplicata nem id de usuário. Ela também não aceita escrita. Nos detalhes do prêmio, a página mostra o anexo só a quem já pode baixá-lo (envolvido ou coordenação, com login), pelas rotas autenticadas; para os demais, nada indica que ele existe.
+- **CA-49**: O filtro de anos tem "de" e "até", e os dois limites entram no resultado. Só "de" mostra daquele ano em diante; só "até", daquele ano para trás; "de" igual a "até" mostra um ano só. Não dá para escolher um período invertido; se ele vier na URL, é posto em ordem.
 - **CA-50**: O filtro de pessoa é uma lista com busca, que tem os nomes distintos dos premiados presentes na listagem, agrupados por tipo (Docentes, Discentes, Técnicos administrativos). Escolher um nome mostra os prêmios em que essa pessoa é premiada.
-- **CA-51**: O filtro de categoria mostra só os prêmios da categoria escolhida.
+- **CA-51**: O filtro de categoria é uma lista com busca, que ignora acentos, e mostra só os prêmios da categoria escolhida.
 - **CA-52**: Os filtros se combinam: um prêmio aparece só se atender a todos os filtros ativos. Quando nenhum prêmio atende, a página diz isso e oferece "Limpar filtros".
 - **CA-53**: Os filtros ativos ficam na URL. Abrir essa URL em outro navegador mostra os mesmos filtros e o mesmo resultado.
 - **CA-54** (revisto em 2026-12-25): "Cadastrar prêmio" abre a página de cadastro (`/portal/awards/new`) para quem está logado. O visitante é levado ao login e, depois de entrar, cai nessa página. O endereço antigo (`/portal/awards?novo=1`) redireciona para ela. Um docente ainda não aprovado vê a tela de aguardando aprovação.
