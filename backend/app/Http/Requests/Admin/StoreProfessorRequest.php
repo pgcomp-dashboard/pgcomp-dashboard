@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\UserCategory;
 use App\Models\User;
 use App\Enums\UserType;
+use App\Rules\Nationality;
 use App\Rules\UniqueUserEmail;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,6 +29,7 @@ class StoreProfessorRequest extends FormRequest
     {
         return [
             'name'  => 'sometimes|string|max:255',
+            'nationality' => Nationality::rules(),
             'email' => [
                 'sometimes',
                 'email',

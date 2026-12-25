@@ -5,6 +5,7 @@ namespace App\Http\Requests\User;
 use App\Models\Area;
 use App\Models\Course;
 use App\Enums\UserType;
+use App\Rules\Nationality;
 use App\Rules\UniqueUserEmail;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -52,6 +53,7 @@ class UpdateSelfRequest extends FormRequest
 
         return [
             'name' => 'string|max:255',
+            'nationality' => Nationality::rules(),
             'email' => $isStudent
                 ? [
                     'required',
