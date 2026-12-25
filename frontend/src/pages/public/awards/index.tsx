@@ -1,16 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { DataTable } from "@/components/ui/data-table";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -18,25 +9,37 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AwardDetailsDialog } from '@/features/awards/components/AwardDetailsDialog';
+import { AwardWinners } from '@/features/awards/components/AwardWinners';
 import { GrantedBy } from '@/features/awards/components/GrantedBy';
-import { awardFullName, AwardRecipientType, RECIPIENT_TYPE_LABEL, SCOPE_LABEL } from "@/features/awards/types";
+import { SearchableFilter } from "@/features/awards/components/SearchableFilter";
+import { YearFilter } from "@/features/awards/components/YearFilter";
+import { parseYearRange } from '@/features/awards/year-range';
+import { awardFullName, AwardRecipientType, AwardScope, SCOPE_LABEL } from "@/features/awards/types";
 import PublicLayout from "@/layouts/public/public-layout";
 import { publicService, PublicAward } from "@/services/modules/public.service";
+import { normalizeText } from "@/utils/text";
 import { useQuery } from "@tanstack/react-query";
 import { ColumnDef, createColumnHelper, Row } from "@tanstack/react-table";
-import { Check, ChevronsUpDown, ExternalLink, Plus, X } from "lucide-react";
+import { ChevronRight, Plus, X } from 'lucide-react';
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 const columnHelper = createColumnHelper<PublicAward>();
 const ANY = "todos";
 
-/** Minúsculas, sem acentos e espaços colapsados: "Ana  Souza" e "ana souza" são a mesma pessoa. */
-const normalize = (text: string) =>
-  text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-
 /** Pessoa do filtro: tipo + nome normalizado, o mesmo critério da identidade de premiado sem conta. */
-const personKey = (type: AwardRecipientType, name: string) => `${type}:${normalize(name)}`;
+const personKey = (type: AwardRecipientType, name: string) => `${type}:${normalizeText(name)}`;
+
+const SCOPE_PARAM = new Map<string, AwardScope>([
+  [ 'nacional', 'national' ],
+  [ 'internacional', 'international' ],
+]);
+
+const uniqueOptions = (names: (string | null)[]) =>
+  [...new Set(names.filter((name) => name !== null))]
+    .sort((a, b) => a.localeCompare(b, "pt-BR"))
+    .map((name) => ({ value: name, label: name }));
 
 const PERSON_GROUPS: { type: AwardRecipientType; heading: string }[] = [
   { type: "professor", heading: "Docentes" },
@@ -44,160 +47,56 @@ const PERSON_GROUPS: { type: AwardRecipientType; heading: string }[] = [
   { type: "staff", heading: "Técnicos administrativos" },
 ];
 
-function Winners({ award }: { award: PublicAward }) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {award.winners.map((winner, index) => (
-        <li key={`${winner.name}-${index}`} className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{winner.name}</span>
-          <Badge variant="outline">{RECIPIENT_TYPE_LABEL[winner.recipient_type]}</Badge>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function LinkCell({ url }: { url: string | null }) {
-  if (!url) return null;
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-    >
-      Ver <ExternalLink className="h-3.5 w-3.5" />
-    </a>
-  );
-}
-
 const columns: ColumnDef<PublicAward, any>[] = [
-  columnHelper.accessor("year", {
-    header: "Ano",
-    cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+  columnHelper.accessor('year', {
+    header: () => <div className="text-center">Ano</div>,
+    cell: (info) => <div className="text-center font-medium">{info.getValue()}</div>,
   }),
-  columnHelper.accessor("title", {
-    header: "Prêmio",
+  columnHelper.accessor('title', {
+    header: 'Prêmio',
     cell: (info) => (
-      <div className="max-w-xs whitespace-normal">
-        {info.getValue() && <p className="font-medium">{info.getValue()}</p>}
-        <p className={info.getValue() ? "text-sm text-muted-foreground" : "font-medium"}>
-          {info.row.original.category_name}
-        </p>
+      <div className="max-w-sm whitespace-normal">
+        {/* Sem onClick: o clique, inclusive pelo teclado, sobe para a linha da tabela. */}
+        <button type="button" aria-haspopup="dialog" className="line-clamp-3 cursor-pointer text-left font-medium wrap-anywhere hover:underline">
+          {info.getValue() ?? info.row.original.category_name}
+        </button>
+        {info.getValue() && <p className="text-sm text-muted-foreground">{info.row.original.category_name}</p>}
       </div>
     ),
   }),
-  columnHelper.accessor("grantor_name", {
-    header: "Concedido por",
+  columnHelper.display({
+    id: 'winners',
+    header: 'Premiado(s)',
+    cell: (info) => <AwardWinners winners={info.row.original.winners} />,
+  }),
+  columnHelper.accessor('grantor_name', {
+    header: 'Concedido por',
     cell: (info) => <GrantedBy award={info.row.original} />,
   }),
-  columnHelper.display({
-    id: "winners",
-    header: "Vencedor(es)",
-    cell: (info) => <Winners award={info.row.original} />,
-  }),
-  columnHelper.accessor("scope", {
-    header: "Abrangência",
-    cell: (info) => SCOPE_LABEL[info.getValue() as PublicAward["scope"]],
-  }),
-  columnHelper.accessor("description", {
-    header: "Descrição",
-    cell: (info) => <p className="max-w-md whitespace-normal">{info.getValue()}</p>,
+  columnHelper.accessor('scope', {
+    header: 'Abrangência',
+    cell: (info) => SCOPE_LABEL[info.getValue() as PublicAward['scope']],
   }),
   columnHelper.display({
-    id: "link",
-    header: "Link",
-    cell: (info) => <LinkCell url={info.row.original.url} />,
+    id: 'details',
+    header: () => <span className="sr-only">Detalhes</span>,
+    cell: () => <ChevronRight className="ml-auto h-4 w-4 min-w-4 text-muted-foreground" aria-hidden />,
   }),
 ];
 
-const renderMobileCard = (row: Row<PublicAward>) => {
-  const award = row.original;
+function AwardCard({ award, onShowDetails }: { award: PublicAward; onShowDetails: () => void }) {
   return (
     <div className="flex flex-col gap-3">
       <div>
         <Label className="text-xs text-muted-foreground">
           {award.year} · {SCOPE_LABEL[award.scope]}
-          {award.granting_type_name && ` · ${award.granting_type_name}`}
         </Label>
-        <h3 className="font-semibold text-base">{awardFullName(award) ?? award.category_name}</h3>
+        <h3 className="font-semibold text-base wrap-anywhere">{awardFullName(award) ?? award.category_name}</h3>
         {award.title && <p className="text-sm text-muted-foreground">{award.category_name}</p>}
       </div>
-      <Winners award={award} />
-      <p className="text-sm">{award.description}</p>
-      <LinkCell url={award.url} />
+      <AwardWinners winners={award.winners} />
+      <Button variant="outline" aria-haspopup="dialog" onClick={onShowDetails}>Ver detalhes</Button>
     </div>
-  );
-};
-
-interface PersonOption {
-  key: string;
-  name: string;
-  type: AwardRecipientType;
-}
-
-/** Lista com busca dos premiados presentes na listagem, agrupados por tipo. */
-function PersonFilter({
-  options,
-  value,
-  onChange,
-  disabled,
-}: {
-  options: PersonOption[];
-  value: string | null;
-  onChange: (key: string | null) => void;
-  disabled: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = options.find((o) => o.key === value);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id="filter-person"
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          disabled={disabled}
-          className="w-full justify-between font-normal"
-        >
-          <span className="truncate">{selected ? selected.name : <span className="text-muted-foreground">Qualquer pessoa</span>}</span>
-          <ChevronsUpDown className="h-4 w-4 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-[280px] p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Buscar pelo nome…" />
-          <CommandList className="max-h-72">
-            <CommandEmpty>Ninguém com esse nome entre os premiados.</CommandEmpty>
-            {PERSON_GROUPS.map(({ type, heading }) => {
-              const items = options.filter((o) => o.type === type);
-              if (items.length === 0) return null;
-              return (
-                <CommandGroup key={type} heading={heading}>
-                  {items.map((option) => (
-                    <CommandItem
-                      key={option.key}
-                      value={option.key}
-                      keywords={[option.name]}
-                      onSelect={() => {
-                        onChange(option.key === value ? null : option.key);
-                        setOpen(false);
-                      }}
-                    >
-                      <Check className={option.key === value ? "h-4 w-4" : "h-4 w-4 opacity-0"} />
-                      {option.name}
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              );
-            })}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -210,16 +109,20 @@ export default function PublicAwardsPage() {
   const [params, setParams] = useSearchParams();
   const awards = useMemo(() => data ?? [], [data]);
 
-  const from = params.get("de");
-  const to = params.get("ate");
+  const { from, to } = parseYearRange(params.get('de'), params.get('ate'));
   const person = params.get("pessoa");
   const category = params.get("categoria");
+  const grantor = params.get("concedente");
+  const scopeParam = params.get("abrangencia") ?? "";
+  const scope = SCOPE_PARAM.get(scopeParam) ?? null;
   const onlyAward = params.get("premio");
 
-  const setParam = (name: string, value: string | null) => {
+  const updateParams = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
-    if (value === null || value === "") next.delete(name);
-    else next.set(name, value);
+    Object.entries(changes).forEach(([name, value]) => {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    });
     setParams(next, { replace: true });
   };
 
@@ -227,19 +130,25 @@ export default function PublicAwardsPage() {
     () => [...new Set(awards.map((a) => a.year))].sort((a, b) => b - a),
     [awards],
   );
-  const categories = useMemo(
-    () => [...new Set(awards.map((a) => a.category_name))].sort((a, b) => a.localeCompare(b, "pt-BR")),
-    [awards],
-  );
+  const categories = useMemo(() => uniqueOptions(awards.map((a) => a.category_name)), [awards]);
+  const grantors = useMemo(() => uniqueOptions(awards.map((a) => a.grantor_name)), [awards]);
   const people = useMemo(() => {
-    const byKey = new Map<string, PersonOption>();
+    const nameByKey = new Map<string, string>();
+    const keysByType: Record<AwardRecipientType, string[]> = { professor: [], student: [], staff: [] };
     awards.forEach((award) =>
       award.winners.forEach((w) => {
         const key = personKey(w.recipient_type, w.name);
-        if (!byKey.has(key)) byKey.set(key, { key, name: w.name, type: w.recipient_type });
+        if (nameByKey.has(key)) return;
+        nameByKey.set(key, w.name);
+        keysByType[w.recipient_type].push(key);
       }),
     );
-    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return PERSON_GROUPS.map(({ type, heading }) => ({
+      heading,
+      options: keysByType[type]
+        .map((key) => ({ value: key, label: nameByKey.get(key) ?? key }))
+        .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
+    }));
   }, [awards]);
 
   const filtered = useMemo(
@@ -250,13 +159,22 @@ export default function PublicAwardsPage() {
           (!from || award.year >= Number(from)) &&
           (!to || award.year <= Number(to)) &&
           (!category || award.category_name === category) &&
+          (!grantor || award.grantor_name === grantor) &&
+          (!scope || award.scope === scope) &&
           (!person || award.winners.some((w) => personKey(w.recipient_type, w.name) === person)),
       ),
-    [awards, onlyAward, from, to, category, person],
+    [awards, onlyAward, from, to, category, grantor, scope, person],
   );
 
-  const hasFilters = !!(from || to || person || category || onlyAward);
-  const clearFilters = () => setParams(new URLSearchParams(), { replace: true });
+  const [ details, setDetails ] = useState<{ open: boolean; award: PublicAward | null }>({ open: false, award: null });
+  const showDetails = (row: Row<PublicAward>) => setDetails({ open: true, award: row.original });
+
+  const hasFilters = !!(from || to || person || category || grantor || scope || onlyAward);
+  const [clearCount, setClearCount] = useState(0);
+  const clearFilters = () => {
+    setParams(new URLSearchParams(), { replace: true });
+    setClearCount((count) => count + 1);
+  };
 
   return (
     <PublicLayout
@@ -277,41 +195,77 @@ export default function PublicAwardsPage() {
         <p className="text-destructive">Não foi possível carregar os prêmios. Tente novamente mais tarde.</p>
       ) : (
         <>
-          <fieldset className="grid grid-cols-1 gap-4 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-4" disabled={isLoading}>
+          <fieldset className="grid grid-cols-1 items-start gap-4 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-3" disabled={isLoading}>
             <legend className="px-1 text-sm font-medium">Filtrar prêmios</legend>
-            <div className="space-y-1.5">
-              <Label htmlFor="filter-from">Ano de</Label>
-              <Select value={from ?? ANY} onValueChange={(v) => setParam("de", v === ANY ? null : v)}>
-                <SelectTrigger id="filter-from" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY}>Qualquer ano</SelectItem>
-                  {years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="filter-to">até</Label>
-              <Select value={to ?? ANY} onValueChange={(v) => setParam("ate", v === ANY ? null : v)}>
-                <SelectTrigger id="filter-to" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY}>Qualquer ano</SelectItem>
-                  {years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            {/* A key recolhe o período aberto quando os filtros são limpos. */}
+            <YearFilter
+              key={clearCount}
+              years={years}
+              from={from}
+              to={to}
+              onChange={(nextFrom, nextTo) => updateParams({ de: nextFrom, ate: nextTo })}
+              disabled={isLoading}
+            />
             <div className="space-y-1.5">
               <Label htmlFor="filter-person">Pessoa premiada</Label>
-              <PersonFilter options={people} value={person} onChange={(key) => setParam("pessoa", key)} disabled={isLoading} />
+              <SearchableFilter
+                id="filter-person"
+                groups={people}
+                value={person}
+                onChange={(value) => updateParams({ pessoa: value })}
+                texts={{
+                  any: "Qualquer pessoa",
+                  search: "Buscar pelo nome…",
+                  empty: "Ninguém com esse nome entre os premiados.",
+                  missing: 'Pessoa não encontrada',
+                }}
+                disabled={isLoading}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="filter-category">Categoria</Label>
-              <Select value={category ?? ANY} onValueChange={(v) => setParam("categoria", v === ANY ? null : v)}>
-                <SelectTrigger id="filter-category" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  <SelectItem value={ANY}>Qualquer categoria</SelectItem>
-                  {categories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              <SearchableFilter
+                id="filter-category"
+                groups={[{ options: categories }]}
+                value={category}
+                onChange={(value) => updateParams({ categoria: value })}
+                texts={{
+                  any: "Qualquer categoria",
+                  search: "Buscar categoria…",
+                  empty: "Nenhuma categoria com esse nome.",
+                }}
+                disabled={isLoading}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="filter-scope">Abrangência</Label>
+              <Select
+                value={scope ? scopeParam : ANY}
+                onValueChange={(v) => updateParams({ abrangencia: v === ANY ? null : v })}
+              >
+                <SelectTrigger id="filter-scope" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Qualquer abrangência</SelectItem>
+                  {[ ...SCOPE_PARAM ].map(([value, option]) => (
+                    <SelectItem key={value} value={value}>{SCOPE_LABEL[option]}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="filter-grantor">Concedido por</Label>
+              <SearchableFilter
+                id="filter-grantor"
+                groups={[{ options: grantors }]}
+                value={grantor}
+                onChange={(value) => updateParams({ concedente: value })}
+                texts={{
+                  any: "Qualquer concedente",
+                  search: "Buscar evento ou instituição…",
+                  empty: "Nenhum concedente com esse nome.",
+                }}
+                disabled={isLoading}
+              />
             </div>
           </fieldset>
 
@@ -339,7 +293,14 @@ export default function PublicAwardsPage() {
                 ? "Nenhum prêmio encontrado com esses filtros."
                 : "Nenhum prêmio cadastrado ainda."
             }
-            renderMobileCard={renderMobileCard}
+            onRowClick={showDetails}
+            renderMobileCard={(row) => <AwardCard award={row.original} onShowDetails={() => showDetails(row)} />}
+            className="[&_th]:text-left"
+          />
+          <AwardDetailsDialog
+            award={details.award}
+            open={details.open}
+            onOpenChange={(open) => setDetails((current) => ({ ...current, open }))}
           />
         </>
       )}

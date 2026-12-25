@@ -36,6 +36,8 @@ interface DataTableProps<TData, TValue> {
   isFetching?: boolean;
   emptyMessage?: string;
   getRowClassName?: (row: Row<TData>) => string;
+  /** Clique na linha da tabela. Para o teclado, a linha precisa ter um botão: o clique dele chega aqui. */
+  onRowClick?: (row: Row<TData>) => void;
   pagination?: PaginationState;
   pageCount?: number;
   onPaginationChange?: OnChangeFn<PaginationState>;
@@ -58,6 +60,7 @@ export function DataTable<TData, TValue>({
   isFetching,
   emptyMessage,
   getRowClassName,
+  onRowClick,
   pagination: controlledPagination,
   pageCount,
   onPaginationChange: controlledOnPaginationChange,
@@ -145,7 +148,12 @@ export function DataTable<TData, TValue>({
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
-                  className={getRowClassName?.(row)}
+                  className={cn(onRowClick && 'cursor-pointer', getRowClassName?.(row))}
+                  onClick={onRowClick && ((event) => {
+                    // Arrastar para copiar um texto também termina em clique.
+                    const isSelectingText = event.detail > 0 && window.getSelection()?.type === 'Range';
+                    if (!isSelectingText) onRowClick(row);
+                  })}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
