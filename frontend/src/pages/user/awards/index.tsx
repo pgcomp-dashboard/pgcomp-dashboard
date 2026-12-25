@@ -22,9 +22,9 @@ import { Award, awardFullName, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, win
 import { useLattesXmlUploadAvailability } from '@/features/system-functions/hooks/useLattesXmlUploadAvailability';
 import useAuth from "@/hooks/auth";
 import { myAwardService } from "@/services/modules/award.service";
-import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, Plus, UserCheck, XCircle } from 'lucide-react';
+import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, Plus, Trophy, UserCheck, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 /** Área do usuário: prêmios em que ele é envolvido (cadastrante ou premiado vinculado). */
 export default function MyAwardsPage() {
@@ -88,6 +88,12 @@ export default function MyAwardsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button asChild variant="ghost" className="flex gap-2">
+            <Link to="/premios">
+              <Trophy className="h-4 w-4" />
+              Ver prêmios do programa
+            </Link>
+          </Button>
           <Button
             variant="outline"
             className="flex gap-2"

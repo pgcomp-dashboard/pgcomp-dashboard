@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Outlet, Route, Routes } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import AdminLayout from '@/layouts/admin/admin-layout';
@@ -53,11 +53,18 @@ const ComparativeAnalysisPage = lazy(
   () => import('@/pages/admin/comparative-analysis'),
 );
 
+/** `/premio` é só um atalho: leva os filtros junto para o endereço oficial. */
+function PublicAwardsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: '/premios', search }} replace />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
       {/* Rotas Públicas */}
       <Route path="premios" element={<PublicAwardsPage />} />
+      <Route path="premio" element={<PublicAwardsRedirect />} />
       <Route path="internacionalizacao" element={<PublicInternationalizationPage />} />
       <Route path="login" element={<LoginPage />} />
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
