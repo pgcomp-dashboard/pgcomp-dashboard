@@ -42,6 +42,13 @@ describe('Listas de prêmios do portal', { viewportWidth: 1280 }, () => {
     cy.get('[role="dialog"]').should('contain.text', 'Descrição do prêmio 2.');
   });
 
+  it('"Todos os Prêmios" mostra cartões em 768 px, ao lado do menu', () => {
+    cy.viewport(768, 900);
+    visit('/portal/awards/all');
+    cy.contains('button', 'Ver detalhes').should('be.visible');
+    cy.contains('td', 'Google').should('not.be.visible');
+  });
+
   it('"Meus Prêmios" filtra por concedente e limpa os filtros', () => {
     visit('/portal/awards?concedente=SBES');
     count('1 prêmio de 2');

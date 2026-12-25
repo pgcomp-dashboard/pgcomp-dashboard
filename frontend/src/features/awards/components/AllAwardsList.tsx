@@ -68,8 +68,13 @@ function AwardCard({ award, onShowDetails }: { award: PublicAward; onShowDetails
   );
 }
 
+interface AllAwardsListProps {
+  /** Largura a partir da qual a lista vira tabela; no portal, o menu lateral pede uma maior. */
+  desktopBreakpoint?: 'md' | 'lg';
+}
+
 /** Todos os prêmios confirmados da plataforma, com filtros guardados na URL. */
-export function AllAwardsList() {
+export function AllAwardsList({ desktopBreakpoint = 'md' }: AllAwardsListProps) {
   const { data, isLoading, isError } = useAllAwards();
   const awards = useMemo(() => data ?? [], [ data ]);
   const filters = useAwardFilters(awards);
@@ -95,7 +100,7 @@ export function AllAwardsList() {
         onRowClick={showDetails}
         renderMobileCard={(row) => <AwardCard award={row.original} onShowDetails={() => showDetails(row)} />}
         className="[&_th]:text-left"
-        desktopBreakpoint="lg"
+        desktopBreakpoint={desktopBreakpoint}
       />
       <AwardDetailsDialog
         award={details.award}

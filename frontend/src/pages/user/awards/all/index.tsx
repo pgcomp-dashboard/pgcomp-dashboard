@@ -21,7 +21,7 @@ export default function AllAwardsPage() {
 
       {submission.isBlocked && <SubmissionBlockedNotice hasError={submission.hasError} />}
 
-      <AllAwardsList />
+      <AllAwardsList desktopBreakpoint="lg" />
     </div>
   );
 }

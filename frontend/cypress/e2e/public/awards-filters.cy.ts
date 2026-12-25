@@ -217,6 +217,12 @@ describe('Filtros da página pública de prêmios', { viewportWidth: 1280 }, () 
     cy.focused().should('have.text', 'Prêmio 3');
   });
 
+  it('mostra a tabela a partir de 768 px', () => {
+    cy.viewport(768, 900);
+    visit();
+    cy.contains('td', 'Google').should('be.visible');
+  });
+
   it('abre os detalhes pelo cartão no celular', () => {
     cy.viewport(390, 800);
     visit();
