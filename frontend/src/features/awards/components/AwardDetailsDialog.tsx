@@ -1,9 +1,11 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AwardAttachment } from '@/features/awards/components/AwardAttachment';
+import { AwardDetail } from '@/features/awards/components/AwardDetail';
 import { AwardWinners } from '@/features/awards/components/AwardWinners';
 import { SCOPE_LABEL } from '@/features/awards/types';
 import { PublicAward } from '@/services/modules/public.service';
 import { ExternalLink } from 'lucide-react';
-import { ReactNode, useRef } from 'react';
+import { useRef } from 'react';
 
 interface AwardDetailsDialogProps {
   award: PublicAward | null;
@@ -11,16 +13,7 @@ interface AwardDetailsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-function Detail({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={className}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
-
-/** Todos os dados públicos de um prêmio. */
+/** Dados públicos de um prêmio e, para quem tem acesso a ele, o comprovante. */
 export function AwardDetailsDialog({ award, open, onOpenChange }: AwardDetailsDialogProps) {
   const opener = useRef<Element | null>(null);
   if (!award) return null;
@@ -45,15 +38,15 @@ export function AwardDetailsDialog({ award, open, onOpenChange }: AwardDetailsDi
           <DialogDescription>Detalhes do prêmio</DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-2 gap-4 text-sm">
-          <Detail label="Ano">{award.year}</Detail>
-          <Detail label="Abrangência">{SCOPE_LABEL[award.scope]}</Detail>
-          <Detail label="Categoria" className="col-span-2">{award.category_name}</Detail>
-          <Detail label="Concedido por">{award.grantor_name ?? 'Não informado'}</Detail>
-          <Detail label="Forma de concessão">{award.granting_type_name ?? 'Não informada'}</Detail>
-          <Detail label="Premiado(s)" className="col-span-2"><AwardWinners winners={award.winners} /></Detail>
-          <Detail label="Descrição" className="col-span-2 whitespace-pre-line">{award.description}</Detail>
+          <AwardDetail label="Ano">{award.year}</AwardDetail>
+          <AwardDetail label="Abrangência">{SCOPE_LABEL[award.scope]}</AwardDetail>
+          <AwardDetail label="Categoria" className="col-span-2">{award.category_name}</AwardDetail>
+          <AwardDetail label="Concedido por">{award.grantor_name ?? 'Não informado'}</AwardDetail>
+          <AwardDetail label="Forma de concessão">{award.granting_type_name ?? 'Não informada'}</AwardDetail>
+          <AwardDetail label="Premiado(s)" className="col-span-2"><AwardWinners winners={award.winners} /></AwardDetail>
+          <AwardDetail label="Descrição" className="col-span-2 whitespace-pre-line">{award.description}</AwardDetail>
           {award.url && (
-            <Detail label="Link" className="col-span-2">
+            <AwardDetail label="Link" className="col-span-2">
               <a
                 href={award.url}
                 target="_blank"
@@ -62,8 +55,9 @@ export function AwardDetailsDialog({ award, open, onOpenChange }: AwardDetailsDi
               >
                 {award.url} <ExternalLink className="inline h-3.5 w-3.5" aria-hidden />
               </a>
-            </Detail>
+            </AwardDetail>
           )}
+          <AwardAttachment awardId={award.id} />
         </dl>
       </DialogContent>
     </Dialog>

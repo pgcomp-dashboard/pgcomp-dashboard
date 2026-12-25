@@ -5,10 +5,10 @@ import { asAwardDuplicate, AwardOptionKind, lattesAwardsSummaryText } from "@/fe
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-const AWARDS_KEY = ["awards"];
+export const AWARDS_KEY = ["awards"];
 const CATEGORIES_KEY = ["award-categories"];
 const DASHBOARD_KEY = ["awards-dashboard"];
-const MY_AWARDS_KEY = ["my-awards"];
+export const MY_AWARDS_KEY = ["my-awards"];
 const MY_CATEGORIES_KEY = ["my-award-categories"];
 const CLAIMABLE_KEY = ["my-claimable-awards"];
 const PEOPLE_KEY = ["award-people"];

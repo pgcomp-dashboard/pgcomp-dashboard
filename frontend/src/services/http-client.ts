@@ -298,6 +298,15 @@ export class HttpClient {
     return this.request<T>(endpoint, "PATCH", body, params, headers);
   }
 
+  /** Conteúdo de um arquivo protegido por login, para exibir na própria página. */
+  async getFile(endpoint: string): Promise<Blob> {
+    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+      headers: this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {},
+    });
+    if (!response.ok) throw new Error('Erro ao carregar o arquivo.');
+    return response.blob();
+  }
+
   async download(
     endpoint: string,
     filename: string,

@@ -71,6 +71,10 @@ function awardOperations(base: string) {
       return response.data;
     },
 
+    async getAttachment(id: number) {
+      return apiClient.getFile(`${base}/awards/${id}/attachment`);
+    },
+
     async downloadAttachment(award: Pick<Award, "id" | "attachment_name">) {
       return apiClient.download(
         `${base}/awards/${award.id}/attachment`,
