@@ -54,11 +54,9 @@ export function SearchableFilter({ id, groups, value, onChange, texts, disabled 
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between bg-transparent font-normal"
         >
-          <span className="truncate">
-            {label ?? <span className="text-muted-foreground">{texts.any}</span>}
-          </span>
+          <span className="truncate">{label ?? texts.any}</span>
           <ChevronsUpDown className="h-4 w-4 opacity-50" />
         </Button>
       </PopoverTrigger>

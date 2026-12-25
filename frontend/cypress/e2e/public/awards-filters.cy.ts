@@ -195,6 +195,35 @@ describe('Filtros da página pública de prêmios', () => {
     cy.contains('td', 'Prêmio 1').should('be.visible');
   });
 
+  it('mostra só o essencial na tabela e o resto nos detalhes', () => {
+    visit();
+    cy.contains('th', 'Descrição').should('not.exist');
+    cy.contains('td', 'Google').click();
+    cy.get('[role="dialog"]').should('contain.text', 'Prêmio 2')
+      .and('contain.text', 'Descrição do prêmio 2.')
+      .and('contain.text', 'Evento')
+      .and('contain.text', 'Carla Mendes')
+      .and('not.contain.text', 'Link');
+    cy.get('body').type('{esc}');
+    cy.get('[role="dialog"]').should('not.exist');
+  });
+
+  it('abre os detalhes pelo botão do prêmio e devolve o foco a ele', () => {
+    visit();
+    cy.contains('button', 'Prêmio 3').focus();
+    cy.focused().click();
+    cy.get('[role="dialog"]').should('contain.text', 'Não informado');
+    cy.contains('[role="dialog"] button', 'Close').click();
+    cy.focused().should('have.text', 'Prêmio 3');
+  });
+
+  it('abre os detalhes pelo cartão no celular', () => {
+    cy.viewport(390, 800);
+    visit();
+    cy.contains('button:visible', 'Ver detalhes').click();
+    cy.get('[role="dialog"]').should('contain.text', 'Descrição do prêmio 1.');
+  });
+
   it('tem link na tela de login', () => {
     cy.intercept('GET', '**/api/public/awards', { data: awards });
     cy.visit('/login');

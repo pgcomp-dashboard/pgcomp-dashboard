@@ -9,17 +9,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AwardDetailsDialog } from '@/features/awards/components/AwardDetailsDialog';
+import { AwardWinners } from '@/features/awards/components/AwardWinners';
 import { GrantedBy } from '@/features/awards/components/GrantedBy';
 import { SearchableFilter } from "@/features/awards/components/SearchableFilter";
 import { YearFilter } from "@/features/awards/components/YearFilter";
 import { parseYearRange } from '@/features/awards/year-range';
-import { awardFullName, AwardRecipientType, AwardScope, RECIPIENT_TYPE_LABEL, SCOPE_LABEL } from "@/features/awards/types";
+import { awardFullName, AwardRecipientType, AwardScope, SCOPE_LABEL } from "@/features/awards/types";
 import PublicLayout from "@/layouts/public/public-layout";
 import { publicService, PublicAward } from "@/services/modules/public.service";
 import { normalizeText } from "@/utils/text";
 import { useQuery } from "@tanstack/react-query";
 import { ColumnDef, createColumnHelper, Row } from "@tanstack/react-table";
-import { ExternalLink, Plus, X } from "lucide-react";
+import { ChevronRight, Plus, X } from 'lucide-react';
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -45,91 +47,58 @@ const PERSON_GROUPS: { type: AwardRecipientType; heading: string }[] = [
   { type: "staff", heading: "Técnicos administrativos" },
 ];
 
-function Winners({ award }: { award: PublicAward }) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {award.winners.map((winner, index) => (
-        <li key={`${winner.name}-${index}`} className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{winner.name}</span>
-          <Badge variant="outline">{RECIPIENT_TYPE_LABEL[winner.recipient_type]}</Badge>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function LinkCell({ url }: { url: string | null }) {
-  if (!url) return null;
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-    >
-      Ver <ExternalLink className="h-3.5 w-3.5" />
-    </a>
-  );
-}
-
 const columns: ColumnDef<PublicAward, any>[] = [
-  columnHelper.accessor("year", {
-    header: "Ano",
-    cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+  columnHelper.accessor('year', {
+    header: () => <div className="text-center">Ano</div>,
+    cell: (info) => <div className="text-center font-medium">{info.getValue()}</div>,
   }),
-  columnHelper.accessor("title", {
-    header: "Prêmio",
+  columnHelper.accessor('title', {
+    header: 'Prêmio',
     cell: (info) => (
-      <div className="max-w-xs whitespace-normal">
-        {info.getValue() && <p className="font-medium">{info.getValue()}</p>}
-        <p className={info.getValue() ? "text-sm text-muted-foreground" : "font-medium"}>
-          {info.row.original.category_name}
-        </p>
+      <div className="max-w-sm whitespace-normal">
+        {/* Sem onClick: o clique, inclusive pelo teclado, sobe para a linha da tabela. */}
+        <button type="button" aria-haspopup="dialog" className="line-clamp-3 cursor-pointer text-left font-medium wrap-anywhere hover:underline">
+          {info.getValue() ?? info.row.original.category_name}
+        </button>
+        {info.getValue() && <p className="text-sm text-muted-foreground">{info.row.original.category_name}</p>}
       </div>
     ),
   }),
-  columnHelper.accessor("grantor_name", {
-    header: "Concedido por",
+  columnHelper.display({
+    id: 'winners',
+    header: 'Premiado(s)',
+    cell: (info) => <AwardWinners winners={info.row.original.winners} />,
+  }),
+  columnHelper.accessor('grantor_name', {
+    header: 'Concedido por',
     cell: (info) => <GrantedBy award={info.row.original} />,
   }),
-  columnHelper.display({
-    id: "winners",
-    header: "Premiado(s)",
-    cell: (info) => <Winners award={info.row.original} />,
-  }),
-  columnHelper.accessor("scope", {
-    header: "Abrangência",
-    cell: (info) => SCOPE_LABEL[info.getValue() as PublicAward["scope"]],
-  }),
-  columnHelper.accessor("description", {
-    header: "Descrição",
-    cell: (info) => <p className="max-w-md whitespace-normal">{info.getValue()}</p>,
+  columnHelper.accessor('scope', {
+    header: 'Abrangência',
+    cell: (info) => SCOPE_LABEL[info.getValue() as PublicAward['scope']],
   }),
   columnHelper.display({
-    id: "link",
-    header: "Link",
-    cell: (info) => <LinkCell url={info.row.original.url} />,
+    id: 'details',
+    header: () => <span className="sr-only">Detalhes</span>,
+    cell: () => <ChevronRight className="ml-auto h-4 w-4 min-w-4 text-muted-foreground" aria-hidden />,
   }),
 ];
 
-const renderMobileCard = (row: Row<PublicAward>) => {
-  const award = row.original;
+function AwardCard({ award, onShowDetails }: { award: PublicAward; onShowDetails: () => void }) {
   return (
     <div className="flex flex-col gap-3">
       <div>
         <Label className="text-xs text-muted-foreground">
           {award.year} · {SCOPE_LABEL[award.scope]}
-          {award.granting_type_name && ` · ${award.granting_type_name}`}
         </Label>
-        <h3 className="font-semibold text-base">{awardFullName(award) ?? award.category_name}</h3>
+        <h3 className="font-semibold text-base wrap-anywhere">{awardFullName(award) ?? award.category_name}</h3>
         {award.title && <p className="text-sm text-muted-foreground">{award.category_name}</p>}
       </div>
-      <Winners award={award} />
-      <p className="text-sm">{award.description}</p>
-      <LinkCell url={award.url} />
+      <AwardWinners winners={award.winners} />
+      <Button variant="outline" aria-haspopup="dialog" onClick={onShowDetails}>Ver detalhes</Button>
     </div>
   );
-};
+}
 
 /** Página aberta: prêmios recebidos pelo programa, com filtros combináveis guardados na URL. */
 export default function PublicAwardsPage() {
@@ -196,6 +165,9 @@ export default function PublicAwardsPage() {
       ),
     [awards, onlyAward, from, to, category, grantor, scope, person],
   );
+
+  const [ details, setDetails ] = useState<{ open: boolean; award: PublicAward | null }>({ open: false, award: null });
+  const showDetails = (row: Row<PublicAward>) => setDetails({ open: true, award: row.original });
 
   const hasFilters = !!(from || to || person || category || grantor || scope || onlyAward);
   const [clearCount, setClearCount] = useState(0);
@@ -321,7 +293,14 @@ export default function PublicAwardsPage() {
                 ? "Nenhum prêmio encontrado com esses filtros."
                 : "Nenhum prêmio cadastrado ainda."
             }
-            renderMobileCard={renderMobileCard}
+            onRowClick={showDetails}
+            renderMobileCard={(row) => <AwardCard award={row.original} onShowDetails={() => showDetails(row)} />}
+            className="[&_th]:text-left"
+          />
+          <AwardDetailsDialog
+            award={details.award}
+            open={details.open}
+            onOpenChange={(open) => setDetails((current) => ({ ...current, open }))}
           />
         </>
       )}
