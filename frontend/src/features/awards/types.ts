@@ -123,6 +123,8 @@ export interface SimilarAward {
   grantor_name: string | null;
   year: number;
   category_name: string | null;
+  /** Veio do Lattes e ainda não foi confirmado. */
+  to_review: boolean;
   winners: { name: string; recipient_type: AwardRecipientType }[];
 }
 
@@ -234,7 +236,7 @@ export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
 /** Recusa por duplicata (409): exata, sem como confirmar, ou parcial, que o usuário pode confirmar. */
 export type AwardDuplicateError =
-  | { kind: "exact"; duplicateOf: number; message: string }
+  | { kind: "exact"; duplicateOf: number; toReview: boolean; message: string }
   | { kind: "similar"; similar: SimilarAward[]; message: string };
 
 /** Reconhece o 409 de duplicata devolvido pela API; qualquer outro erro dá null. */
@@ -249,7 +251,7 @@ export function asAwardDuplicate(error: unknown): AwardDuplicateError | null {
 
   const message = errors?.[0]?.description ?? "Este prêmio já está registrado.";
   if (typeof body.duplicate_of === "number") {
-    return { kind: "exact", duplicateOf: body.duplicate_of, message };
+    return { kind: "exact", duplicateOf: body.duplicate_of, toReview: body.to_review === true, message };
   }
   if (Array.isArray(body.similar)) {
     return { kind: "similar", similar: body.similar as SimilarAward[], message };

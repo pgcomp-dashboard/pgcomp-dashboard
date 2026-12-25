@@ -67,7 +67,7 @@ export function LattesAwardsImportDialog({ open, onOpenChange, isImporting, onIm
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="grid-cols-1 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Importar do Lattes</DialogTitle>
           <DialogDescription>

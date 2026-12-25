@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Award;
 use App\Models\AwardCategory;
+use App\Models\AwardGrantor;
 use App\Models\User;
 use App\Services\SystemFunctionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -378,5 +379,120 @@ XML;
         $awards = $this->myAwards($this->ana);
         $this->assertCount(1, $awards);
         $this->assertCount(1, $awards[0]['winners']);
+    }
+
+    /** Cadastro manual, como o formulário envia, sem confirmar prêmio parecido. */
+    private function register(User $as, array $overrides = []): TestResponse
+    {
+        return $this->actingAs($as)->postJson('/api/portal/awards', array_merge([
+            'title' => 'Best Paper',
+            'grantor_id' => AwardGrantor::where('name', 'SBC')->value('id'),
+            'winners' => [$this->link($as)],
+            'year' => 2024,
+            'scope' => 'national',
+            'award_category_id' => AwardCategory::where('name', 'Best paper')->value('id'),
+            'description' => 'Melhor artigo do Simpósio Brasileiro de Engenharia de Software.',
+        ], $overrides));
+    }
+
+    public function test_ca106_manual_registration_of_award_imported_from_own_lattes_is_refused(): void
+    {
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))->assertCreated();
+        $importedId = $this->myAwards($this->ana)[0]['id'];
+
+        $attempts = [
+            [],
+            ['title' => '  bést   PAPER '],
+            ['winners' => [$this->link($this->ana), $this->link($this->carla)]],
+            ['confirm_similar' => true],
+        ];
+        foreach ($attempts as $attempt) {
+            $this->register($this->ana, $attempt)
+                ->assertStatus(409)
+                ->assertJsonPath('duplicate_of', $importedId)
+                ->assertJsonPath('to_review', true);
+        }
+
+        $this->assertCount(1, $this->myAwards($this->ana));
+    }
+
+    public function test_ca107_manual_registration_with_another_grantor_asks_for_confirmation(): void
+    {
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))->assertCreated();
+        $importedId = $this->myAwards($this->ana)[0]['id'];
+
+        $this->register($this->ana, ['grantor_id' => null])
+            ->assertStatus(409)
+            ->assertJsonMissingPath('duplicate_of')
+            ->assertJsonPath('similar.0.id', $importedId)
+            ->assertJsonPath('similar.0.to_review', true);
+        $this->assertCount(1, $this->myAwards($this->ana));
+
+        $this->register($this->ana, ['grantor_id' => null, 'confirm_similar' => true])->assertCreated();
+        $this->assertCount(2, $this->myAwards($this->ana));
+    }
+
+    public function test_ca107_event_inside_the_lattes_name_is_recognized(): void
+    {
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper – SBES 2024')]))->assertCreated();
+        $importedId = $this->myAwards($this->ana)[0]['id'];
+
+        $this->register($this->ana, ['grantor_id' => AwardGrantor::firstOrCreate(['name' => 'SBES'])->id])
+            ->assertStatus(409)
+            ->assertJsonPath('similar.0.id', $importedId);
+    }
+
+    public function test_ca107_similar_list_has_both_the_award_to_review_and_the_confirmed_one(): void
+    {
+        $confirmedId = $this->register($this->ana, ['title' => 'Outro prêmio', 'grantor_id' => null])->assertCreated()->json('data.id');
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))->assertCreated();
+        $importedId = collect($this->myAwards($this->ana))->firstWhere('status', 'to_review')['id'];
+
+        $similar = $this->register($this->ana, ['grantor_id' => null])->assertStatus(409)->json('similar');
+
+        $this->assertEqualsCanonicalizing([$confirmedId, $importedId], array_column($similar, 'id'));
+    }
+
+    public function test_ca108_coauthor_outside_the_award_to_review_can_confirm_instead_of_being_blocked(): void
+    {
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))->assertCreated();
+        $winners = ['winners' => [$this->link($this->carla), $this->link($this->ana)]];
+
+        $this->register($this->carla, $winners)
+            ->assertStatus(409)
+            ->assertJsonMissingPath('duplicate_of')
+            ->assertJsonPath('similar.0.to_review', true);
+
+        $this->register($this->carla, [...$winners, 'confirm_similar' => true])->assertCreated();
+    }
+
+    public function test_ca109_other_awards_are_registered_manually_after_the_import(): void
+    {
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))->assertCreated();
+
+        $this->register($this->ana, ['title' => 'Prêmio de Teses'])->assertCreated();
+        $this->register($this->ana, ['year' => 2023])->assertCreated();
+        // Mesmo nome e ano, sem ninguém em comum.
+        $this->register($this->carla)->assertCreated();
+    }
+
+    public function test_ca109_discarded_award_can_be_registered_manually(): void
+    {
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))->assertCreated();
+        $importedId = $this->myAwards($this->ana)[0]['id'];
+        $this->actingAs($this->ana)->postJson("/api/portal/awards/{$importedId}/discard")->assertNoContent();
+
+        $this->register($this->ana)->assertCreated();
+    }
+
+    public function test_ca109_award_registered_manually_is_not_duplicated_by_a_later_upload(): void
+    {
+        $this->register($this->ana)->assertCreated();
+
+        $this->upload($this->ana, $this->xml([$this->item('Best Paper')]))
+            ->assertCreated()
+            ->assertJsonPath('awards_summary', $this->summary(existing: 1));
+
+        $this->assertCount(1, $this->myAwards($this->ana));
     }
 }

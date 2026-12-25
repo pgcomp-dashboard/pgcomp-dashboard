@@ -250,7 +250,7 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 | Sair pela edição | O envolvido não pode se retirar da lista editando: deve usar **Sair do prêmio**. |
 | Quem exclui | Só o **cadastrante** ou admin (204). Os demais usam "Sair do prêmio". |
 | Comprovante | Pode ser trocado ou removido; o arquivo antigo só é apagado depois que a edição foi gravada. Download só para envolvidos/admin. |
-| Visibilidade | "Meus prêmios" lista os prêmios em que o usuário é envolvido, com os a revisar numa seção própria. A coordenação vê todos (com estado, origem, link do post e marca de possível duplicata) e filtra por estado. |
+| Visibilidade | "Meus prêmios" lista os prêmios em que o usuário é envolvido, com os a revisar numa seção própria e filtros por ano, pessoa premiada e categoria, que valem para as duas listas. "Todos os Prêmios" (`/portal/awards/all`) mostra a qualquer usuário aprovado os prêmios **confirmados** de todas as pessoas, com os dados da página pública. O cadastro fica em página separada (`/portal/awards/new`), aberta pelas duas telas. A coordenação vê todos (com estado, origem, link do post e marca de possível duplicata) e filtra por estado. |
 
 ### 10.3 Categorias
 
@@ -264,9 +264,13 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 ### 10.4 Duplicatas
 
 - **Identidade do premiado**: a conta (`u:<id>`) quando vinculado; senão tipo + nome normalizado.
-- **Chave de duplicata** (`awards.duplicate_key`, índice único) = hash de categoria + ano + nome do prêmio normalizado + concedente (id, se houver) + identidades ordenadas. **Sem nome do prêmio ou sem categoria não há chave** (logo, não há duplicata exata). O prêmio a revisar só passa pela checagem de duplicata na confirmação.
+- **Chave de duplicata** (`awards.duplicate_key`, índice único) = hash de categoria + ano + nome do prêmio normalizado + concedente (id, se houver) + identidades ordenadas. **Sem nome do prêmio ou sem categoria não há chave** (logo, não há duplicata exata). O prêmio a revisar não tem chave: ele passa pela checagem na confirmação, e o cadastro manual o compara pelo nome (abaixo).
 - **Duplicata exata** → sempre recusada: 409 "Este prêmio já está registrado." com `duplicate_of`. Inclui cadastros simultâneos (a violação do índice é convertida no mesmo 409).
 - **Duplicata parcial** (mesma categoria e ano, ≥ 1 premiado em comum) → 409 com a lista `similar`; o usuário pode confirmar reenviando com `confirm_similar = true`.
+- **Cadastro manual de um prêmio que já veio do Lattes** e está a revisar (mesmo ano e nome, ≥ 1 premiado em comum):
+  - mesmo concedente (ou nenhum nos dois) e quem cadastra é envolvido nele → recusado sempre: 409 com `duplicate_of` e `to_review = true`. A pessoa deve revisar o que já existe.
+  - concedente diferente, ou ausente em um dos dois, ou quem cadastra não é envolvido → duplicata parcial: 409 com `similar`, que aceita confirmação. Quem não é envolvido não conseguiria revisar o prêmio, por isso não fica bloqueado.
+  - Prêmio descartado não conta: pode ser cadastrado à mão.
 - **Recálculo da chave** quando a identidade de um premiado muda sem edição do prêmio (sair, reivindicar, usuário excluído). Se dois prêmios passarem a ter a mesma chave, **o mais antigo fica com a chave** e o mais novo fica sem chave, marcado com `possible_duplicate_of` (selo para a coordenação resolver). Editar um prêmio marcado sem mexer em categoria/ano/nome/concedente/premiados mantém a marca; excluir ou editar o prêmio "original" reavalia os marcados.
 
 ### 10.5 Reivindicar e sair

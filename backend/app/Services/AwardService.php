@@ -37,8 +37,10 @@ class AwardService
         $data['user_id'] = $userId;
         $data['award_category_id'] = (int) $data['award_category_id'];
         $data['year'] = (int) $data['year'];
+        $data['grantor_id'] = isset($data['grantor_id']) ? (int) $data['grantor_id'] : null;
         $data['source'] = AwardSource::MANUAL;
 
+        $this->checker->assertNotAwaitingReview(new Award($data), $this->checker->identitiesOf($winners), $confirmSimilar);
         $key = $this->assertAccepted($data, $winners, null, $confirmSimilar);
 
         if ($attachment) {

@@ -93,7 +93,7 @@ O sistema é o portal do Programa de Pós-Graduação em Ciência da Computaçã
 | Registro/rota inexistente | 404 | "Registro não encontrado…" |
 | Outras exceções HTTP (400, 405, 413, 419, 429, 503…) | o da exceção | mensagem em português escolhida pelo status, nunca a da exceção; cabeçalhos preservados (ex.: `Retry-After`) |
 | `UserFacingException` | o escolhido ao lançar | `errors[].description` = mensagem da exceção (em 5xx também em `error`) |
-| Prêmio duplicado | 409 | `errors[]` + `duplicate_of` (duplicata exata) ou `similar[]` (duplicata parcial) — `app/Exceptions/AwardDuplicate.php` |
+| Prêmio duplicado | 409 | `errors[]` + `duplicate_of` e `to_review` (duplicata exata; `to_review` indica que o existente veio do Lattes e está a revisar) ou `similar[]` (duplicata parcial) — `app/Exceptions/AwardDuplicate.php` |
 | Conflitos/negativas do workflow de bancas | 403/409/503 | `DefenseRequestDenied`, `DefenseRequestConflict`, `DefenseRequestUnavailable` |
 | Qualquer outra exceção | 500 | "Erro interno do servidor…" em `errors[].description` e `error`; a mensagem técnica só vai para o log |
 
