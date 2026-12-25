@@ -27,6 +27,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { Card, CardContent } from "./card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 
 
 interface DataTableProps<TData, TValue> {
@@ -235,10 +236,23 @@ export function DataTable<TData, TValue>({
           >
             Anterior
           </Button>
-          <span className="text-sm font-medium">
-            Página {table.getState().pagination.pageIndex + 1} de{" "}
-            {table.getPageCount()}
-          </span>
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <span>Página</span>
+            <Select
+              value={String(table.getState().pagination.pageIndex)}
+              onValueChange={(value) => table.setPageIndex(Number(value))}
+            >
+              <SelectTrigger size="sm" aria-label="Ir para a página">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: table.getPageCount() }, (_, i) => (
+                  <SelectItem key={i} value={String(i)}>{i + 1}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span>de {table.getPageCount()}</span>
+          </div>
           <Button
             variant="outline"
             size="sm"

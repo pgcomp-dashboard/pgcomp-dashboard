@@ -189,7 +189,7 @@ describe('Filtros da página pública de prêmios', { viewportWidth: 1280 }, () 
     cy.visit('/premios');
     cy.wait('@awards');
     cy.contains('button', 'Próxima').click();
-    cy.contains('Página 2 de 2').should('be.visible');
+    cy.get('[aria-label="Ir para a página"]').should('have.text', '2');
     choose('year', '2020');
     count('1 prêmio de 12');
     cy.contains('td', 'Prêmio 1').should('be.visible');
