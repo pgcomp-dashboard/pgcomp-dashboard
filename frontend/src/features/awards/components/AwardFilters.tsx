@@ -32,7 +32,8 @@ export function AwardFilters({ filters, isLoading }: { filters: AwardFiltersStat
   return (
     <>
       <fieldset className="grid grid-cols-1 items-start gap-4 rounded-lg border bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-3" disabled={isLoading}>
-        <legend className="px-1 text-sm font-medium">Filtrar prêmios</legend>
+        {/* float tira a legend de cima da borda; como item do grid, ela fica dentro do quadro. */}
+        <legend className="float-left col-span-full text-sm font-medium">Filtrar prêmios</legend>
         {/* A key recolhe o período aberto quando os filtros são limpos. */}
         <YearFilter
           key={clearCount}
