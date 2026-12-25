@@ -1,6 +1,7 @@
 export type UserBase = {
   id: number;
   name: string;
+  nationality?: string | null;
   is_approved: boolean;
   is_external?: boolean;
   secondary_email?: string | null;

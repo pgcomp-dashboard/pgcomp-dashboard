@@ -21,6 +21,7 @@ import { Area, Course } from "@/types/academic";
 import { AdminUser, AdminUserUpdate } from "@/types/user";
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { NationalitySelect } from './NationalitySelect';
 
 interface AdminUserEditorProps {
   user: AdminUser | null;
@@ -57,6 +58,7 @@ export function AdminUserEditor({
     if (!user) return;
     setDraft({
       name: user.name,
+      nationality: user.nationality || undefined,
       type: user.type,
       email: user.email,
       secondary_email: user.secondary_email ?? "",
@@ -171,6 +173,14 @@ export function AdminUserEditor({
                     {visibleEmailError}
                   </p>
                 )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="admin-user-nationality">Nacionalidade</Label>
+                <NationalitySelect
+                  id="admin-user-nationality"
+                  value={draft.nationality}
+                  onChange={(nationality) => setDraft((current) => ({ ...current, nationality }))}
+                />
               </div>
               {draft.type === "student" && (
                 <div className="space-y-2">

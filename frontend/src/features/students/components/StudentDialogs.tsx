@@ -17,6 +17,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { NationalitySelect } from '@/features/users/components/NationalitySelect';
+import { BRAZIL } from '@/features/users/nationalities';
 import { Area, Course } from "@/types/academic";
 import { ApiError } from "@/types/common";
 import { Student } from "@/types/user";
@@ -41,6 +43,7 @@ interface StudentDialogsProps {
 
 const initialStudent: Omit<Student, "id"> = {
   name: "",
+  nationality: BRAZIL,
   email: "",
   secondary_email: "",
   registration: 0,
@@ -75,8 +78,10 @@ export function StudentDialogs({
   const [editStudent, setEditStudent] = useState<Student | null>(null);
 
   useEffect(() => {
-    if (selectedStudent) setEditStudent({ ...selectedStudent });
-  }, [selectedStudent]);
+    if (openEdit && selectedStudent) {
+      setEditStudent({ ...selectedStudent, nationality: selectedStudent.nationality || undefined });
+    }
+  }, [ openEdit, selectedStudent ]);
 
   const validate = (s: Omit<Student, "id"> | Student) => {
     if (!s.name.trim() || !s.registration || !s.course_id || !s.area_id) {
@@ -115,7 +120,7 @@ export function StudentDialogs({
     <>
       {/* Add Dialog */}
       <Dialog open={openAdd} onOpenChange={setOpenAdd}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Novo estudante</DialogTitle>
             <DialogDescription>
@@ -156,7 +161,7 @@ export function StudentDialogs({
 
       {/* Edit Dialog */}
       <Dialog open={openEdit} onOpenChange={setOpenEdit}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Editar estudante</DialogTitle>
             <DialogDescription>Altere os dados do estudante</DialogDescription>
@@ -275,6 +280,14 @@ function StudentForm({
             setStudent({ ...student, secondary_email: e.target.value })
           }
           placeholder="nome@email.com"
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="admin-student-nationality">Nacionalidade</Label>
+        <NationalitySelect
+          id="admin-student-nationality"
+          value={student.nationality}
+          onChange={(nationality) => setStudent({ ...student, nationality })}
         />
       </div>
       <div className="flex items-center justify-between rounded-md border p-3">

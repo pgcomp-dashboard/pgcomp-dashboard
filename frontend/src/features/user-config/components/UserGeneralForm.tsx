@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { NationalitySelect } from '@/features/users/components/NationalitySelect';
 import { useFormErrorToast } from '@/hooks/useFormErrorToast';
 import { UseFormReturn } from 'react-hook-form';
 import { UserConfigFormValues } from '../types';
@@ -76,6 +77,19 @@ export function UserGeneralForm({
             </FormItem>
           )}
         />
+        <FormField
+          control={form.control}
+          name="nationality"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Nacionalidade</FormLabel>
+              <FormControl>
+                <NationalitySelect {...field} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+
         <FormField
           control={form.control}
           name="is_external"

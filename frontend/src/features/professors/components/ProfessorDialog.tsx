@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { NationalitySelect } from '@/features/users/components/NationalitySelect';
 import { useFormErrorToast } from "@/hooks/useFormErrorToast";
 import { Professor } from "@/types/user";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -32,6 +33,7 @@ const updateProfessorSchema = z.object({
     .optional(),
   siape: z.string().optional(),
   email: z.string().email("Email inválido").optional(),
+  nationality: z.string().min(1).optional(),
   orcid: z.string().optional(),
   lattes_url: z
     .string()
@@ -74,11 +76,12 @@ export function ProfessorDialog({
   useFormErrorToast(errors);
 
   useEffect(() => {
-    if (professor) {
+    if (isOpen && professor) {
       reset({
         name: professor.name,
         siape: professor.siape?.toString(),
         email: professor.email,
+        nationality: professor.nationality || undefined,
         lattes_url: professor.lattes_url,
         orcid: professor.orcid || "0000-0000-0000-0000",
         category: (professor.category?.toLowerCase() as any) || "permanente",
@@ -88,7 +91,7 @@ export function ProfessorDialog({
         is_external: professor.is_external || false,
       });
     }
-  }, [professor, reset]);
+  }, [ isOpen, professor, reset ]);
 
   const onSubmit = async (data: UpdateProfessorForm) => {
     await onUpdate(data);
@@ -99,7 +102,7 @@ export function ProfessorDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Editar - Docente</DialogTitle>
           <DialogDescription>Editar Informações do Docente</DialogDescription>
@@ -120,6 +123,15 @@ export function ProfessorDialog({
             <div className="grid gap-2">
               <Label htmlFor="siape">SIAPE</Label>
               <Input id="siape" {...register("siape")} />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="professor-nationality">Nacionalidade</Label>
+              <Controller
+                name="nationality"
+                control={control}
+                render={({ field }) => <NationalitySelect id="professor-nationality" {...field} />}
+              />
             </div>
 
             <div className="grid gap-2">

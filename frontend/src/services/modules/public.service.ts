@@ -35,6 +35,11 @@ export interface PublicInternationalizationAction {
 
 /** Listagens abertas: não precisam de login e não trazem dados privados. */
 export const publicService = {
+  async listNationalities() {
+    const response = await apiClient.get<{ data: string[] }>('/api/public/nationalities');
+    return response.data;
+  },
+
   async listAwards() {
     const response = await apiClient.get<{ data: PublicAward[] }>("/api/public/awards");
     return response.data;
