@@ -101,11 +101,11 @@ function TitleCell({ award, showDuplicate }: { award: Award; showDuplicate: bool
 
 function WinnersList({ winners }: { winners: Award["winners"] }) {
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1.5 whitespace-normal">
       {winners.map((winner, index) => (
-        <li key={`${winner.name}-${index}`} className="flex flex-wrap items-center gap-2">
+        <li key={`${winner.name}-${index}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="font-medium">{winner.name}</span>
-          <Badge variant="outline">{RECIPIENT_TYPE_LABEL[winner.recipient_type]}</Badge>
+          <Badge variant="outline" className="whitespace-nowrap">{RECIPIENT_TYPE_LABEL[winner.recipient_type]}</Badge>
         </li>
       ))}
     </ul>
@@ -157,20 +157,20 @@ export function AwardsTable({
       }),
       columnHelper.accessor("category_id", {
         header: "Categoria",
-        cell: (info) => categoryName(info.row.original),
+        cell: (info) => <div className="whitespace-normal">{categoryName(info.row.original)}</div>,
       }),
       columnHelper.accessor("year", {
-        header: "Ano",
+        header: () => <div className="text-center">Ano</div>,
         cell: (info) => <div className="text-center">{info.getValue()}</div>,
       }),
       columnHelper.accessor("attachment_name", {
-        header: "Anexo",
+        header: () => <div className="text-center">Anexo</div>,
         cell: (info) =>
           info.getValue() ? (
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
+              className="mx-auto flex h-8 w-8"
               title={info.getValue() ?? undefined}
               aria-label={`Baixar anexo ${info.getValue()}`}
               onClick={() => download(info.row.original)}
@@ -194,7 +194,7 @@ export function AwardsTable({
         : []),
       columnHelper.display({
         id: "actions",
-        header: "Ações",
+        header: () => <div className="text-center">Ações</div>,
         cell: (info) => (
           <div className="flex gap-2 justify-center">
             <Button
@@ -265,6 +265,16 @@ export function AwardsTable({
             {categoryName(award)} · {award.year}
           </p>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label className="text-xs text-muted-foreground">Concedido por</Label>
+            <GrantedBy award={award} />
+          </div>
+          <div>
+            <Label className="text-xs text-muted-foreground">Abrangência</Label>
+            <p>{award.scope ? SCOPE_LABEL[award.scope] : '—'}</p>
+          </div>
+        </div>
         {showSubmitter && (
           <div>
             <Label className="text-xs text-muted-foreground">Origem</Label>
@@ -273,17 +283,17 @@ export function AwardsTable({
         )}
         <div>
           <Label className="text-xs text-muted-foreground">Descrição</Label>
-          <p>{award.description}</p>
+          <p className="wrap-anywhere">{award.description}</p>
         </div>
         {award.attachment_name && (
           <Button variant="outline" onClick={() => download(award)}>
-            <Paperclip className="h-4 w-4 mr-2" />
-            {award.attachment_name}
+            <Paperclip className="h-4 w-4" />
+            <span className="truncate">{award.attachment_name}</span>
           </Button>
         )}
-        <CardFooter className="flex gap-2 pt-2 border-t">
+        <CardFooter className="flex gap-2 px-0 sm:px-0 pt-2 border-t">
           <Button variant="outline" className="flex-1" onClick={() => onEdit(award)}>
-            {isToReview(award) ? <ClipboardCheck className="h-4 w-4 mr-2" /> : <Pencil className="h-4 w-4 mr-2" />}
+            {isToReview(award) ? <ClipboardCheck className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
             {isToReview(award) ? 'Confirmar' : 'Editar'}
           </Button>
           {onDiscard && isToReview(award) && canDiscard(award) && (
@@ -292,7 +302,7 @@ export function AwardsTable({
               className="flex-1 text-destructive hover:text-destructive"
               onClick={() => onDiscard(award)}
             >
-              <XCircle className="h-4 w-4 mr-2" />
+              <XCircle className="h-4 w-4" />
               Descartar
             </Button>
           )}
@@ -302,13 +312,13 @@ export function AwardsTable({
               className="flex-1 text-destructive hover:text-destructive"
               onClick={() => onDelete(award)}
             >
-              <Trash2 className="h-4 w-4 mr-2" />
+              <Trash2 className="h-4 w-4" />
               Excluir
             </Button>
           )}
           {onLeave && canLeave(award) && (
             <Button variant="outline" className="flex-1" onClick={() => onLeave(award)}>
-              <LogOut className="h-4 w-4 mr-2" />
+              <LogOut className="h-4 w-4" />
               Sair do prêmio
             </Button>
           )}
@@ -324,6 +334,8 @@ export function AwardsTable({
       isLoading={isLoading}
       emptyMessage={emptyMessage}
       renderMobileCard={renderMobileCard}
+      className="[&_th]:text-left"
+      desktopBreakpoint={showSubmitter ? "md" : "lg"}
     />
   );
 }

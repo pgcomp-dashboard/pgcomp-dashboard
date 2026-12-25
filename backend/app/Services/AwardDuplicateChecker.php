@@ -103,6 +103,51 @@ class AwardDuplicateChecker
         }
     }
 
+    /**
+     * O prêmio a revisar não tem categoria e por isso escapa da chave e da duplicata parcial.
+     * No cadastro manual ele é comparado pelo nome (CA-106 a CA-109): é recusado, sem como
+     * confirmar, se quem cadastra é envolvido no que já existe e pode revisá-lo. Quem não é
+     * envolvido não teria como resolver, então recebe o aviso de parecido.
+     *
+     * @throws AwardDuplicate
+     */
+    public function assertNotAwaitingReview(Award $draft, array $identities, bool $confirmSimilar): void
+    {
+        $toReview = $this->toReviewLike($draft, $identities);
+
+        $same = $toReview->first(fn (Award $award) => self::normalize($award->title) === self::normalize($draft->title)
+            && $award->grantor_id === $draft->grantor_id
+            && ($award->user_id === $draft->user_id || $award->winners->contains('user_id', $draft->user_id)));
+        if ($same) {
+            throw AwardDuplicate::awaitingReview($same->id);
+        }
+
+        if ($toReview->isNotEmpty() && ! $confirmSimilar) {
+            throw AwardDuplicate::similar(
+                $toReview->concat($this->similarTo($draft->award_category_id, $draft->year, $identities)),
+            );
+        }
+    }
+
+    /** @return Collection<int, Award> a revisar, do mesmo ano e nome, com pelo menos um premiado em comum */
+    private function toReviewLike(Award $draft, array $identities): Collection
+    {
+        $title = self::normalize($draft->title);
+        if ($title === '') {
+            return collect();
+        }
+
+        return Award::with('category', 'winners')
+            ->toReview()
+            ->where('year', $draft->year)
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Award $award) => array_intersect($this->identitiesOf($award->winners), $identities) !== []
+                && (self::isNamed($award, $title, '')
+                    || self::isNamed($draft, self::normalize($award->title), (string) $award->grantor?->name)))
+            ->values();
+    }
+
     public function awardIdWithKey(string $key, ?int $exceptAwardId = null): ?int
     {
         return Award::query()

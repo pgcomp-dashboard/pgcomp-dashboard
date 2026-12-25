@@ -199,9 +199,9 @@ export default function SystemConfigPage() {
             <TableCaption>Lista das últimas execuções do scraping</TableCaption>
             <TableHeader>
               <TableRow>
-                <TableHead className="font-medium">ID</TableHead>
-                <TableHead className="font-medium">Comando</TableHead>
-                <TableHead className="font-medium">Horário</TableHead>
+                <TableHead className="text-left font-medium">ID</TableHead>
+                <TableHead className="text-left font-medium">Comando</TableHead>
+                <TableHead className="text-left font-medium">Horário</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

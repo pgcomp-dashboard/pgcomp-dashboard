@@ -98,10 +98,10 @@ export default function FeaturedProductionsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Produção</TableHead>
-                    <TableHead>Ano</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead>Veículo</TableHead>
+                    <TableHead className="text-left">Produção</TableHead>
+                    <TableHead className="text-left">Ano</TableHead>
+                    <TableHead className="text-left">Tipo</TableHead>
+                    <TableHead className="text-left">Veículo</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -47,10 +47,10 @@ export function AdvisorStudentsTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Matrícula</TableHead>
-          <TableHead>Nome</TableHead>
-          <TableHead>Curso</TableHead>
-          <TableHead>Status</TableHead>
+          <TableHead className="text-left">Matrícula</TableHead>
+          <TableHead className="text-left">Nome</TableHead>
+          <TableHead className="text-left">Curso</TableHead>
+          <TableHead className="text-left">Status</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

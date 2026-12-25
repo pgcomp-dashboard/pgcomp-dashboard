@@ -35,14 +35,14 @@ export function CategoriesTable({
       }),
       columnHelper.display({
         id: "count",
-        header: "Prêmios",
+        header: () => <div className="text-center">Prêmios</div>,
         cell: (info) => (
           <div className="text-center">{info.row.original.awards_count ?? 0}</div>
         ),
       }),
       columnHelper.display({
         id: "actions",
-        header: "Ações",
+        header: () => <div className="text-center">Ações</div>,
         cell: (info) => (
           <div className="flex gap-2 justify-center">
             <Button
@@ -107,6 +107,7 @@ export function CategoriesTable({
       isLoading={isLoading}
       emptyMessage={emptyMessage}
       renderMobileCard={renderMobileCard}
+      className="[&_th]:text-left"
     />
   );
 }

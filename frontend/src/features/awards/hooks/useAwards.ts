@@ -1,5 +1,6 @@
 import { queryClient } from "@/lib/query-client";
 import { awardService, myAwardService } from "@/services/modules/award.service";
+import { publicService } from '@/services/modules/public.service';
 import { parseApiError } from "@/services/http-client";
 import { asAwardDuplicate, AwardOptionKind, lattesAwardsSummaryText } from "@/features/awards/types";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
@@ -10,6 +11,8 @@ const CATEGORIES_KEY = ["award-categories"];
 const DASHBOARD_KEY = ["awards-dashboard"];
 export const MY_AWARDS_KEY = ["my-awards"];
 const MY_CATEGORIES_KEY = ["my-award-categories"];
+/** Prêmios de todas as pessoas: página pública e "Todos os Prêmios". */
+const ALL_AWARDS_KEY = [ 'public', 'awards' ];
 const CLAIMABLE_KEY = ["my-claimable-awards"];
 const PEOPLE_KEY = ["award-people"];
 const PENDING_KEY = [ 'my-awards-pending-count' ];
@@ -82,7 +85,7 @@ function useIncludeMutation<TVars>(
 
 /** Depois de um envio do Lattes: prêmios a revisar, inclusões e contador podem ter mudado. */
 export function refreshAwardsAfterLattes() {
-  invalidate([ MY_AWARDS_KEY, PENDING_KEY, CLAIMABLE_KEY, AWARDS_KEY, OPTIONS_KEY ]);
+  invalidate([ MY_AWARDS_KEY, PENDING_KEY, CLAIMABLE_KEY, AWARDS_KEY, OPTIONS_KEY, ALL_AWARDS_KEY ]);
 }
 
 /** Contador de "Meus prêmios" (a revisar + inclusões sem ciência). Falha fica silenciosa. */
@@ -111,6 +114,11 @@ export function useAwardCandidates(
   });
 }
 
+/** Prêmios confirmados de todas as pessoas. */
+export function useAllAwards() {
+  return useQuery({ queryKey: ALL_AWARDS_KEY, queryFn: publicService.listAwards });
+}
+
 export function useAwards() {
   const awardsQuery = useQuery({
     queryKey: AWARDS_KEY,
@@ -120,7 +128,7 @@ export function useAwards() {
     queryKey: CATEGORIES_KEY,
     queryFn: awardService.listCategories,
   });
-  const awardKeys = [ AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY, PENDING_KEY, OPTIONS_KEY ];
+  const awardKeys = [ AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, MY_AWARDS_KEY, PENDING_KEY, OPTIONS_KEY, ALL_AWARDS_KEY ];
 
   // Categorias mostram a contagem de prêmios; o dashboard depende de ambos.
   return {
@@ -138,7 +146,7 @@ export function useAwards() {
     },
     categoryActions: {
       add: useAwardMutation(awardService.createCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY], "Categoria cadastrada com sucesso!"),
-      update: useAwardMutation(awardService.updateCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY, AWARDS_KEY, DASHBOARD_KEY], "Categoria atualizada com sucesso!"),
+      update: useAwardMutation(awardService.updateCategory, [ CATEGORIES_KEY, MY_CATEGORIES_KEY, AWARDS_KEY, DASHBOARD_KEY, ALL_AWARDS_KEY ], 'Categoria atualizada com sucesso!'),
       remove: useAwardMutation(awardService.deleteCategory, [CATEGORIES_KEY, MY_CATEGORIES_KEY], "Categoria excluída com sucesso!"),
     },
   };
@@ -212,7 +220,7 @@ export function useManageAwardOptions(kind: AwardOptionKind) {
     queryFn: () => awardService.listOptions(kind),
   });
   // O nome aparece nos prêmios: renomear atualiza as listagens também.
-  const keys = [ OPTIONS_KEY, AWARDS_KEY, MY_AWARDS_KEY ];
+  const keys = [ OPTIONS_KEY, AWARDS_KEY, MY_AWARDS_KEY, ALL_AWARDS_KEY ];
 
   return {
     query,
@@ -242,7 +250,7 @@ export function useMyAwards() {
   });
 
   // Mudanças aqui também alteram o que a coordenação vê.
-  const keys = [ MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, PENDING_KEY, OPTIONS_KEY ];
+  const keys = [ MY_AWARDS_KEY, CLAIMABLE_KEY, AWARDS_KEY, CATEGORIES_KEY, DASHBOARD_KEY, PENDING_KEY, OPTIONS_KEY, ALL_AWARDS_KEY ];
   // O erro aparece no próprio diálogo de envio, sem o aviso genérico.
   const importLattesMutation = useMutation({
     mutationFn: myAwardService.importLattes,

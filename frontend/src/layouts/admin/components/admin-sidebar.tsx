@@ -57,7 +57,7 @@ export function AdminSidebar() {
     pathname.startsWith("/admin/professors") ||
     pathname === "/admin/orientacoes";
   const isAwardsArea =
-    pathname === "/portal/awards" || pathname === "/admin/awards";
+    pathname.startsWith('/portal/awards') || pathname === '/admin/awards';
   const isInternationalizationArea =
     pathname === "/portal/internationalization" ||
     pathname === "/admin/internationalization";
@@ -184,7 +184,19 @@ export function AdminSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
-                      isActive={pathname === "/portal/awards"}
+                      isActive={pathname === '/portal/awards/all'}
+                      className="h-9 text-[12px]"
+                    >
+                      <Link to="/portal/awards/all">
+                        <Trophy className="h-4 w-4" />
+                        <span>Todos os Prêmios</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname === '/portal/awards' || pathname === '/portal/awards/new'}
                       className="h-9 text-[12px]"
                     >
                       <Link to="/portal/awards">

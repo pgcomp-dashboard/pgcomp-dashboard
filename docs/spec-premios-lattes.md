@@ -155,6 +155,14 @@ Status HTTP e mensagens seguem o formato de erro da API (422 com erro por campo;
 - **CA-104** (sem efeito desde a remoção da importação em lote, em 2026-12-20): A importação em lote pela interface recusa um premiado com tipo técnico, com a mensagem que lista os tipos aceitos.
 - **CA-105**: A API continua aceitando técnico administrativo como tipo de premiado no cadastro e na edição.
 
+### RF-22: Cadastro manual depois da importação (CA-106 a CA-110) — acrescentado em 2026-12-22
+
+- **CA-106**: Cadastrar à mão um prêmio com o mesmo ano, o mesmo nome normalizado e o mesmo concedente (ou nenhum nos dois) de um *prêmio a revisar* em que o usuário é envolvido, com um premiado em comum, resulta em 409 com o id do prêmio a revisar e a indicação de que ele está a revisar. Nada é criado, e não há como confirmar.
+- **CA-107**: Se o nome é o mesmo, mas o concedente difere ou falta em um dos dois, ou se o nome do Lattes já traz o concedente, o prêmio a revisar entra na lista de parecidos (409), junto com os da mesma categoria. Reenviado com confirmação, o cadastro é aceito.
+- **CA-108**: Quem não é envolvido no prêmio a revisar recebe o mesmo aviso de parecido e pode confirmar.
+- **CA-109**: Outro nome, outro ano, nenhum premiado em comum ou prêmio descartado não impedem o cadastro. Um prêmio cadastrado à mão e depois encontrado no Lattes continua um só (CA-59).
+- **CA-110** (interface, 2026-12-25): Os avisos de CA-106 e CA-107 levam à revisão do prêmio que já existe, quando o usuário pode revisá-lo. O que foi digitado prevalece, os campos em branco vêm do prêmio do Lattes e os premiados dos dois são somados. A revisão abre na própria página de cadastro.
+
 ## Casos de borda do backend por operação
 
 | Operação | Caso de borda | CA |
@@ -187,6 +195,10 @@ Status HTTP e mensagens seguem o formato de erro da API (422 com erro por campo;
 | | Quem confirma se retira dos premiados (não admin) | CA-76 |
 | | Não envolvido | CA-77 |
 | | Prêmio confirmado e reenvio do Lattes | CA-78 |
+| Cadastrar à mão | Já importado do Lattes, a revisar, do próprio usuário | CA-106 |
+| | Mesmo nome com concedente diferente ou ausente | CA-107 |
+| | A revisar de outra pessoa | CA-108 |
+| | Outro prêmio, ou descartado | CA-109 |
 | Descartar | Cadastrante / coordenação | CA-79 |
 | | Premiado não cadastrante / não envolvido | CA-80 |
 | | Prêmio confirmado | CA-81 |

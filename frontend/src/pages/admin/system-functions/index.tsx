@@ -57,9 +57,9 @@ export default function SystemFunctionsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Função</TableHead>
-              <TableHead>Descrição</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead className="text-left">Função</TableHead>
+              <TableHead className="text-left">Descrição</TableHead>
+              <TableHead className="text-left">Status</TableHead>
               <TableHead className="text-right">Ativar</TableHead>
             </TableRow>
           </TableHeader>

@@ -33,6 +33,8 @@ import StudentSetPasswordPage from '@/pages/auth/student-set-password';
 import WaitingApprovalPage from '@/pages/auth/waiting-approval';
 import NotFoundPage from '@/pages/not-found';
 import MyAwardsPage from '@/pages/user/awards';
+import AllAwardsPage from '@/pages/user/awards/all';
+import NewAwardPage from '@/pages/user/awards/new';
 import DefenseRequestsPage from '@/pages/user/defense-requests';
 import MyInternationalizationPage from '@/pages/user/internationalization';
 import PublicAwardsPage from '@/pages/public/awards';
@@ -106,6 +108,8 @@ export function AppRoutes() {
               </Route>
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="awards" element={<MyAwardsPage />} />
+              <Route path="awards/all" element={<AllAwardsPage />} />
+              <Route path="awards/new" element={<NewAwardPage />} />
               <Route path="defense-requests" element={<DefenseRequestsPage />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>

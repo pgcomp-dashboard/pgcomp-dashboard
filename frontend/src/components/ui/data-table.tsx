@@ -193,8 +193,8 @@ export function DataTable<TData, TValue>({
           // Skeleton cards
           <div className="flex flex-col gap-3">
             {Array.from({ length: 5 }).map((_, i) => (
-              <Card key={i}>
-                <CardContent className="space-y-3 p-4">
+              <Card key={i} className="py-0 sm:py-0">
+                <CardContent className="space-y-3 p-4 sm:p-6">
                   <Skeleton className="h-4 w-2/3" />
                   <Skeleton className="h-3 w-1/2" />
                   <div className="grid grid-cols-2 gap-2 pt-1">
@@ -209,8 +209,8 @@ export function DataTable<TData, TValue>({
         ) : rows.length > 0 ? (
           <div className="flex flex-col gap-3">
             {rows.map((row) => (
-              <Card key={row.id} className={getRowClassName?.(row)}>
-                <CardContent className="p-4">
+              <Card key={row.id} className={cn("py-0 sm:py-0", getRowClassName?.(row))}>
+                <CardContent className="p-4 sm:p-6">
                   {renderMobileCard?.(row)}
                 </CardContent>
               </Card>

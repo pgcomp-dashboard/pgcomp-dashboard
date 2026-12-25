@@ -118,6 +118,7 @@ export default function PublicInternationalizationPage() {
             isLoading={isLoading}
             emptyMessage="Nenhuma ação cadastrada ainda."
             renderMobileCard={renderMobileCard}
+            className="[&_th]:text-left"
           />
         </>
       )}

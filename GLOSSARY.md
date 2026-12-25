@@ -65,10 +65,10 @@ Cadastrante ou premiado vinculado de um prêmio.
 _Avoid_: Participante
 
 **Duplicata**:
-Prêmio com a mesma categoria, o mesmo ano, o mesmo nome do prêmio, o mesmo concedente e os mesmos premiados de outro já registrado.
+Prêmio com a mesma categoria, o mesmo ano, o mesmo nome do prêmio, o mesmo concedente e os mesmos premiados de outro já registrado. Um prêmio a revisar ainda não tem categoria nem todos os premiados: para um envolvido nele, cadastrar à mão outro com o mesmo ano, nome e concedente também é duplicata.
 
 **Duplicata parcial**:
-Prêmio com a mesma categoria e o mesmo ano de outro, com pelo menos um premiado em comum, que não é duplicata.
+Prêmio com a mesma categoria e o mesmo ano de outro, com pelo menos um premiado em comum, que não é duplicata. Com um prêmio a revisar, vale o mesmo nome do prêmio no lugar da categoria.
 _Avoid_: Prêmio parecido (fora da interface)
 
 **Reivindicar prêmio**:

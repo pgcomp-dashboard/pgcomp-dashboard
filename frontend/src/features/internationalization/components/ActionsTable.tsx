@@ -94,7 +94,7 @@ export function ActionsTable({
         : []),
       columnHelper.display({
         id: "actions",
-        header: "Ações",
+        header: () => <div className="text-center">Ações</div>,
         cell: (info) => (
           <div className="flex gap-2 justify-center">
             <Button
@@ -163,6 +163,7 @@ export function ActionsTable({
       isLoading={isLoading}
       emptyMessage={emptyMessage}
       renderMobileCard={renderMobileCard}
+      className="[&_th]:text-left"
     />
   );
 }

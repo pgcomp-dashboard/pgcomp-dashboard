@@ -33,7 +33,7 @@ const openDetails = (role?: 'user' | 'admin') => {
 
 const attachment = () => cy.contains('[role="dialog"] dt', 'Anexo').parent();
 
-describe('Anexo nos detalhes do prêmio', () => {
+describe('Anexo nos detalhes do prêmio', { viewportWidth: 1280 }, () => {
   it('não consulta nem mostra o anexo ao visitante', () => {
     cy.intercept('GET', /\/api\/(portal|admin)\//, cy.spy().as('restricted'));
     openDetails();

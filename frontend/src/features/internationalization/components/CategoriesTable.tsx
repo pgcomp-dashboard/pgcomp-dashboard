@@ -24,12 +24,12 @@ export function CategoriesTable({ categories, isLoading, onEdit, onDelete }: Cat
         cell: (info) => <div className="font-medium">{info.getValue()}</div>,
       }),
       columnHelper.accessor("actions_count", {
-        header: "Ações",
+        header: () => <div className="text-center">Ações</div>,
         cell: (info) => <div className="text-center">{info.getValue() ?? 0}</div>,
       }),
       columnHelper.display({
         id: "actions",
-        header: "Ações",
+        header: () => <div className="text-center">Ações</div>,
         cell: (info) => (
           <div className="flex gap-2 justify-center">
             <Button
@@ -94,6 +94,7 @@ export function CategoriesTable({ categories, isLoading, onEdit, onDelete }: Cat
       isLoading={isLoading}
       emptyMessage="Nenhuma categoria cadastrada."
       renderMobileCard={renderMobileCard}
+      className="[&_th]:text-left"
     />
   );
 }

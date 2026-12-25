@@ -46,7 +46,7 @@ const visit = (path = '/premios') => {
   cy.wait('@awards');
 };
 
-describe('Filtros da página pública de prêmios', () => {
+describe('Filtros da página pública de prêmios', { viewportWidth: 1280 }, () => {
   it('abre sem login e chama as pessoas de premiadas', () => {
     visit();
     count('4 prêmios');
@@ -215,6 +215,12 @@ describe('Filtros da página pública de prêmios', () => {
     cy.get('[role="dialog"]').should('contain.text', 'Não informado');
     cy.contains('[role="dialog"] button', 'Close').click();
     cy.focused().should('have.text', 'Prêmio 3');
+  });
+
+  it('mostra a tabela a partir de 768 px', () => {
+    cy.viewport(768, 900);
+    visit();
+    cy.contains('td', 'Google').should('be.visible');
   });
 
   it('abre os detalhes pelo cartão no celular', () => {

@@ -14,17 +14,21 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AwardCandidatesPanel } from '@/features/awards/components/AwardCandidatesPanel';
 import { DiscardAwardDialog } from '@/features/awards/components/DiscardAwardDialog';
 import { LattesAwardsImportDialog } from '@/features/awards/components/LattesAwardsImportDialog';
-import { AwardFormDialog } from "@/features/awards/components/AwardFormDialog";
+import { AwardFilters } from '@/features/awards/components/AwardFilters';
+import { AwardFormDialog } from '@/features/awards/components/AwardFormDialog';
 import { AwardsTable, ToReviewBadge } from '@/features/awards/components/AwardsTable';
+import { RegisterAwardButton } from '@/features/awards/components/RegisterAwardButton';
+import { SubmissionBlockedNotice } from '@/features/awards/components/SubmissionBlockedNotice';
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { useAwardsPendingCount, useMyAwards } from '@/features/awards/hooks/useAwards';
+import { useAwardFilters } from '@/features/awards/hooks/useAwardFilters';
+import { useAwardSubmissionAvailability } from '@/features/awards/hooks/useAwardSubmissionAvailability';
 import { Award, awardFullName, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, winnerNames } from '@/features/awards/types';
-import { useLattesXmlUploadAvailability } from '@/features/system-functions/hooks/useLattesXmlUploadAvailability';
 import useAuth from "@/hooks/auth";
 import { myAwardService } from "@/services/modules/award.service";
-import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, Plus, Trophy, UserCheck, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, Trophy, UserCheck, XCircle } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router';
 
 /** Área do usuário: prêmios em que ele é envolvido (cadastrante ou premiado vinculado). */
 export default function MyAwardsPage() {
@@ -32,9 +36,9 @@ export default function MyAwardsPage() {
   const auth = useAuth();
   const userId = auth?.user?.id;
   const isAdmin = !!auth?.isAdmin;
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [ searchParams ] = useSearchParams();
 
-  const [form, setForm] = useState<{ open: boolean; editing: Award | null }>({ open: false, editing: null });
+  const [ form, setForm ] = useState<{ open: boolean; editing: Award | null }>({ open: false, editing: null });
   const [awardToDelete, setAwardToDelete] = useState<Award | null>(null);
   const [awardToLeave, setAwardToLeave] = useState<Award | null>(null);
   const [ awardToDiscard, setAwardToDiscard ] = useState<Award | null>(null);
@@ -42,20 +46,12 @@ export default function MyAwardsPage() {
   const pendingTotal = pending.data?.total ?? 0;
 
   // Prêmios a revisar ficam numa seção própria; a tabela mostra só os confirmados.
-  const toReview = awards.filter(isToReview);
-  const confirmed = awards.filter((award) => !isToReview(award));
-  const inclusionNotices = confirmed.filter((award) => award.inclusion_notice);
+  const filters = useAwardFilters(awards);
+  const toReview = filters.filtered.filter(isToReview);
+  const confirmed = filters.filtered.filter((award) => !isToReview(award));
+  const inclusionNotices = awards.filter((award) => !isToReview(award) && award.inclusion_notice);
   const [ lattesOpen, setLattesOpen ] = useState(false);
   const submission = useAwardSubmissionAvailability();
-
-  // "Cadastrar prêmio" da página pública chega aqui com ?novo=1 (depois do login, se preciso).
-  useEffect(() => {
-    if (searchParams.get("novo") !== "1" || submission.isPending) return;
-    if (submission.canSubmit) setForm({ open: true, editing: null });
-    const next = new URLSearchParams(searchParams);
-    next.delete("novo");
-    setSearchParams(next, { replace: true });
-  }, [ searchParams, setSearchParams, submission.isPending, submission.canSubmit ]);
 
   const canDelete = useCallback(
     (award: Award) => isAdmin || award.submitted_by?.id === userId,
@@ -71,9 +67,12 @@ export default function MyAwardsPage() {
     [userId],
   );
 
+  // Links antigos do botão "Cadastrar prêmio", inclusive os que já foram por e-mail.
+  if (searchParams.get('novo') === '1') return <Navigate to="/portal/awards/new" replace />;
+
   return (
     <div className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-bold tracking-tight">
             Meus Prêmios
@@ -87,7 +86,7 @@ export default function MyAwardsPage() {
             Prêmios que você cadastrou ou em que é premiado. Cada prêmio é um só, compartilhado com as outras pessoas premiadas.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button asChild variant="ghost" className="flex gap-2">
             <Link to="/premios">
               <Trophy className="h-4 w-4" />
@@ -103,14 +102,7 @@ export default function MyAwardsPage() {
             <FileUp className="h-4 w-4" />
             Importar do Lattes
           </Button>
-          <Button
-            className="flex gap-2"
-            disabled={!submission.canSubmit}
-            onClick={() => setForm({ open: true, editing: null })}
-          >
-            <Plus className="h-4 w-4" />
-            Cadastrar Prêmio
-          </Button>
+          <RegisterAwardButton canSubmit={submission.canSubmit} />
         </div>
       </header>
 
@@ -137,6 +129,7 @@ export default function MyAwardsPage() {
         </div>
       ) : (
         <>
+          {(isLoading || awards.length > 0) && <AwardFilters filters={filters} isLoading={isLoading} />}
           <ToReviewSection
             awards={toReview}
             isLoading={isLoading}
@@ -157,19 +150,12 @@ export default function MyAwardsPage() {
       {isError ? null : !isLoading && awards.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
           <p className="text-muted-foreground">Você ainda não tem prêmios.</p>
-          <Button
-            className="gap-2"
-            disabled={!submission.canSubmit}
-            onClick={() => setForm({ open: true, editing: null })}
-          >
-            <Plus className="h-4 w-4" />
-            Cadastrar prêmio
-          </Button>
+          <RegisterAwardButton canSubmit={submission.canSubmit} />
         </div>
       ) : (
         <AwardsTable
           awards={confirmed}
-          emptyMessage="Nenhum prêmio confirmado ainda."
+          emptyMessage={filters.hasFilters ? 'Nenhum prêmio confirmado com esses filtros.' : 'Nenhum prêmio confirmado ainda.'}
           categories={categories}
           isLoading={isLoading}
           onEdit={(award) => setForm({ open: true, editing: award })}
@@ -202,11 +188,7 @@ export default function MyAwardsPage() {
           ) : undefined
         }
         onSave={async (input) => {
-          if (form.editing) {
-            await actions.update.mutateAsync({ id: form.editing.id, ...input });
-          } else {
-            await actions.add.mutateAsync(input);
-          }
+          if (form.editing) await actions.update.mutateAsync({ id: form.editing.id, ...input });
         }}
       />
       <LattesAwardsImportDialog
@@ -262,29 +244,6 @@ export default function MyAwardsPage() {
   );
 }
 
-/** Com o "Envio de XML Lattes" desligado, discente não cadastra nem importa prêmios; editar continua liberado. */
-function useAwardSubmissionAvailability() {
-  const availability = useLattesXmlUploadAvailability();
-  const isPending = availability.shouldCheck && availability.isLoading;
-
-  return {
-    isPending,
-    isBlocked: availability.isUnavailable,
-    canSubmit: !isPending && !availability.isUnavailable,
-    hasError: availability.hasError,
-  };
-}
-
-function SubmissionBlockedNotice({ hasError }: { hasError: boolean }) {
-  return (
-    <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-      {hasError
-        ? 'Não foi possível verificar se o envio de prêmios está disponível. Você ainda pode editar os prêmios que já tem.'
-        : 'O envio de prêmios por discentes está desligado pela coordenação. Você ainda pode editar os prêmios que já tem.'}
-    </p>
-  );
-}
-
 interface ToReviewSectionProps {
   awards: Award[];
   isLoading: boolean;
@@ -317,7 +276,7 @@ function ToReviewSection({ awards, isLoading, canDiscard, canLeave, onReview, on
       </div>
       <ul className="divide-y">
         {awards.map((award) => (
-          <li key={award.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <li key={award.id} className="flex flex-col gap-2 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 space-y-1">
               <p className="font-medium">{awardLabel(award)}</p>
               <p className="text-sm text-muted-foreground">
@@ -325,7 +284,7 @@ function ToReviewSection({ awards, isLoading, canDiscard, canLeave, onReview, on
               </p>
               <ToReviewBadge award={award} />
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
+            <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
               <Button className="gap-2" onClick={() => onReview(award)}>
                 <ClipboardCheck className="h-4 w-4" />
                 Revisar
@@ -428,7 +387,7 @@ function ClaimableSection({ awards, isLoading, isError, claimingId, onClaim }: C
         {awards.map((award) => {
           const winner = award.winners.find((w) => w.id === award.claimable_winner_id);
           return (
-            <li key={award.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <li key={award.id} className="flex flex-col gap-2 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="font-medium">{awardFullName(award) ?? award.category_name ?? 'Prêmio sem nome'}</p>
                 <p className="text-sm text-muted-foreground">

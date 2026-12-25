@@ -174,7 +174,7 @@ Regra da chave: `docs/adr/0001-chave-de-duplicata-de-premios.md`.
 - **CA-51**: O filtro de categoria é uma lista com busca, que ignora acentos, e mostra só os prêmios da categoria escolhida.
 - **CA-52**: Os filtros se combinam: um prêmio aparece só se atender a todos os filtros ativos. Quando nenhum prêmio atende, a página diz isso e oferece "Limpar filtros".
 - **CA-53**: Os filtros ativos ficam na URL. Abrir essa URL em outro navegador mostra os mesmos filtros e o mesmo resultado.
-- **CA-54**: "Cadastrar prêmio" abre o formulário de cadastro em "Meus prêmios" para quem está logado. O visitante é levado ao login e, depois de entrar, cai no formulário já aberto. Um docente ainda não aprovado vê a tela de aguardando aprovação.
+- **CA-54** (revisto em 2026-12-25): "Cadastrar prêmio" abre a página de cadastro (`/portal/awards/new`) para quem está logado. O visitante é levado ao login e, depois de entrar, cai nessa página. O endereço antigo (`/portal/awards?novo=1`) redireciona para ela. Um docente ainda não aprovado vê a tela de aguardando aprovação.
 
 ### RF-12: Visão da coordenação (CA-55)
 
@@ -252,7 +252,7 @@ Ficam aqui só as decisões de contrato e de forma. O "como" fica nos tickets e 
 - **Endpoints novos**, no portal, para usuário aprovado e em kebab-case: pessoas para escolher premiados, criar categoria, prêmios reivindicáveis, reivindicar premiado, sair do prêmio.
 - **Endpoints alterados**: "Meus prêmios" lista por envolvido; editar vale para envolvido; excluir só para o cadastrante. Toda exclusão do módulo responde 204: prêmio no portal, prêmio na coordenação, categoria e sair do prêmio. A listagem da coordenação inclui origem e marca. A listagem pública inclui o nome do prêmio.
 - **Autorização por registro**: checagem explícita que responde 403 no formato da API (sem policy).
-- **Front**: nenhuma rota nova. O formulário abre por parâmetro na URL de "Meus prêmios", e os filtros públicos ficam na URL da página pública. A listagem pública continua devolvendo a lista completa, e os filtros rodam no navegador. A mutation de salvar prêmio trata os próprios erros, sem o aviso genérico duplicado.
+- **Front** (revisto em 2026-12-25): o cadastro tem página própria (`/portal/awards/new`); "Meus prêmios" continua com os prêmios próprios e ganha os filtros da página pública. Os filtros ficam na URL. "Todos os Prêmios" (`/portal/awards/all`) mostra no portal os prêmios confirmados de todas as pessoas, com a mesma lista e os mesmos filtros da página pública. Editar e revisar continuam numa janela em "Meus prêmios". A listagem pública continua devolvendo a lista completa, e os filtros rodam no navegador. A mutation de salvar prêmio trata os próprios erros, sem o aviso genérico duplicado.
 - As decisões de padrão (D1 a D12) estão em `docs/padroes.md`, nas notas "Decidido para Prêmios".
 
 ## Decisões de teste
