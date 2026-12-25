@@ -120,10 +120,79 @@ describe('Filtros da página pública de prêmios', () => {
     count('2 prêmios de 4');
   });
 
-  it('ignora abrangência desconhecida na URL', () => {
-    visit('/premios?abrangencia=lunar');
+  [ 'lunar', 'toString' ].forEach((value) => {
+    it(`ignora abrangência desconhecida na URL: ${value}`, () => {
+      visit(`/premios?abrangencia=${value}`);
+      count('4 prêmios');
+      cy.get('#filter-scope').should('contain.text', 'Qualquer abrangência');
+    });
+  });
+
+  it('não deixa escolher um período invertido', () => {
+    visit('/premios?de=2024&ate=2025');
+    cy.get('#filter-to').click();
+    cy.contains('[role="option"]', '2023').should('have.attr', 'aria-disabled', 'true');
+    cy.contains('[role="option"]', '2024').should('not.have.attr', 'aria-disabled');
+    cy.get('body').type('{esc}');
+
+    choose('to', '2024');
+    cy.get('#filter-from').click();
+    cy.contains('[role="option"]', '2025').should('have.attr', 'aria-disabled', 'true');
+    cy.contains('[role="option"]', '2023').should('not.have.attr', 'aria-disabled');
+    cy.contains('[role="option"]', 'Qualquer').should('not.have.attr', 'aria-disabled');
+  });
+
+  it('põe em ordem o período invertido que vem no link', () => {
+    visit('/premios?de=2025&ate=2024');
+    count('2 prêmios de 4');
+    cy.get('#filter-from').should('contain.text', '2024');
+    cy.get('#filter-to').should('contain.text', '2025');
+
+    choose('from', '2023');
+    cy.location('search').should('eq', '?de=2023&ate=2025');
+  });
+
+  it('ignora ano que não é um ano', () => {
+    visit('/premios?de=abc&ate=20');
     count('4 prêmios');
-    cy.get('#filter-scope').should('contain.text', 'Qualquer abrangência');
+    cy.get('#filter-year').should('contain.text', 'Qualquer ano');
+  });
+
+  it('mostra o ano do link mesmo sem prêmio nele', () => {
+    visit('/premios?de=1999&ate=1999');
+    count('0 prêmios de 4');
+    cy.get('#filter-year').should('contain.text', '1999');
+  });
+
+  it('busca só pelo nome, não pelo tipo da pessoa', () => {
+    visit();
+    cy.get('#filter-person').click();
+    cy.get('[cmdk-input]').type('student');
+    cy.contains('Ninguém com esse nome entre os premiados.').should('be.visible');
+    cy.get('[cmdk-input]').clear();
+    cy.get('[cmdk-input]').type('souza ana');
+    cy.get('[role="option"]').should('have.length', 1).and('contain.text', 'Ána Souza');
+  });
+
+  it('mostra o filtro do link que não existe mais na lista', () => {
+    visit('/premios?categoria=Extinta&concedente=Antigo&pessoa=student:fulano');
+    count('0 prêmios de 4');
+    cy.get('#filter-category').should('contain.text', 'Extinta');
+    cy.get('#filter-grantor').should('contain.text', 'Antigo');
+    cy.get('#filter-person').should('contain.text', 'Pessoa não encontrada');
+  });
+
+  it('volta à primeira página ao filtrar', () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      award(i + 1, i === 0 ? 2020 : 2024, 'SBES', 'Best paper', 'national', [ [ 'Carla Mendes', 'professor' ] ]));
+    cy.intercept('GET', '**/api/public/awards', { data: many }).as('awards');
+    cy.visit('/premios');
+    cy.wait('@awards');
+    cy.contains('button', 'Próxima').click();
+    cy.contains('Página 2 de 2').should('be.visible');
+    choose('year', '2020');
+    count('1 prêmio de 12');
+    cy.contains('td', 'Prêmio 1').should('be.visible');
   });
 
   it('tem link na tela de login', () => {

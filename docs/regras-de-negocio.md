@@ -288,7 +288,7 @@ Código: `app/Services/AwardService.php`, `app/Services/AwardDuplicateChecker.ph
 ### 10.7 Listagem pública e dashboard
 
 - Só prêmios **confirmados** aparecem na página pública e contam no dashboard; os a revisar ficam de fora de todos os indicadores.
-- `GET /api/public/awards` (sem login, 60 req/min): os prêmios confirmados com nome, forma de concessão, concedente, ano, categoria, abrangência, descrição, link e premiados (**só nome e tipo** — sem e-mail, conta, cadastrante ou comprovante). Os filtros (ano ou período, pessoa, categoria, abrangência e concedente) se combinam, rodam no navegador e ficam na URL de `/premios`. O prêmio só guarda o ano, então não há filtro por dia ou mês.
+- `GET /api/public/awards` (sem login, 60 req/min): os prêmios confirmados com nome, forma de concessão, concedente, ano, categoria, abrangência, descrição, link e premiados (**só nome e tipo** — sem e-mail, conta, cadastrante ou comprovante). Os filtros (ano ou período, pessoa, categoria, abrangência e concedente) se combinam, rodam no navegador e ficam na URL de `/premios`. No período, o "Até" não aceita ano anterior ao "De", nem o contrário; um link com o período invertido é posto em ordem, e um valor que não é ano é ignorado. O prêmio só guarda o ano, então não há filtro por dia ou mês.
 - `/premio` redireciona para `/premios` com os mesmos filtros. A tela de login e "Meus prêmios" têm link para a página.
 - Dashboard da coordenação: totais por tipo de premiado (contando pessoas), por abrangência, por categoria e por ano; análise anual com prêmios nacionais/internacionais e prêmios com ao menos um discente/docente. Filtro por ano(s).
 

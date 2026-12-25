@@ -12,6 +12,7 @@ import {
 import { GrantedBy } from '@/features/awards/components/GrantedBy';
 import { SearchableFilter } from "@/features/awards/components/SearchableFilter";
 import { YearFilter } from "@/features/awards/components/YearFilter";
+import { parseYearRange } from '@/features/awards/year-range';
 import { awardFullName, AwardRecipientType, AwardScope, RECIPIENT_TYPE_LABEL, SCOPE_LABEL } from "@/features/awards/types";
 import PublicLayout from "@/layouts/public/public-layout";
 import { publicService, PublicAward } from "@/services/modules/public.service";
@@ -28,10 +29,10 @@ const ANY = "todos";
 /** Pessoa do filtro: tipo + nome normalizado, o mesmo critério da identidade de premiado sem conta. */
 const personKey = (type: AwardRecipientType, name: string) => `${type}:${normalizeText(name)}`;
 
-const SCOPE_PARAM: Record<string, AwardScope> = {
-  nacional: "national",
-  internacional: "international",
-};
+const SCOPE_PARAM = new Map<string, AwardScope>([
+  [ 'nacional', 'national' ],
+  [ 'internacional', 'international' ],
+]);
 
 const uniqueOptions = (names: (string | null)[]) =>
   [...new Set(names.filter((name) => name !== null))]
@@ -139,13 +140,12 @@ export default function PublicAwardsPage() {
   const [params, setParams] = useSearchParams();
   const awards = useMemo(() => data ?? [], [data]);
 
-  const from = params.get("de");
-  const to = params.get("ate");
+  const { from, to } = parseYearRange(params.get('de'), params.get('ate'));
   const person = params.get("pessoa");
   const category = params.get("categoria");
   const grantor = params.get("concedente");
   const scopeParam = params.get("abrangencia") ?? "";
-  const scope = SCOPE_PARAM[scopeParam] ?? null;
+  const scope = SCOPE_PARAM.get(scopeParam) ?? null;
   const onlyAward = params.get("premio");
 
   const updateParams = (changes: Record<string, string | null>) => {
@@ -245,6 +245,7 @@ export default function PublicAwardsPage() {
                   any: "Qualquer pessoa",
                   search: "Buscar pelo nome…",
                   empty: "Ninguém com esse nome entre os premiados.",
+                  missing: 'Pessoa não encontrada',
                 }}
                 disabled={isLoading}
               />
@@ -273,7 +274,7 @@ export default function PublicAwardsPage() {
                 <SelectTrigger id="filter-scope" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ANY}>Qualquer abrangência</SelectItem>
-                  {Object.entries(SCOPE_PARAM).map(([value, option]) => (
+                  {[ ...SCOPE_PARAM ].map(([value, option]) => (
                     <SelectItem key={value} value={value}>{SCOPE_LABEL[option]}</SelectItem>
                   ))}
                 </SelectContent>

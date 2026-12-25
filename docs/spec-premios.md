@@ -169,9 +169,9 @@ Regra da chave: `docs/adr/0001-chave-de-duplicata-de-premios.md`.
 
 - **CA-47**: Sem login, o visitante vê todos os prêmios, do mais recente para o mais antigo. Cada um mostra nome do prêmio (quando houver), ano, categoria, abrangência, descrição, link e premiados (nome e tipo).
 - **CA-48**: A listagem pública **nunca** expõe quem cadastrou, e-mail, anexo, marca de possível duplicata nem id de usuário. Ela também não aceita escrita.
-- **CA-49**: O filtro de anos tem "de" e "até", e os dois limites entram no resultado. Só "de" mostra daquele ano em diante; só "até", daquele ano para trás; "de" igual a "até" mostra um ano só.
+- **CA-49**: O filtro de anos tem "de" e "até", e os dois limites entram no resultado. Só "de" mostra daquele ano em diante; só "até", daquele ano para trás; "de" igual a "até" mostra um ano só. Não dá para escolher um período invertido; se ele vier na URL, é posto em ordem.
 - **CA-50**: O filtro de pessoa é uma lista com busca, que tem os nomes distintos dos premiados presentes na listagem, agrupados por tipo (Docentes, Discentes, Técnicos administrativos). Escolher um nome mostra os prêmios em que essa pessoa é premiada.
-- **CA-51**: O filtro de categoria mostra só os prêmios da categoria escolhida.
+- **CA-51**: O filtro de categoria é uma lista com busca, que ignora acentos, e mostra só os prêmios da categoria escolhida.
 - **CA-52**: Os filtros se combinam: um prêmio aparece só se atender a todos os filtros ativos. Quando nenhum prêmio atende, a página diz isso e oferece "Limpar filtros".
 - **CA-53**: Os filtros ativos ficam na URL. Abrir essa URL em outro navegador mostra os mesmos filtros e o mesmo resultado.
 - **CA-54**: "Cadastrar prêmio" abre o formulário de cadastro em "Meus prêmios" para quem está logado. O visitante é levado ao login e, depois de entrar, cai no formulário já aberto. Um docente ainda não aprovado vê a tela de aguardando aprovação.

@@ -22,11 +22,13 @@ interface YearFilterProps {
 function YearSelect({
   id,
   years,
+  isDisabled,
   value,
   onChange,
 }: {
   id: string;
   years: number[];
+  isDisabled: (year: number) => boolean;
   value: string | null;
   onChange: (year: string | null) => void;
 }) {
@@ -35,7 +37,9 @@ function YearSelect({
       <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
       <SelectContent className="max-h-72">
         <SelectItem value={ANY}>Qualquer</SelectItem>
-        {years.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}
+        {years.map((year) => (
+          <SelectItem key={year} value={String(year)} disabled={isDisabled(year)}>{year}</SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -46,6 +50,9 @@ export function YearFilter({ years, from, to, onChange, disabled }: YearFilterPr
   // Sem isto, os campos do período sumiriam sempre que "de" e "até" ficassem vazios ou iguais.
   const [ keepPeriod, setKeepPeriod ] = useState(false);
   const isPeriod = keepPeriod || from !== to;
+  // Um link pode trazer um ano sem prêmios: fora da lista, o campo apareceria vazio.
+  const options = [ ...new Set([ ...years, ...[ from, to ].filter((year) => year !== null).map(Number) ]) ]
+    .sort((a, b) => b - a);
 
   const chooseYear = (choice: string) => {
     setKeepPeriod(choice === PERIOD);
@@ -66,18 +73,30 @@ export function YearFilter({ years, from, to, onChange, disabled }: YearFilterPr
         <SelectContent className="max-h-72">
           <SelectItem value={ANY}>Qualquer ano</SelectItem>
           <SelectItem value={PERIOD}>Período…</SelectItem>
-          {years.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}
+          {options.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}
         </SelectContent>
       </Select>
       {isPeriod && (
         <div className="grid grid-cols-2 gap-2 pt-1">
           <div className="space-y-1.5">
             <Label htmlFor="filter-from" className="text-xs text-muted-foreground">De</Label>
-            <YearSelect id="filter-from" years={years} value={from} onChange={(year) => changePeriod(year, to)} />
+            <YearSelect
+              id="filter-from"
+              years={options}
+              isDisabled={(year) => to !== null && year > Number(to)}
+              value={from}
+              onChange={(year) => changePeriod(year, to)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="filter-to" className="text-xs text-muted-foreground">Até</Label>
-            <YearSelect id="filter-to" years={years} value={to} onChange={(year) => changePeriod(from, year)} />
+            <YearSelect
+              id="filter-to"
+              years={options}
+              isDisabled={(year) => from !== null && year < Number(from)}
+              value={to}
+              onChange={(year) => changePeriod(from, year)}
+            />
           </div>
         </div>
       )}
