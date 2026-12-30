@@ -39,11 +39,10 @@ class AwardSourceVisibilityTest extends TestCase
         $id = $this->socialMediaAward()->id;
 
         $award = $this->actingAs($this->admin)->getJson('/api/admin/awards')->assertOk()->json('data.0');
+        $this->assertSame($id, $award['id']);
         $this->assertSame('social_media', $award['source']);
         $this->assertSame('Redes sociais', $award['source_label']);
         $this->assertSame(self::POST, $award['post_url']);
-
-        $this->getJson("/api/admin/awards/{$id}")->assertOk()->assertJsonPath('data.post_url', self::POST);
     }
 
     public function test_ca96_public_listing_exposes_neither_source_nor_post_link(): void

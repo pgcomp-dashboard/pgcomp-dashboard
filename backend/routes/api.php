@@ -218,7 +218,7 @@ Route::group(['middleware' => ['auth:sanctum']], function () {
         Route::post('awards/{award}/candidates/{candidate}/include', [AwardController::class, 'includeInCandidate']);
         // Atualização via POST: multipart não é lido em PUT.
         Route::post('awards/{award}', [AwardController::class, 'update']);
-        Route::apiResource('awards', AwardController::class)->only(['index', 'show', 'destroy']);
+        Route::apiResource('awards', AwardController::class)->only(['index', 'destroy']);
 
         // Internacionalização
         Route::apiResource('internationalization-categories', InternationalizationCategoryController::class)->except(['show']);

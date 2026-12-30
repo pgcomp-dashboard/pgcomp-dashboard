@@ -1,5 +1,6 @@
 import AppLogo from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
+import useAuth from "@/hooks/auth";
 import { cn } from "@/lib/utils";
 import { Link, NavLink } from "react-router";
 
@@ -18,6 +19,8 @@ export default function PublicLayout({
   description: string;
   children: React.ReactNode;
 }) {
+  const auth = useAuth();
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b">
@@ -41,9 +44,11 @@ export default function PublicLayout({
               </NavLink>
             ))}
           </nav>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/login">Entrar</Link>
-          </Button>
+          {!auth?.isLoading && (
+            <Button asChild variant="outline" size="sm">
+              {auth?.isAuthenticated ? <Link to="/">Voltar ao portal</Link> : <Link to="/login">Entrar</Link>}
+            </Button>
+          )}
         </div>
       </header>
 
