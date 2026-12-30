@@ -66,6 +66,11 @@ class AwardReviewTest extends TestCase
         return array_column($this->myAwards($user), 'id');
     }
 
+    private function adminAwardIds(): array
+    {
+        return array_column($this->actingAs($this->admin())->getJson('/api/admin/awards')->assertOk()->json('data'), 'id');
+    }
+
     private function publicIds(): array
     {
         return array_column($this->getJson('/api/public/awards')->assertOk()->json('data'), 'id');
@@ -220,7 +225,7 @@ class AwardReviewTest extends TestCase
 
         $this->assertSame([], $this->myAwards($this->ana));
         $this->assertSame([], $this->myAwards($this->carla));
-        $this->actingAs($this->admin())->getJson("/api/admin/awards/{$id}")->assertNotFound();
+        $this->assertNotContains($id, $this->adminAwardIds());
 
         $this->upload($this->ana, [$this->lattesItem('Menção Honrosa no CTD', 2024)])
             ->assertJsonPath('awards_summary.already_existing', 1)
@@ -383,7 +388,7 @@ class AwardReviewTest extends TestCase
             ->assertJsonPath('data.winners.1.user_id', $this->ana->id);
 
         $this->assertSame([$candidate], $this->myAwardIds($this->ana));
-        $this->actingAs($this->admin())->getJson("/api/admin/awards/{$id}")->assertNotFound();
+        $this->assertNotContains($id, $this->adminAwardIds());
 
         // O item do Lattes da Ana aponta para o candidato: o reenvio conta como já existente.
         $this->upload($this->ana, [$this->lattesItem('Melhor artigo SBES', 2024)])

@@ -46,6 +46,19 @@ const visit = (path = '/premios') => {
   cy.wait('@awards');
 };
 
+/** Abre a página com sessão; com `ready`, a resposta de `/api/user` só sai quando ele resolve. */
+const visitLoggedIn = (path: string, ready?: Promise<void>) => {
+  cy.intercept('GET', '**/api/**', { data: [] });
+  cy.intercept('GET', '**/api/user', async (req) => {
+    await ready;
+    req.reply({ id: 1, name: 'Ana', type: 'professor', is_approved: true });
+  });
+  cy.intercept('GET', '**/api/public/awards', { data: awards });
+  cy.visit(path, {
+    onBeforeLoad: ({ localStorage }) => localStorage.setItem('auth-token', 'token-de-teste'),
+  });
+};
+
 describe('Filtros da página pública de prêmios', { viewportWidth: 1280 }, () => {
   it('abre sem login e chama as pessoas de premiadas', () => {
     visit();
@@ -238,16 +251,40 @@ describe('Filtros da página pública de prêmios', { viewportWidth: 1280 }, () 
     count('4 prêmios');
   });
 
-  it('tem link em "Meus Prêmios"', () => {
-    cy.intercept('GET', '**/api/**', { data: [] });
-    cy.intercept('GET', '**/api/user', { id: 1, name: 'Ana', type: 'professor', is_approved: true });
-    cy.intercept('GET', '**/api/public/awards', { data: awards });
-    cy.visit('/portal/awards', {
-      onBeforeLoad: ({ localStorage }) => localStorage.setItem('auth-token', 'token-de-teste'),
-    });
+  it('não tem link em "Meus Prêmios"', () => {
+    visitLoggedIn('/portal/awards');
     cy.contains('h1', 'Meus Prêmios').should('be.visible');
-    cy.contains('a', 'Ver prêmios do programa').click();
-    cy.location('pathname').should('eq', '/premios');
+    cy.contains('button', 'Importar do Lattes').should('be.visible');
+    cy.get('a[href^="/premios"]').should('not.exist');
+  });
+});
+
+describe('Cabeçalho das páginas públicas', { viewportWidth: 1280 }, () => {
+  it('mostra "Entrar" a quem não tem sessão', () => {
+    visit();
+    cy.contains('header a', 'Entrar').should('have.attr', 'href', '/login');
+    cy.contains('header a', 'Voltar ao portal').should('not.exist');
+  });
+
+  [ '/premios', '/internacionalizacao' ].forEach((path) => {
+    it(`mostra "Voltar ao portal" a quem tem sessão em ${path}`, () => {
+      visitLoggedIn(path);
+      cy.contains('header a', 'Voltar ao portal').should('be.visible');
+      cy.contains('header a', 'Entrar').should('not.exist');
+      cy.contains('header a', 'Voltar ao portal').click();
+      cy.location('pathname').should('eq', '/');
+    });
+  });
+
+  it('não mostra "Entrar" enquanto a sessão carrega', () => {
+    let release: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    visitLoggedIn('/premios', released);
     count('4 prêmios');
+    cy.contains('header a', 'Entrar').should('not.exist');
+    cy.contains('header a', 'Voltar ao portal').should('not.exist').then(() => release());
+    cy.contains('header a', 'Voltar ao portal').should('be.visible');
   });
 });

@@ -176,6 +176,15 @@ class AwardClaimTest extends TestCase
         ]))->assertStatus(409)->assertJsonPath('errors.0.description', 'Este prêmio já está registrado.');
     }
 
+    /** O prêmio como a coordenação o vê na lista. */
+    private function adminAward(User $admin, int $id): array
+    {
+        $award = collect($this->actingAs($admin)->getJson('/api/admin/awards')->assertOk()->json('data'))->firstWhere('id', $id);
+        $this->assertNotNull($award);
+
+        return $award;
+    }
+
     public function test_ca34_ca35_deletion_that_creates_twins_marks_newer_until_resolved(): void
     {
         $ana = User::factory()->create(['name' => 'Ana Souza', 'type' => 'student']);
@@ -187,13 +196,11 @@ class AwardClaimTest extends TestCase
         $ana->delete();
 
         $admin = User::factory()->admin()->create(['type' => 'professor', 'is_approved' => true]);
-        $this->actingAs($admin)->getJson("/api/admin/awards/{$newer->id}")
-            ->assertJsonPath('data.possible_duplicate_of', $older);
+        $this->assertSame($older, $this->adminAward($admin, $newer->id)['possible_duplicate_of']);
 
         // CA-35: excluir o mais antigo desfaz a coincidência.
         $this->actingAs($admin)->deleteJson("/api/admin/awards/{$older}")->assertNoContent();
-        $this->actingAs($admin)->getJson("/api/admin/awards/{$newer->id}")
-            ->assertJsonPath('data.possible_duplicate_of', null);
+        $this->assertNull($this->adminAward($admin, $newer->id)['possible_duplicate_of']);
 
         // Com a marca limpa, o prêmio voltou a ter chave: um igual é duplicata.
         $this->actingAs($this->carla)->postJson('/api/portal/awards', $this->payload([
@@ -215,8 +222,7 @@ class AwardClaimTest extends TestCase
         ], ['title' => 'Best Paper – SBRC 2024', 'confirm_similar' => true]))->assertOk();
 
         $admin = User::factory()->admin()->create(['type' => 'professor', 'is_approved' => true]);
-        $this->actingAs($admin)->getJson("/api/admin/awards/{$newer->id}")
-            ->assertJsonPath('data.possible_duplicate_of', null);
+        $this->assertNull($this->adminAward($admin, $newer->id)['possible_duplicate_of']);
     }
 
     public function test_ca55_marked_award_can_be_edited_without_undoing_the_coincidence(): void

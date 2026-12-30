@@ -39,11 +39,6 @@ class AwardController extends Controller
         return AwardResource::collection($awards);
     }
 
-    public function show(Award $award)
-    {
-        return new AwardResource($award->load('category', 'user', 'winners'));
-    }
-
     /**
      * Atualiza via POST porque o PHP não lê multipart em PUT.
      */

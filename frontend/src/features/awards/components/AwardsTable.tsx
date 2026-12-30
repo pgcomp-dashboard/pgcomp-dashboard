@@ -46,7 +46,7 @@ function PossibleDuplicateBadge({ award }: { award: Award }) {
   if (!award.possible_duplicate_of) return null;
   return (
     <Link
-      to={`/premios?premio=${award.possible_duplicate_of}`}
+      to={`/portal/awards/all?premio=${award.possible_duplicate_of}`}
       target="_blank"
       className={cn(badgeVariants({ variant: "destructive" }), "w-fit hover:underline")}
       title="Ficou igual a um prêmio mais antigo. Abra o outro prêmio e edite ou exclua um dos dois."

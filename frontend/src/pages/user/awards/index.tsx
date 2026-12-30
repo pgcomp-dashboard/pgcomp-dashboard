@@ -26,9 +26,9 @@ import { useAwardSubmissionAvailability } from '@/features/awards/hooks/useAward
 import { Award, awardFullName, awardLabel, isToReview, RECIPIENT_TYPE_LABEL, winnerNames } from '@/features/awards/types';
 import useAuth from "@/hooks/auth";
 import { myAwardService } from "@/services/modules/award.service";
-import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, Trophy, UserCheck, XCircle } from 'lucide-react';
+import { Check, ClipboardCheck, FileUp, Info, Loader2, LogOut, UserCheck, XCircle } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 
 /** Área do usuário: prêmios em que ele é envolvido (cadastrante ou premiado vinculado). */
 export default function MyAwardsPage() {
@@ -87,12 +87,6 @@ export default function MyAwardsPage() {
           </p>
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Button asChild variant="ghost" className="flex gap-2">
-            <Link to="/premios">
-              <Trophy className="h-4 w-4" />
-              Ver prêmios do programa
-            </Link>
-          </Button>
           <Button
             variant="outline"
             className="flex gap-2"

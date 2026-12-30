@@ -356,7 +356,7 @@ export function AwardForm({
                 ) : (
                   <p>
                     Este prêmio já está registrado.{' '}
-                    <Link to={`/premios?premio=${duplicateOf.id}`} target="_blank" className="font-medium text-primary underline underline-offset-4">
+                    <Link to={`/portal/awards/all?premio=${duplicateOf.id}`} target="_blank" className="font-medium text-primary underline underline-offset-4">
                       Ver o prêmio registrado
                     </Link>
                     . Se você participa dele, ele já aparece em "Meus prêmios" ou em "Prêmios que podem ser seus".
