@@ -395,7 +395,7 @@ Visibilidade da lista no portal: as solicitações do próprio discente, as dos 
   - o **orientador** só pode ser titular e no máximo uma vez;
   - membro escolhido da lista precisa ser **docente**;
   - todo membro precisa de **Lattes** ou **ORCID**/perfil institucional.
-- **Composição mínima** (Art. 2º e 5º–8º): pelo menos **5 indicados além do orientador**, dos quais **≥ 2 suplentes**; mínimo de titulares e de externos conforme a tabela; **≥ 1 titular do PGCOMP** (o orientador conta, se estiver na banca). Externo = não é docente do portal e a afiliação não contém "PGCOMP".
+- **Composição mínima** (Art. 2º e 5º–8º): pelo menos **5 indicados no total** (incluindo o orientador se ocupar uma vaga), dos quais **≥ 2 suplentes**; mínimo de titulares e de externos conforme a tabela; **≥ 1 titular do PGCOMP** (o orientador conta, se estiver na banca). Externo = não é docente do portal e a afiliação não contém "PGCOMP".
 - **Data e horário**: obrigatórios e com formato válido. A data pode ser passada. De hoje até menos de **30 dias** (Art. 3º) gera só aviso na tela.
 - **Concorrência**: cada gravação incrementa `version`; se outra pessoa alterou depois que o usuário abriu, a gravação é recusada (409) dizendo quem e quando.
 - **CPF/Passaporte** dos membros é gravado **cifrado** (APP_KEY); sem chave válida, nada é salvo (503). Nunca sai na listagem nem no e-mail à lista.

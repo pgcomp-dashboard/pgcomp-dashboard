@@ -15,8 +15,8 @@ use App\Models\User;
  * Tipos de campo: text, textarea, date (Y-m-d), time (H:i), confirm (caixa "Sim")
  * e member (pessoa da banca, ver CommitteeMember).
  *
- * Banca (Art. 2º e 5º a 8º): o orientador vem sugerido como Titular 1 e pode sair. Ele não é
- * "indicado": com ele, são 5 indicados + o orientador (6 nomes). A lista de indicados é
+ * Banca (Art. 2º e 5º a 8º): o orientador vem sugerido como Titular 1 e pode sair.
+ * Ele conta entre os indicados apenas se ocupar uma vaga. A lista de indicados é
  * ordenada (o Colegiado respeita a ordem): titulares primeiro, depois suplentes. Os mínimos
  * de cada tipo estão em COMPOSITION e são conferidos por DefenseRequestRules::composition.
  *
@@ -35,7 +35,7 @@ class DefenseRequestForms
      */
     public const VERSION = 4;
 
-    /** Art. 2º: pelo menos 5 indicados (doutores) além do orientador, dos quais ao menos 2 suplentes. */
+    /** Art. 2º: pelo menos 5 indicados (doutores) no total, dos quais ao menos 2 suplentes. */
     public const MIN_NOMINEES = 5;
 
     public const MIN_SUBSTITUTES = 2;

@@ -145,18 +145,17 @@ class DefenseRequestPersonaTest extends TestCase
             ->assertForbidden();
     }
 
-    /** Só as vagas obrigatórias, com o orientador numa delas: 4 indicados não bastam (Art. 2º pede 5); a defesa de doutorado já tem 5. */
+    /** As vagas obrigatórias bastam com o orientador como um dos titulares. */
     public function test_flow_required_slots_alone_follow_the_five_nominee_minimum(): void
     {
         $advisor = $this->professor();
         foreach (DefenseRequestForms::types() as $type) {
             $level = DefenseRequestForms::TYPE_MATRIX[$type]['level'];
             $student = $this->student($advisor, $level === 'doutorado' ? $this->doutorado : $this->mestrado);
-            $response = $this->actingAs($advisor)->postJson(self::URL, [
+            $this->actingAs($advisor)->postJson(self::URL, [
                 'type' => $type, 'student_user_id' => $student->id,
                 'data' => ['member_1' => $this->member($advisor->name, 'PGCOMP/UFBA', $advisor->id)] + $this->answers($type, optional: false),
-            ]);
-            $type === 'doctoral_defense' ? $response->assertCreated() : $response->assertStatus(422);
+            ])->assertCreated();
         }
     }
 

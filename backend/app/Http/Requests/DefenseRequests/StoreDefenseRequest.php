@@ -100,7 +100,18 @@ class StoreDefenseRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
-            if ($validator->errors()->isNotEmpty() || ! ($student = $this->student())) {
+            if ($validator->errors()->isNotEmpty()) {
+                // Uma vaga vazia já falha no required. Mostre também quantos indicados faltam.
+                if ($this->intent() !== self::DRAFT && $validator->errors()->hasAny(['data.member_*', 'data.substitute_*'])) {
+                    $members = DefenseRequestRules::members($this->input('type'), (array) $this->input('data'));
+                    if ($message = DefenseRequestRules::nomineeError($members->count())) {
+                        $validator->errors()->add('data.committee', $message);
+                    }
+                }
+
+                return;
+            }
+            if (! ($student = $this->student())) {
                 return;
             }
 

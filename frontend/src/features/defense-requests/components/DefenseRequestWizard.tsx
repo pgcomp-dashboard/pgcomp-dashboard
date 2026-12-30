@@ -786,19 +786,18 @@ function TextField({ field, value, onChange, error }: { field: DefenseFormField;
   );
 }
 
-/** Contagem da banca, para comparar com a resolução. O orientador é titular, mas não é indicado. */
+/** O orientador só conta entre os indicados se ocupar uma vaga. */
 function compositionCount(form: DefenseForm, answers: DefenseAnswers, advisors: MemberValue[]) {
   const filled = form.fields
     .filter((f) => f.type === "member" && isMember(answers[f.key]) && (answers[f.key] as MemberValue).name.trim())
     .map((f) => ({ substitute: !!f.substitute, member: answers[f.key] as MemberValue, advisor: isOneOf(answers[f.key] as MemberValue, advisors) }));
-  const nominees = filled.filter((m) => !m.advisor);
   const titulares = filled.filter((m) => !m.substitute);
+  const others = filled.filter((m) => !m.advisor);
   return {
-    nominees: nominees.length,
+    nominees: others.length + Number(titulares.some((m) => m.advisor)),
     titulares: titulares.length,
-    substitutes: nominees.filter((m) => m.substitute).length,
+    substitutes: others.filter((m) => m.substitute).length,
     externos: titulares.filter((m) => !m.advisor && isExternalMember(m.member)).length,
-    hasAdvisor: titulares.some((m) => m.advisor),
   };
 }
 
@@ -808,7 +807,10 @@ function compositionProblems(form: DefenseForm, answers: DefenseAnswers, advisor
   const n = compositionCount(form, answers, advisors);
   const problems: string[] = [];
   const missing = c.min_nominees - n.nominees;
-  if (missing > 0) problems.push(`Falta${missing > 1 ? "m" : ""} ${missing} indicado${missing > 1 ? "s" : ""} (mínimo ${c.min_nominees}, fora o orientador).`);
+  if (missing > 0) {
+    const message = missing === 1 ? 'Falta 1 indicado' : `Faltam ${missing} indicados`;
+    problems.push(`${message} (mínimo ${c.min_nominees} no total).`);
+  }
   if (n.substitutes < c.min_substitutes) problems.push(`Mínimo de ${c.min_substitutes} suplentes.`);
   if (n.titulares < c.titulares) problems.push(`Mínimo de ${c.titulares} titulares.`);
   if (n.externos < c.externos) problems.push(`Mínimo de ${c.externos} titular${c.externos > 1 ? "es" : ""} externo${c.externos > 1 ? "s" : ""} ao PGCOMP.`);
@@ -890,9 +892,9 @@ function CommitteeStep({
   };
   const hasValue = (f: DefenseFormField) => isMember(answers[f.key]) && !!(answers[f.key] as MemberValue).name;
 
-  // A regra pede mais indicados do que as vagas obrigatórias somam: as que faltam já vêm abertas.
+  // Só abra vagas extras se o mínimo de indicados superar as vagas obrigatórias.
   const requiredSlots = fields.filter((f) => f.required).length;
-  const extraSlots = form ? Math.max(0, form.composition.min_nominees + 1 - requiredSlots) : 0;
+  const extraSlots = form ? Math.max(0, form.composition.min_nominees - requiredSlots) : 0;
   const count = form ? compositionCount(form, answers, people.advisors) : null;
 
   const renderGroup = (title: string, hint: string | null, group: DefenseFormField[], auto: number, status: [string, boolean][]) => {
@@ -956,7 +958,7 @@ function CommitteeStep({
     <div className="max-w-3xl space-y-6">
       {(emptyRequired || errors.committee) && (
         <p role="alert" className="text-sm font-medium text-destructive">
-          {emptyRequired ? "Preencha as vagas em vermelho." : errors.committee}
+          {errors.committee ?? 'Preencha as vagas em vermelho.'}
         </p>
       )}
       {renderGroup(

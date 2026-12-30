@@ -100,12 +100,21 @@ class DefenseRequestResolutionTest extends TestCase
     /** Art. 2º: pelo menos 5 indicados, ao menos 2 suplentes. */
     public function test_art_2_at_least_five_nominees_with_two_substitutes(): void
     {
-        $four = $this->answers('masters_qualification', [$this->external('T1'), $this->external('T2')], [$this->external('S1'), $this->external('S2')]);
-        $response = $this->submitFor($this->master, 'masters_qualification', $four)->assertStatus(422);
-        $this->assertStringContainsString('pelo menos 5', $this->errors($response));
+        $type = 'masters_defense';
+        $others = [$this->external('T2'), $this->external('T3')];
+        $subs = [$this->external('S1'), $this->external('S2')];
 
-        $five = $this->answers('masters_qualification', [$this->external('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2')]);
-        $this->submitFor($this->master, 'masters_qualification', $five)->assertCreated();
+        foreach ([$this->advisorMember(), $this->internal('T1')] as $first) {
+            $four = $this->answers($type, [$first, ...$others], [$subs[0]], withAdvisor: false);
+            $response = $this->submitFor($this->master, $type, $four)->assertStatus(422)
+                ->assertJsonFragment(['field' => 'data.substitute_2'])
+                ->assertJsonFragment(['field' => 'data.committee']);
+            $this->assertStringContainsString('Falta 1 indicado', $this->errors($response));
+            $this->assertContains(['data.committee', 'Falta 1 indicado (mínimo 5 no total).'], DefenseRequestRules::composition($this->master, $type, $four));
+        }
+
+        $five = $this->answers($type, $others, $subs);
+        $this->submitFor($this->master, $type, $five)->assertCreated();
     }
 
     /** Art. 2º: 5 titulares e 1 suplente não bastam. */
@@ -135,7 +144,7 @@ class DefenseRequestResolutionTest extends TestCase
         }
     }
 
-    /** Art. 8º: defesa de doutorado pede 3 titulares além do orientador, 2 deles externos. */
+    /** Art. 8º: defesa de doutorado pede 4 titulares, 2 deles externos. */
     public function test_art_8_doctoral_defense_needs_two_external_titulares(): void
     {
         $oneExternal = $this->answers('doctoral_defense', [$this->external('E1'), $this->internal('I1'), $this->internal('I2')], [$this->external('S1'), $this->external('S2')]);

@@ -282,14 +282,9 @@ class DefenseRequestMembersTest extends TestCase
         ];
         $subs = fn (int $n) => array_map(fn ($i) => $this->external("Sup {$i}"), range(1, $n));
 
-        // Com o orientador: 5 indicados + ele = 6 nomes.
-        $this->send($type, $this->answers($type, [$this->advisorMember(), ...$people(3, 0)], $subs(2)))->assertCreated();
-        // 5 nomes contando com ele: só 4 indicados.
-        $response = $this->send($type, $this->answers($type, [$this->advisorMember(), ...$people($min - 1, 0)], $subs(4 - ($min - 1) < 2 ? 2 : 4 - ($min - 1))));
-        if ($min - 1 + max(2, 4 - ($min - 1)) < 5) {
-            $response->assertStatus(422);
-            $this->assertStringContainsString('além do orientador', $this->messages($response));
-        }
+        // O orientador ocupa uma das vagas obrigatórias e conta no total.
+        $this->send($type, $this->answers($type, [$this->advisorMember(), ...$people($min - 1, 0)], $subs(2)))->assertCreated();
+
         // O orientador não é externo, mesmo digitado à mão com outra afiliação.
         if ($externals) {
             $typed = ['user_id' => null, 'affiliation' => 'UFPE'] + $this->advisorMember();
@@ -310,6 +305,10 @@ class DefenseRequestMembersTest extends TestCase
     public function test_advisor_never_takes_two_slots_nor_a_substitute_slot_nor_counts_twice(): void
     {
         $type = 'masters_defense';
+        $repeated = [$this->advisorMember(), $this->external('T2'), $this->advisorMember()];
+        $response = $this->send($type, $this->answers($type, $repeated))->assertStatus(422)->assertJsonFragment(['field' => 'data.member_3']);
+        $this->assertStringContainsString('Falta 1 indicado', $this->messages($response));
+
         $disguises = [
             'cadastro' => $this->advisorMember(['email' => 'x@example.org']),
             'nome' => $this->external('ana  orientadora'),
@@ -317,12 +316,11 @@ class DefenseRequestMembersTest extends TestCase
             'ORCID' => $this->external('Outro Nome', ['orcid' => '0000-0001-5109-3700']),
             'ORCID no Lattes' => $this->external('Outro Nome', ['lattes' => 'https://orcid.org/0000-0001-5109-3700']),
         ];
-        foreach ($disguises as $case => $member) {
+        foreach ($disguises as $member) {
             $base = [$this->advisorMember(), $this->external('T2'), $this->external('T3'), $this->external('T4'), $member];
             $this->send($type, $this->answers($type, $base))->assertStatus(422)->assertJsonFragment(['field' => 'data.member_5']);
-            // Sozinho, disfarçado, também não conta como indicado (4 indicados).
-            $response = $this->send($type, $this->answers($type, [$member, $this->external('T2'), $this->external('T3')]))->assertStatus(422);
-            $this->assertStringContainsString('falta(m) 1', $this->messages($response), $case);
+            // Reconhecido por qualquer marca, ele conta como um dos cinco.
+            $this->send($type, $this->answers($type, [$member, $this->external('T2'), $this->external('T3')]))->assertCreated();
             // Suplente não.
             $response = $this->send($type, $this->answers($type, [$this->internal('T1'), $this->external('T2'), $this->external('T3')], [$this->external('S1'), $this->external('S2'), $member]));
             $response->assertStatus(422)->assertJsonFragment(['field' => 'data.substitute_3']);

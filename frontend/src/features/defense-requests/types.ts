@@ -196,8 +196,9 @@ export const STAGE_LABEL: Record<DefenseStage, string> = { qualification: 'Quali
 
 /** Mínimos da banca em uma linha (cards e resumo do tipo no wizard). */
 export const compositionSummary = ({ composition: c }: DefenseForm) =>
-  `${c.min_nominees}+ indicados além do orientador · ${c.titulares}+ titulares` +
-  (c.externos ? ` · ${c.externos}+ externo${c.externos > 1 ? 's' : ''}` : '');
+  `${c.min_nominees}+ indicados no total · ${c.titulares}+ titulares` +
+  (c.externos ? ` · ${c.externos}+ externo${c.externos > 1 ? 's' : ''}` : '') +
+  ` · ${c.min_substitutes}+ suplentes`;
 
 /** Externo ao PGCOMP: não é docente do portal e a afiliação não é o PGCOMP (igual à API). */
 export const isExternalMember = (member: MemberValue) => !member.user_id && !/pgcomp/i.test(member.affiliation ?? '');

@@ -123,26 +123,36 @@ class DefenseRequestRules
         return $errors;
     }
 
-    /**
-     * Composição mínima da Resolução nº 05/2026 (Art. 2º e 5º a 8º): pelo menos 5 indicados
-     * além do orientador, 2 deles suplentes; o mínimo de titulares (o orientador, quando está
-     * na banca, é um deles) e de externos; e ao menos 1 titular do PGCOMP.
-     */
+    /** A vaga obrigatória vazia também deve informar quantos indicados faltam. */
+    public static function nomineeError(int $total): ?string
+    {
+        $minimum = DefenseRequestForms::MIN_NOMINEES;
+        $missing = $minimum - $total;
+        if ($missing <= 0) {
+            return null;
+        }
+
+        $message = $missing === 1 ? 'Falta 1 indicado' : "Faltam {$missing} indicados";
+
+        return "{$message} (mínimo {$minimum} no total).";
+    }
+
+    /** O orientador conta no total e como titular quando ocupa uma vaga. */
     public static function composition(User $student, string $type, array $data): array
     {
         $rule = DefenseRequestForms::COMPOSITION[$type];
         $advisors = $student->advisors()->get();
         $members = self::members($type, $data)
             ->map(fn ($m) => $m + ['advisor' => CommitteeMember::isOneOf($m['value'], $advisors)]);
-        $nominees = $members->where('advisor', false);
         $titulares = $members->where('field.substitute', false);
-        $substitutes = $nominees->where('field.substitute', true)->count();
+        $others = $members->where('advisor', false);
+        $nominees = $others->count() + (int) $titulares->contains('advisor', true);
+        $substitutes = $others->where('field.substitute', true)->count();
         $externos = $titulares->where('advisor', false)->filter(fn ($m) => CommitteeMember::isExternal($m['value']))->count();
 
         $errors = [];
-        if ($nominees->count() < DefenseRequestForms::MIN_NOMINEES) {
-            $missing = DefenseRequestForms::MIN_NOMINEES - $nominees->count();
-            $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_NOMINEES." pessoas além do orientador (titulares + suplentes); falta(m) {$missing}."];
+        if ($message = self::nomineeError($nominees)) {
+            $errors[] = ['data.committee', $message];
         }
         if ($substitutes < DefenseRequestForms::MIN_SUBSTITUTES) {
             $errors[] = ['data.committee', 'Indique pelo menos '.DefenseRequestForms::MIN_SUBSTITUTES.' suplentes.'];
@@ -161,7 +171,7 @@ class DefenseRequestRules
     }
 
     /** Vagas preenchidas, na ordem do formulário: [{field, value}]. */
-    private static function members(string $type, array $data): Collection
+    public static function members(string $type, array $data): Collection
     {
         return collect(DefenseRequestForms::get($type)['fields'])
             ->where('type', 'member')
