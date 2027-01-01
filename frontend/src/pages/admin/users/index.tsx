@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { DataTable } from "@/components/ui/data-table";
 import { DataTableColumnHeader } from "@/components/ui/data-table-column-header";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ import {
   PaginationState,
   Row,
 } from "@tanstack/react-table";
-import { Pencil, Search } from "lucide-react";
+import { Pencil, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -71,6 +72,7 @@ export default function AdminUsersPage() {
   const [courseFilter, setCourseFilter] = useState("all");
   const [areaFilter, setAreaFilter] = useState("all");
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
+  const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
 
   const usersQuery = useQuery({
     queryKey: [
@@ -145,6 +147,18 @@ export default function AdminUsersPage() {
     onError: (error) => toast.error(parseApiError(error)),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => userService.deleteAdminUser(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      queryClient.invalidateQueries({ queryKey: ["pending-approvals"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "pending-summary"] });
+      setUserToDelete(null);
+      toast.success("Usuário excluído com sucesso.");
+    },
+    onError: (error) => toast.error(parseApiError(error)),
+  });
+
   const emailServerError = getApiFieldError(updateMutation.error, "email");
   const saveError =
     updateMutation.error && !emailServerError
@@ -200,6 +214,16 @@ export default function AdminUsersPage() {
             >
               <Pencil className="h-4 w-4" />
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              title={`Excluir ${row.original.name}`}
+              aria-label={`Excluir ${row.original.name}`}
+              className="text-destructive hover:text-destructive"
+              onClick={() => setUserToDelete(row.original)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
           </div>
         ),
       }),
@@ -223,10 +247,20 @@ export default function AdminUsersPage() {
           <span>{user.category || "Sem categoria"}</span>
           <span>{getRegistrationStatus(user).label}</span>
         </div>
-        <Button variant="outline" onClick={() => setSelectedUser(user)}>
-          <Pencil className="mr-2 h-4 w-4" />
-          Editar usuário
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setSelectedUser(user)}>
+            <Pencil className="mr-2 h-4 w-4" />
+            Editar usuário
+          </Button>
+          <Button
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            onClick={() => setUserToDelete(user)}
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            Excluir
+          </Button>
+        </div>
       </div>
     );
   };
@@ -395,6 +429,19 @@ export default function AdminUsersPage() {
               isAdminRequest,
             });
           }
+        }}
+      />
+
+      <DeleteConfirmDialog
+        open={userToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setUserToDelete(null);
+        }}
+        title="Excluir usuário"
+        itemLabel={userToDelete?.name}
+        isDeleting={deleteMutation.isPending}
+        onConfirm={async () => {
+          if (userToDelete) deleteMutation.mutate(userToDelete.id);
         }}
       />
     </div>
