@@ -10,6 +10,7 @@ use App\Enums\UserType;
 use App\Mail\RegistrationMail;
 use App\Models\Course;
 use App\Models\User;
+use App\Rules\Nationality;
 use App\Rules\UniqueUserEmail;
 use App\Services\ProductionService;
 use Illuminate\Http\Request;
@@ -115,6 +116,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'is_external' => ['sometimes', 'boolean'],
             'orcid' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'nationality' => Nationality::rules(),
             'email' => [
                 'required',
                 'email:rfc',
@@ -161,6 +163,9 @@ class UserController extends Controller
         if (array_key_exists('orcid', $validated)) {
             $verificationParams['orcid'] = $validated['orcid'];
         }
+        if (isset($validated['nationality'])) {
+            $verificationParams['nationality'] = $validated['nationality'];
+        }
         // Só caminho interno do portal (mesma regra do front); o resto é ignorado, sem erro.
         $redirect = $request->input('redirect');
         if (is_string($redirect) && preg_match('#^/(?![/\\\\])[^\t\r\n]*$#D', $redirect)) {
@@ -193,6 +198,7 @@ class UserController extends Controller
         ]);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'nationality' => Nationality::rules(),
             'registration' => ['required', 'integer', 'min:1', Rule::unique('users', 'registration')],
             'email' => [
                 'required',
@@ -230,6 +236,7 @@ class UserController extends Controller
         $user = DB::transaction(function () use ($validated, $email, $course) {
             $user = User::create([
                 'name' => $validated['name'],
+                'nationality' => $validated['nationality'] ?? User::DEFAULT_NATIONALITY,
                 'registration' => $validated['registration'],
                 'email' => $email,
                 'password' => Hash::make($validated['password']),
@@ -293,6 +300,7 @@ class UserController extends Controller
             ],
             'token' => ['required', 'string'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'nationality' => Nationality::rules(),
             'is_external' => ['sometimes', 'boolean'],
             'orcid' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
@@ -339,6 +347,9 @@ class UserController extends Controller
             if (array_key_exists('orcid', $validated)) {
                 $userData['orcid'] = $validated['orcid'];
             }
+            if (isset($validated['nationality'])) {
+                $userData['nationality'] = $validated['nationality'];
+            }
             $user->forceFill($userData)->save();
             $user->secondaryEmail()->create([
                 'email' => strtolower(trim($validated['secondary_email'])),
@@ -359,6 +370,7 @@ class UserController extends Controller
             'message' => $message,
             'token' => $user->createToken('login')->plainTextToken,
             'name' => $user->name,
+            'nationality' => $user->nationality,
             'role' => $user->is_admin ? 'admin' : 'basic',
             'type' => $user->type->value,
             'is_approved' => $user->is_approved,

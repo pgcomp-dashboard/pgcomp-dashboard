@@ -71,6 +71,7 @@ Route::get('healthcheck', function (Request $request) {
 Route::prefix('public')->middleware('throttle:60,1')->group(function () {
     Route::get('awards', [PublicController::class, 'awards']);
     Route::get('internationalization-actions', [PublicController::class, 'internationalization']);
+    Route::get('nationalities', [PublicController::class, 'nationalities']);
 });
 
 // Public auth routes

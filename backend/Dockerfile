@@ -23,7 +23,7 @@ ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/do
 
 RUN chmod 755 /usr/local/bin/install-php-extensions
 
-RUN install-php-extensions gd pdo pdo_mysql redis zip
+RUN install-php-extensions gd intl pdo pdo_mysql redis zip
 
 # Make PHP-FPM log all errors into stderr
 RUN printf "[global]\nerror_log = /proc/self/fd/2" > /usr/local/etc/php-fpm.d/logs.conf

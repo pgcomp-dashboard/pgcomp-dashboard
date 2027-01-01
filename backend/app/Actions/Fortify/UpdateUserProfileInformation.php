@@ -2,8 +2,9 @@
 
 namespace App\Actions\Fortify;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Rules\Nationality;
 use App\Rules\UniqueUserEmail;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 
@@ -18,8 +19,9 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
     public function update($user, array $input)
     {
         $input['email'] = strtolower(trim($input['email'] ?? ''));
-        Validator::make($input, [
+        $attributes = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
+            'nationality' => Nationality::rules(),
 
             'email' => [
                 'required',
@@ -30,16 +32,13 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             ],
             'orcid' => ['nullable', 'string', 'max:255'],
         ])->validateWithBag('updateProfileInformation');
+        $attributes['orcid'] = $attributes['orcid'] ?? null;
 
         if ($input['email'] !== $user->email &&
             $user instanceof MustVerifyEmail) {
-            $this->updateVerifiedUser($user, $input);
+            $this->updateVerifiedUser($user, $attributes);
         } else {
-            $user->forceFill([
-                'name' => $input['name'],
-                'email' => $input['email'],
-                'orcid' => $input['orcid'] ?? null,
-            ])->save();
+            $user->forceFill($attributes)->save();
         }
     }
 
@@ -49,12 +48,10 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      * @param  mixed  $user
      * @return void
      */
-    protected function updateVerifiedUser($user, array $input)
+    protected function updateVerifiedUser($user, array $attributes)
     {
         $user->forceFill([
-            'name' => $input['name'],
-            'email' => $input['email'],
-            'orcid' => $input['orcid'] ?? null,
+            ...$attributes,
             'email_verified_at' => null,
         ])->save();
 

@@ -6,6 +6,7 @@ use App\Enums\UserType;
 use App\Mail\AdminMail;
 use App\Mail\RegistrationMail;
 use App\Models\User;
+use App\Rules\Nationality;
 use App\Rules\UniqueUserEmail;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -26,6 +27,7 @@ class CreateNewUser implements CreatesNewUsers
     {
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
+            'nationality' => Nationality::rules(),
             'email' => [
                 'required',
                 'string',
@@ -47,6 +49,7 @@ class CreateNewUser implements CreatesNewUsers
         $type = UserType::from($input['type']);
         $user = new User([
             'name' => $input['name'],
+            'nationality' => $input['nationality'] ?? User::DEFAULT_NATIONALITY,
             'email' => strtolower(trim($input['email'])),
             'password' => Hash::make($input['password']),
             'type' => $type,
