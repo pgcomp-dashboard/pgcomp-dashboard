@@ -19,6 +19,10 @@ export const userService = {
     return response.data;
   },
 
+  async deleteAdminUser(id: number) {
+    return await apiClient.delete(`/api/admin/users/${id}`);
+  },
+
   async getUser() {
     return await apiClient.get<User>("/api/user");
   },
