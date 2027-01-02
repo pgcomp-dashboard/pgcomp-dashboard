@@ -13,6 +13,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { AccreditationStatus } from '@/features/accreditation/components/AccreditationStatus';
 import { Ranking } from "@/types/academic";
 import {
   ColumnDef,
@@ -71,16 +72,9 @@ export function AccreditationTable({
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Colocação" />
         ),
-        cell: ({ row }) => {
-          const score = row.original.total_score;
-          const index = row.index;
-
-          return (
-            <div className="font-medium text-center">
-              {score > 0 ? `${index + 1}º` : "--"}
-            </div>
-          );
-        },
+        cell: ({ row }) => (
+          <div className="font-medium text-center">{row.index + 1}º</div>
+        ),
       }),
       columnHelper.accessor("name", {
         header: ({ column }) => (
@@ -270,34 +264,14 @@ export function AccreditationTable({
           <DataTableColumnHeader column={column} title="Status" />
         ),
         cell: ({ row }) => {
-          const { is_accredited, reasons } = row.original;
+          const { is_accredited, status_hints } = row.original;
           return (
             <div className="flex justify-center">
-              {is_accredited ? (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                  Credenciável
-                </span>
-              ) : (
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                        Não Credenciável
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <div className="space-y-1">
-                        <p className="font-semibold text-red-600">Motivos:</p>
-                        <ul className="list-disc list-inside text-xs">
-                          {reasons?.map((reason, i) => (
-                            <li key={i}>{reason}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              )}
+              <AccreditationStatus
+                accredited={is_accredited}
+                label={is_accredited ? 'Credenciável' : 'Não Credenciável'}
+                hints={status_hints}
+              />
             </div>
           );
         },
@@ -365,15 +339,12 @@ export function AccreditationTable({
               </span>
             </div>
           </div>
-          {rank.is_accredited ? (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-green-100 text-green-800">
-              Credenciado
-            </span>
-          ) : (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-800">
-              Não Credenciado
-            </span>
-          )}
+          <AccreditationStatus
+            accredited={rank.is_accredited}
+            label={rank.is_accredited ? 'Credenciado' : 'Não Credenciado'}
+            hints={rank.status_hints}
+            openOnTap
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-2 text-sm bg-muted/30 p-3 rounded-lg">
