@@ -27,6 +27,7 @@ class AccreditationRankingResource extends JsonResource
             'a1_a2_count' => (int) $this->a1_a2_count,
             'is_accredited' => (bool) $this->is_accredited,
             'reasons' => $this->reasons,
+            'status_hints' => $this->status_hints,
             'qualis_breakdown' => $this->qualis_breakdown,
             'qualis_breakdown_a1a2' => $this->qualis_breakdown_a1a2
         ];

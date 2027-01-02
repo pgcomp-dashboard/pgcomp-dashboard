@@ -214,7 +214,7 @@ credenciado = (pontuação ≥ min_score E (A1–A4 ≥ min_journals OU A1–A2 
 ```
 
   Os flags `is_pq_required`/`is_senior_required` funcionam como **caminhos alternativos** de credenciamento (não como exigências adicionais). Quando não credenciado, a resposta lista os motivos.
-- O ranking é ordenado por pontuação. O detalhe de um docente lista as produções com estrato e pontuação.
+- O ranking é ordenado por pontuação e mostra a colocação de todos, inclusive de quem tem zero. O status traz dicas (`status_hints`) com o que falta para credenciar e por que a pontuação é zero; o e-mail de alerta usa `reasons`. O detalhe de um docente lista as produções com estrato e pontuação.
 - **Alerta anual** (1º de julho, 08:00): e-mail aos docentes **permanentes** não credenciados na janela `ano atual − 4` a `ano atual − 1`, com os motivos.
 
 ## 9. Ranking de discentes

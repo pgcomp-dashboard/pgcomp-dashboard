@@ -79,6 +79,7 @@ export type Ranking = {
   qualis_breakdown_a1a2: Record<string, number>;
   is_accredited: boolean;
   reasons: string[];
+  status_hints: string[];
   lattes_url: string;
   lattes_xml_uploaded_at: string;
   productions: RankingProduction[];

@@ -10,6 +10,60 @@ use Illuminate\Support\Facades\DB;
 
 class AccreditationService
 {
+    private function missingScoreHint(float $score, float $minimum): ?string
+    {
+        if ($score >= $minimum) {
+            return null;
+        }
+
+        $format = fn (float $value): string => rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',');
+
+        if ($score <= 0) {
+            return "Precisa de pelo menos {$format($minimum)} pontos.";
+        }
+
+        return "Precisa de mais {$format($minimum - $score)} pontos para chegar a {$format($minimum)}.";
+    }
+
+    /** Basta cumprir um dos dois mínimos. */
+    private function missingJournalsHint(int $missingA1A4, int $missingA1A2): ?string
+    {
+        if ($missingA1A4 <= 0 || $missingA1A2 <= 0) {
+            return null;
+        }
+
+        $articles = $missingA1A4 === 1 ? 'artigo' : 'artigos';
+
+        return "Precisa de mais {$missingA1A4} {$articles} em periódico A1-A4 ou mais {$missingA1A2} em A1-A2.";
+    }
+
+    /** Textos só da tela: `reasons` também vai no e-mail de alerta. */
+    private function zeroScoreReason(User $user): ?string
+    {
+        if ((float) $user->total_score > 0) {
+            return null;
+        }
+
+        $total = (int) $user->period_productions;
+        if ($total === 0) {
+            return $user->lattes_xml_uploaded_at
+                ? 'Ainda não há produções no período.'
+                : 'O Lattes ainda não foi enviado e não há produções no período.';
+        }
+
+        $withPublisher = (int) $user->productions_with_publisher;
+        $withQualis = (int) $user->productions_with_qualis;
+        $details = array_filter([
+            'sem veículo vinculado' => $total - $withPublisher,
+            'em veículo sem Qualis' => $withPublisher - $withQualis,
+            'com Qualis que não pontua' => $withQualis,
+        ]);
+
+        return 'As produções do período ainda não pontuam: '.collect($details)
+            ->map(fn (int $count, string $label) => "{$count} {$label}")
+            ->implode(', ').'.';
+    }
+
     /**
      * @param int|null $year1
      * @param int|null $year2
@@ -46,7 +100,10 @@ class AccreditationService
                 'users.is_senior',
                 'lattes_xml_uploaded_at',
                 DB::raw('SUM(COALESCE(stratum_qualis.score, 0)) as total_score'),
-                DB::raw('GROUP_CONCAT(CONCAT(publishers.publisher_type, ":", stratum_qualis.code)) as qualis_data')
+                DB::raw('GROUP_CONCAT(CONCAT(publishers.publisher_type, ":", stratum_qualis.code)) as qualis_data'),
+                DB::raw('COUNT(productions.id) as period_productions'),
+                DB::raw('COUNT(publishers.id) as productions_with_publisher'),
+                DB::raw('COUNT(stratum_qualis.id) as productions_with_qualis'),
             ])
             ->leftJoin('users_productions', 'users.id', '=', 'users_productions.users_id')
             ->leftJoin('productions', function($join) use ($year1, $year2) {
@@ -127,6 +184,13 @@ class AccreditationService
 
             $user->is_accredited = $isAccredited;
             $user->reasons = $reasons;
+            $user->status_hints = array_values(array_filter([
+                $this->zeroScoreReason($user),
+                ...($isAccredited ? [] : [
+                    $this->missingScoreHint((float) $user->total_score, (float) $minScore),
+                    $this->missingJournalsHint((int) $minJournals - $a1A4Count, (int) $minJournalsA1A2 - $a1A2Count),
+                ]),
+            ]));
             $user->total_score = (float) $user->total_score;
             $user->a1_a4_count = $a1A4Count;
             $user->a1_a2_count = $a1A2Count;
